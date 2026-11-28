@@ -20,6 +20,6 @@ export function startTimeline(thread: Starting): { timeline: Timeline; events: C
     items.push({ kind: 'startFailed', key: 'start-failed', text: thread.startError || 'The thread did not start', cancelled: thread.start === 'cancelled' })
     return { timeline: { ...built, items, turnOpen: false }, events }
   }
-  items.push({ kind: 'thinking', key: 'thinking-start', label: thread.detail || 'Starting' })
+  items.push({ kind: 'thinking', key: 'thinking-start', label: thread.detail || 'Starting', since: null })
   return { timeline: { ...built, items, turnOpen: true }, events }
 }

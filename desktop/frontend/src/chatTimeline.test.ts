@@ -85,9 +85,11 @@ test('the turn that runs is headed by its working row, and its thinking streams 
   const lines = (items: TimelineItem[]) => only(items, 'work').map((w) => [w.key, w.steps.map((st) => (st.kind === 'thought' ? [st.key, st.text, st.live] : st.kind))])
 
   const started = buildTimeline([u], {}, '', { msg_1: '' }).items
-  assert.deepEqual(kinds(started), ['user', 'working', 'work'])
-  assert.deepEqual(lines(started), [['work-thought-msg_1-0', [['thought-msg_1-0', '', true]]]], 'a block shows from its start')
+  assert.deepEqual(kinds(started), ['user', 'working', 'thinking'], 'the thinking row stands for a block with no line yet')
   assert.equal(only(started, 'working')[0].startedAt, 10_000)
+  const named = buildTimeline([u], {}, '', { msg_1: '**Reading' }).items
+  assert.deepEqual(kinds(named), ['user', 'working', 'work', 'thinking'])
+  assert.deepEqual(lines(named), [['work-thought-msg_1-0', [['thought-msg_1-0', '**Reading', true]]]], 'a block shows once it has a line')
 
   const thinking = buildTimeline([u, first, use, result], {}, '', { msg_2: 'Now I can ' }).items
   assert.deepEqual(lines(thinking), [['work-thought-msg_1-0', [['thought-msg_1-0', '**Reading the router**\n\nIt holds the routes.', false], 'call', ['thought-msg_2-0', 'Now I can ', true]]]])
@@ -888,7 +890,7 @@ test('the working row follows the user message', () => {
 
 test('the thinking row is last while nothing streams', () => {
   const calling = log(user('u1', 'Fix it'), toolUse('t1', 'Read'))
-  assert.deepEqual(buildTimeline(calling, {}).items.at(-1), { kind: 'thinking', key: 'thinking-u1', label: 'Thinking' }, 'a call that runs is no stream')
+  assert.deepEqual(buildTimeline(calling, {}).items.at(-1), { kind: 'thinking', key: 'thinking-u1', label: 'Thinking', since: 2000 }, 'a call that runs is no stream')
   const replied = buildTimeline(log(user('u1', 'Fix it'), message('msg_1', 'On it.')), {}).items
   assert.deepEqual(kinds(replied), ['user', 'working', 'reply', 'thinking'], 'a logged reply streams no more')
   const unsent = buildTimeline(log(user('u1', 'Fix it'), { kind: 'queued', id: 'q1', text: 'And this' }, { kind: 'unsent', id: 'q1' }), {}).items
@@ -901,9 +903,23 @@ test('no thinking row while a reply streams', () => {
   assert.deepEqual(live(t.items), [['working', 'work-u1']])
 })
 
-test('no thinking row while a thought streams', () => {
-  const t = buildTimeline(log(user('u1', 'Hi')), {}, '', { msg_1: '' })
-  assert.deepEqual(kinds(t.items), ['user', 'working', 'work'])
+test('the thinking row stays while a thought streams', () => {
+  const t = buildTimeline(log(user('u1', 'Hi')), {}, '', { msg_1: 'Reading the router.' })
+  assert.deepEqual(kinds(t.items), ['user', 'working', 'work', 'thinking'])
+})
+
+test('the thinking row counts from the last step Claude logged', () => {
+  const since = (events: ChatEvent[], thinking: Record<string, string> = {}) => only(buildTimeline(events, {}, '', thinking).items, 'thinking')[0]?.since
+  const asked = log(user('u1', 'Fix it'), toolUse('t1', 'Read'), toolResult('t1', 'a'), message('msg_1', 'On it.'))
+  assert.deepEqual([1, 2, 3, 4].map((n) => since(asked.slice(0, n))), [1000, 2000, 3000, 4000], 'each step starts a new stretch')
+  assert.equal(since(asked, { msg_2: 'Reading the router.' }), 4000, 'a thought that streams goes on with the stretch')
+  assert.equal(since(log(...asked, { kind: 'queued', id: 'q1', text: 'And this' })), 4000, 'a queued message is no step')
+  const answered = log(user('u1', 'Install it'), toolUse('t1', 'Bash'), approval('r1', 'Bash', {}, 't1'), answer('r1', 'allow'))
+  assert.equal(since(answered), 4000, "Claude goes on from the owner's answer")
+  const subagent = log(user('u1', 'Go'), agentCall('a1', 'List files'), from('a1', toolUse('s1', 'Read')), from('a1', toolResult('s1', 'a')))
+  assert.equal(since(subagent), 2000, "a subagent's steps are not the turn's")
+  const reloaded = mergeEvents(EMPTY_CHAT, asked).state
+  assert.equal(since(reloaded.events), 4000, 'the log alone gives the same time')
 })
 
 test('no thinking row while an approval waits', () => {
@@ -933,7 +949,7 @@ test('waiting on two subagents', () => {
   const launched = log(user('u1', 'Look around'), agentCall('a1', 'List files'), taskStart('a1'), agentCall('a2', 'Count lines'), taskStart('a2'))
   assert.deepEqual(live(buildTimeline(launched, {}).items).at(-1), ['thinking', 'Thinking'], 'Claude still works on its turn')
   const rests = log(...launched, message('msg_1', 'Both are running.'), turnEnd())
-  assert.deepEqual(buildTimeline(rests, {}).items.at(-1), { kind: 'thinking', key: 'thinking-u1', label: 'Waiting on 2 subagents' })
+  assert.deepEqual(buildTimeline(rests, {}).items.at(-1), { kind: 'thinking', key: 'thinking-u1', label: 'Waiting on 2 subagents', since: null }, 'the subagents show their own time')
   assert.deepEqual(live(buildTimeline(log(...rests, taskEnd('a1', 'a.go')), {}).items).at(-1), ['thinking', 'Waiting on a subagent'])
   const ended = log(...rests, taskEnd('a1', 'a.go'), taskEnd('a2', '5'))
   assert.deepEqual(live(buildTimeline(ended, {}).items).at(-1), ['thinking', 'Thinking'], 'Claude is still to tell of their end')

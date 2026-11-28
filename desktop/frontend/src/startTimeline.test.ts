@@ -12,7 +12,7 @@ test('a thread that starts shows its message as sent, the turn working and the s
   )
   const [user, , step] = timeline.items
   assert.equal(user.kind === 'user' && user.text, 'Fix the login form')
-  assert.equal(step.kind === 'thinking' && step.label, 'Setting up the worktree')
+  assert.deepEqual(step.kind === 'thinking' && [step.label, step.since], ['Setting up the worktree', null], 'the working row has the time')
   assert.equal(timeline.turnOpen, true)
 })
 

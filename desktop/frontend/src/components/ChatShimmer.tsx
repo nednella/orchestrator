@@ -1,4 +1,6 @@
-type ChatShimmerProps = { text: string }
+import type { ReactNode } from 'react'
+
+type ChatShimmerProps = { text: ReactNode }
 
 // ChatShimmer is text with a bright band that sweeps over it, for what Claude is doing now. A copy of the text in the
 // full text colour sits over it and shows only through the band, so the text itself never moves.

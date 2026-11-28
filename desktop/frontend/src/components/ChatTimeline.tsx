@@ -98,7 +98,7 @@ function rowOf(items: TimelineItem[], index: number, thread: string, folder: str
     case 'working':
       return <ChatWorkingRow startedAt={item.startedAt} />
     case 'thinking':
-      return <ChatThinkingRow label={item.label} />
+      return <ChatThinkingRow label={item.label} since={item.since} />
     case 'setup':
       return <ChatSetupRow text={item.text} failed={item.failed} shell={item.shell} />
     case 'startFailed':
