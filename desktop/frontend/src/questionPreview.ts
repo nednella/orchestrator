@@ -5,6 +5,8 @@ export type PreviewPart = { kind: 'html'; html: string } | { kind: 'image'; alt:
 const HTML_BLOCK = /```html[^\S\n]*\n([\s\S]*?)(?:\n[^\S\n]*)?```/gi
 const IMAGE = /!\[([^\]\n]*)\]\(\s*([^)\s]+)(?:\s+"[^"\n]*")?\s*\)/g
 const MARKDOWN = /^```|^#{1,6}\s|\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\([^)\n]+\)/m
+// Claude sometimes sends a page as the whole preview, with no fence. A tag in capitals is a component, so code.
+const BARE_PAGE = /^<(?:![Dd][Oo][Cc][Tt][Yy][Pp][Ee]\b|[a-z])[\s\S]*>$/
 
 const wideLine = 48
 
@@ -29,6 +31,8 @@ function withImages(text: string): PreviewPart[] {
 
 // previewParts splits a preview into what shows it, in order.
 export function previewParts(preview: string): PreviewPart[] {
+  const page = preview.trim()
+  if (BARE_PAGE.test(page)) return [{ kind: 'html', html: page }]
   const parts: PreviewPart[] = []
   let at = 0
   for (const m of preview.matchAll(HTML_BLOCK)) {

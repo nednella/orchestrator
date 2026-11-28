@@ -22,6 +22,17 @@ test('images and html blocks come out in order', () => {
   ])
 })
 
+test('a preview that is a whole html fragment with no fence is a page', () => {
+  const page = '<div style="padding:24px"><b>Counts</b></div>'
+  assert.deepEqual(previewParts(page), [{ kind: 'html', html: page }])
+  assert.deepEqual(previewParts(`\n  ${page}\n`), [{ kind: 'html', html: page }])
+  assert.deepEqual(previewParts('<!doctype html><p>x</p>'), [{ kind: 'html', html: '<!doctype html><p>x</p>' }])
+  assert.deepEqual(previewParts('<!DOCTYPE html><p>x</p>'), [{ kind: 'html', html: '<!DOCTYPE html><p>x</p>' }])
+  assert.deepEqual(previewParts('<Checkout>\n  <Address />\n</Checkout>'), [{ kind: 'code', text: '<Checkout>\n  <Address />\n</Checkout>' }], 'a component is code')
+  assert.deepEqual(previewParts('<- back | next ->'), [{ kind: 'code', text: '<- back | next ->' }], 'an arrow is a mockup')
+  assert.deepEqual(previewParts('<b>bold</b> then text'), [{ kind: 'code', text: '<b>bold</b> then text' }], 'text after a tag is no page')
+})
+
 test('a preview that is only an image or a page takes a whole row, and so does a wide line', () => {
   assert.equal(isWidePreview(previewParts('![a](/tmp/a.png)')), true)
   assert.equal(isWidePreview(previewParts('```html\n<p>x</p>\n```')), true)
