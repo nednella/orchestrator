@@ -1,3 +1,4 @@
+import { thoughtLine } from './chatThought.ts'
 import type { Access, ChatEvent, Pending } from './types'
 
 // Command is one slash command, as Claude lists them in a commands event.
@@ -42,9 +43,10 @@ export type TimelineItem =
   | { kind: 'work'; key: string; startedAt: number; endedAt: number | null; calls: ToolCall[]; steps: WorkStep[] }
   // working heads the turn that runs with how long it has worked, where its fold shows once it ends.
   | { kind: 'working'; key: string; startedAt: number }
-  // thinking ends the turn that runs while nothing in it streams or waits on the owner: Claude thinks, a call runs, or
-  // the subagents it left running after its reply work.
-  | { kind: 'thinking'; key: string; label: string }
+  // thinking ends the turn that runs while no reply streams and nothing waits on the owner: Claude thinks, a call runs,
+  // or the subagents it left running after its reply work. since is when Claude's last logged step came, which the
+  // log keeps, so a chat read again counts from the same time; null when the row shows no time.
+  | { kind: 'thinking'; key: string; label: string; since: number | null }
   // startFailed is the reason a new thread's start failed, or that the owner cancelled it, in the working row's place, with a retry.
   | { kind: 'startFailed'; key: string; text: string; cancelled: boolean }
   // setup is the project's set-up command of a new worktree: running quietly, or failed with its terminal to open.
@@ -85,8 +87,9 @@ type Delegation = { item: ChildItem; call: ToolCall; turn: Turn }
 // is the Agent call of the subagent that asks, whose row the item shows after.
 type Approval = { request: string; tool: string; ask?: AskItem; call?: ToolCall; item?: ApprovalItem; answered: boolean; agent?: string }
 // unsent holds the not-sent notices logged during the turn: the host drops a message before the turn ends, and the
-// notice shows after the turn's own.
-type Turn = { key: string; startedAt: number; parts: Part[]; approvals: Approval[]; unsent: Notice[] }
+// notice shows after the turn's own. steppedAt is when Claude's last logged step of the turn came: a message, a thought,
+// a call or its result, or the owner's answer it goes on from.
+type Turn = { key: string; startedAt: number; steppedAt: number; parts: Part[]; approvals: Approval[]; unsent: Notice[] }
 
 // One empty list for every message without images keeps a memoised row from rendering again.
 const noFiles: string[] = []
@@ -202,7 +205,9 @@ export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
 
   const open = (e: ChatEvent): Turn => {
     held = null
-    return (turn ??= { key: (e.kind === 'user' && e.id) || `seq-${e.seq}`, startedAt: e.at, parts: [], approvals: [], unsent: [] })
+    turn ??= { key: (e.kind === 'user' && e.id) || `seq-${e.seq}`, startedAt: e.at, steppedAt: e.at, parts: [], approvals: [], unsent: [] }
+    turn.steppedAt = e.at
+    return turn
   }
 
   const unsent = (id: string, text: string, at: number, error = false): Notice => {
@@ -393,6 +398,7 @@ export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
         if (e.parent) expire((w) => w.call?.id === e.parent || w.ask?.id === e.parent || w.agent === e.parent)
         const call = calls.get(e.parent ?? '')
         if (call) Object.assign(call, { result: e.text ?? '', error: e.error ?? false })
+        if (turn && !e.agent) turn.steppedAt = e.at
         const ask = asks.get(e.parent ?? '')
         if (ask) ask.result = e.text ?? ''
         return
@@ -426,6 +432,7 @@ export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
         if (a.ask) Object.assign(a.ask, { answer, answers: answersOf(e.input) })
         if (a.call) a.call.answer = answer
         if (turn && a.item && !a.agent) turn.parts = turn.parts.filter((p) => p !== a.item)
+        if (turn && !a.agent) turn.steppedAt = e.at
         return
       }
       case 'task_start': {
@@ -541,8 +548,11 @@ export function liveTimeline(log: LoggedTimeline, live: Record<string, string>, 
     else unplaced.unshift(a.item)
   }
   items.push(...unplaced)
-  const streaming = Object.keys(live).length > 0 || Object.keys(thinking).length > 0
-  if (running && !streaming && !log.waiting && !log.interrupted) items.push({ kind: 'thinking', key: `thinking-${running.key}`, label: log.subagents > 0 ? waitingOn(log.subagents) : 'Thinking' })
+  // A subagent's row shows how long it has run, so the row that waits on it shows no time of its own.
+  if (running && Object.keys(live).length === 0 && !log.waiting && !log.interrupted) {
+    const waits = log.subagents > 0
+    items.push({ kind: 'thinking', key: `thinking-${running.key}`, label: waits ? waitingOn(log.subagents) : 'Thinking', since: waits ? null : running.steppedAt })
+  }
   return {
     items,
     queued: log.queued,
@@ -592,7 +602,8 @@ function folded(turn: Turn, endedAt: number, ended?: TurnEnd): TimelineItem[] {
 
 // unfolded is the turn that runs: the working row, under the key of the fold that takes its place when the turn ends,
 // then its parts in order, each run of calls and thoughts as one work item, then the thinking and the messages that
-// have only streamed so far. A call that waits on its approval shows only as the approval's card.
+// have only streamed so far. A call that waits on its approval shows only as the approval's card. A thought that
+// streams shows once it has a line; until then the thinking row stands for it.
 function unfolded(turn: Turn, live: Record<string, string>, thinking: Record<string, string>, now: number): TimelineItem[] {
   const out: TimelineItem[] = [{ kind: 'working', key: `work-${turn.key}`, startedAt: turn.startedAt }]
   const asked = new Set(turn.approvals.filter((a) => !a.answered && a.item).map((a) => a.call))
@@ -613,6 +624,7 @@ function unfolded(turn: Turn, live: Record<string, string>, thinking: Record<str
     else out.push(p.kind === 'reply' ? replyItem(p, live[p.id] ?? '') : p)
   }
   for (const [id, text] of Object.entries(thinking)) {
+    if (!thoughtLine(text)) continue
     const key = thoughtKey(turn, id)
     line({ kind: 'thought', key, text, live: true }, key)
   }
