@@ -1868,24 +1868,54 @@
     color: var(--finished);
   }
 
-  .q-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.375rem;
+  button.q-done-head {
+    width: 100%;
+    min-width: 0;
+    text-align: left;
   }
 
-  .q-pill {
-    display: inline-flex;
-    gap: 0.375rem;
-    padding: 0.1875rem 0.625rem;
-    border-radius: 9999px;
-    background: var(--bg-segment-on);
-    font-size: var(--fs-small);
-    overflow-wrap: anywhere;
+  button.q-done-head:hover {
+    color: var(--text);
   }
 
-  .q-pill > span {
+  .q-done-first {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     color: var(--text-dim);
+  }
+
+  .q-done-head .q-done-chevron {
+    flex: none;
+    margin-left: auto;
+    width: 0.875rem;
+    height: 0.875rem;
+    color: var(--text-dim);
+    transition: transform 120ms ease;
+  }
+
+  .q-done-head[aria-expanded='true'] .q-done-chevron {
+    transform: rotate(180deg);
+  }
+
+  .q-answers {
+    display: grid;
+    grid-template-columns: fit-content(12rem) 1fr;
+    gap: 0.5rem 1.25rem;
+    margin: 0;
+    font-size: var(--fs-body);
+  }
+
+  .q-answers dt {
+    color: var(--text-dim);
+  }
+
+  .q-answers dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .note-card {

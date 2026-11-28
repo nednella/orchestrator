@@ -1,5 +1,6 @@
-import { Check, Minus } from 'lucide-react'
-import { memo } from 'react'
+import { Check, ChevronDown, Minus } from 'lucide-react'
+import { Fragment, memo, useState } from 'react'
+import { isOpened, setOpened } from '../chatOpen'
 import { questionsOf } from '../chatQuestions'
 import type { Question } from '../chatQuestions'
 import { OpenQuestions } from './OpenQuestions'
@@ -9,8 +10,14 @@ import { OpenQuestions } from './OpenQuestions'
 type ChatQuestionCardProps = { thread: string; id: string; request: string; input: unknown; answer: 'allow' | 'deny' | undefined; answers: Record<string, string> | null; expired: boolean; result: string | null }
 
 export const ChatQuestionCard = memo(function ChatQuestionCard({ thread, id, request, input, answer, answers, expired, result }: ChatQuestionCardProps) {
+  const [open, setOpen] = useState(() => isOpened(thread, id))
   const questions = questionsOf(input)
   if (!answer && !expired && result === null) return <OpenQuestions thread={thread} id={id} request={request} input={input} questions={questions} />
+  const toggle = () => {
+    setOpened(thread, id, !open)
+    setOpen(!open)
+  }
+  if (answers) return <AnsweredQuestions questions={questions} answers={answers} open={open} onToggle={toggle} />
   const status = answer === 'deny' ? 'Not answered' : expired ? 'The question expired' : 'Answered'
   const Mark = answer === 'deny' || expired ? Minus : Check
 
@@ -20,20 +27,45 @@ export const ChatQuestionCard = memo(function ChatQuestionCard({ thread, id, req
         <Mark aria-hidden="true" />
         {status}
       </p>
-      {answers ? (
-        <div className="q-pills">
-          {questions.map((q, i) => (
-            <span key={q.question} className="q-pill select-text">
-              <span>{q.header || `Question ${i + 1}`} →</span> {answers[q.question] ?? ''}
-            </span>
-          ))}
-        </div>
-      ) : (
-        questions.map((q) => <QuestionTitle key={q.question} question={q} />)
-      )}
+      {questions.map((q) => (
+        <QuestionTitle key={q.question} question={q} />
+      ))}
     </div>
   )
 })
+
+type AnsweredQuestionsProps = { questions: Question[]; answers: Record<string, string>; open: boolean; onToggle(): void }
+
+// AnsweredQuestions is one line that names the first answer, and opens to every question's header beside its answer.
+function AnsweredQuestions({ questions, answers, open, onToggle }: AnsweredQuestionsProps) {
+  const header = (q: Question, i: number) => q.header || `Question ${i + 1}`
+  const first = questions[0]
+
+  return (
+    <div className="chat-card q-done">
+      <button className="q-done-head" data-answered="true" aria-expanded={open} onClick={onToggle}>
+        <Check aria-hidden="true" />
+        <span className="flex-none">{questions.length === 1 ? 'Answered 1 question' : `Answered ${questions.length} questions`}</span>
+        {!open && first && (
+          <span className="q-done-first">
+            · {header(first, 0)}: {answers[first.question] ?? ''}
+          </span>
+        )}
+        <ChevronDown className="q-done-chevron" aria-hidden="true" />
+      </button>
+      {open && (
+        <dl className="q-answers">
+          {questions.map((q, i) => (
+            <Fragment key={q.question}>
+              <dt>{header(q, i)}</dt>
+              <dd className="select-text">{answers[q.question] ?? ''}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      )}
+    </div>
+  )
+}
 
 type QuestionTitleProps = { question: Question }
 
