@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nednella/orchestrator/desktop/chat"
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
+	"github.com/nednella/orchestrator/desktop/internal/media"
 	"github.com/nednella/orchestrator/desktop/threads"
 	"github.com/nednella/orchestrator/internal/bus"
 	chatlog "github.com/nednella/orchestrator/internal/chat"
@@ -449,7 +449,7 @@ func TestMessageWithAnImageDoesNotJumpTheQueueWhileTheThreadStarts(t *testing.T)
 	for _, send := range []func() error{
 		func() error { _, err := h.ChatSend(s.ID, "text one"); return err },
 		func() error {
-			_, err := h.ChatSend(s.ID, "with an image", chat.Image{Base64: startDot, Mime: "image/png"})
+			_, err := h.ChatSend(s.ID, "with an image", media.Image{Base64: startDot, Mime: "image/png"})
 			return err
 		},
 		func() error { _, err := h.ChatSend(s.ID, "text two"); return err },

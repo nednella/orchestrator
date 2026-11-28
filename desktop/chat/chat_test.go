@@ -15,6 +15,7 @@ import (
 
 	"github.com/nednella/orchestrator/desktop/chat"
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
+	"github.com/nednella/orchestrator/desktop/internal/media"
 	"github.com/nednella/orchestrator/internal/bus"
 	chatlog "github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/gittest"
@@ -369,7 +370,7 @@ const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwA
 func TestImagesAreSavedAndSent(t *testing.T) {
 	t.Parallel()
 	h, id := newThread(t)
-	sent, err := h.ChatSend(id, "", chat.Image{Base64: dot, Mime: "image/png"})
+	sent, err := h.ChatSend(id, "", media.Image{Base64: dot, Mime: "image/png"})
 	if err != nil || sent.ID == "" || sent.Notice != "" {
 		t.Fatalf("ChatSend = %+v, %v; want an id and no notice", sent, err)
 	}
@@ -408,15 +409,15 @@ func TestTooManyImagesAreRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	images := slices.Repeat([]chat.Image{{Base64: dot, Mime: "image/png"}}, 11)
+	images := slices.Repeat([]media.Image{{Base64: dot, Mime: "image/png"}}, 11)
 	big := base64.StdEncoding.EncodeToString(make([]byte, host.MaxImage+1))
 	for _, tt := range []struct {
-		images []chat.Image
+		images []media.Image
 		want   string
 	}{
 		{images, "A message takes at most 10 images"},
-		{[]chat.Image{images[0], {Base64: big, Mime: "image/png"}}, "Image 2 is too large (the limit is 3.75 MB)"},
-		{[]chat.Image{{Base64: base64.StdEncoding.EncodeToString([]byte("<svg></svg>")), Mime: "image/svg+xml"}}, "Image 1 is not png, jpeg, gif or webp"},
+		{[]media.Image{images[0], {Base64: big, Mime: "image/png"}}, "Image 2 is too large (the limit is 3.75 MB)"},
+		{[]media.Image{{Base64: base64.StdEncoding.EncodeToString([]byte("<svg></svg>")), Mime: "image/svg+xml"}}, "Image 1 is not png, jpeg, gif or webp"},
 	} {
 		if _, err := h.ChatSend(id, "see", tt.images...); err == nil || err.Error() != tt.want {
 			t.Errorf("ChatSend = %v, want %q", err, tt.want)
@@ -437,7 +438,7 @@ func TestDeleteRemovesChatImages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.ChatSend(id, "see", chat.Image{Base64: dot, Mime: "image/png"}); err != nil {
+	if _, err := h.ChatSend(id, "see", media.Image{Base64: dot, Mime: "image/png"}); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the turn's end in the log", func() bool { return turnEnds(t, h, id) == 1 })
@@ -462,7 +463,7 @@ func TestDeleteRemovesChatImages(t *testing.T) {
 func TestAnImageIsSavedAsTheTypeItIs(t *testing.T) {
 	t.Parallel()
 	h, id := newThread(t)
-	sent, err := h.ChatSend(id, "see", chat.Image{Base64: dot, Mime: "image/jpeg"})
+	sent, err := h.ChatSend(id, "see", media.Image{Base64: dot, Mime: "image/jpeg"})
 	if err != nil {
 		t.Fatalf("ChatSend of a png given as a jpeg = %v, want it sent", err)
 	}

@@ -14,6 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/nednella/orchestrator/desktop/internal/media"
 	"github.com/nednella/orchestrator/desktop/internal/run"
 	"github.com/nednella/orchestrator/desktop/threads"
 	chatlog "github.com/nednella/orchestrator/internal/chat"
@@ -79,12 +80,12 @@ type Sent struct {
 // woken for it. Each of sideChats, side chats of the thread, goes with the message as one block of its questions and
 // answers, which Claude reads after the message's words; the chat shows the words alone. A side chat's first message
 // names it.
-func (v *Service) ChatSend(id, text string, images []Image, sideChats []string) (Sent, error) {
+func (v *Service) ChatSend(id, text string, images []media.Image, sideChats []string) (Sent, error) {
 	return v.send(id, text, images, sideChats, hostStarting)
 }
 
 // send is ChatSend with wait as the longest the message waits for the thread's host to listen.
-func (v *Service) send(id, text string, images []Image, sideChats []string, wait time.Duration) (Sent, error) {
+func (v *Service) send(id, text string, images []media.Image, sideChats []string, wait time.Duration) (Sent, error) {
 	attached, err := v.sideChatsText(id, sideChats)
 	if err != nil {
 		return Sent{}, err
@@ -95,7 +96,7 @@ func (v *Service) send(id, text string, images []Image, sideChats []string, wait
 		if err != nil {
 			return Sent{}, err
 		}
-		files, err := saveImages(ch.Media, images)
+		files, err := media.SaveImages(ch.Media, images)
 		if err != nil {
 			return Sent{}, err
 		}
@@ -107,7 +108,7 @@ func (v *Service) send(id, text string, images []Image, sideChats []string, wait
 	if err != nil {
 		return Sent{}, err
 	}
-	files, err := saveImages(ch.Media, images)
+	files, err := media.SaveImages(ch.Media, images)
 	if err != nil {
 		return Sent{}, err
 	}
@@ -144,7 +145,7 @@ func messageOf(text string, files []string, attached string) host.Message {
 // SideChatStart starts a side chat of the thread parent, a fork of its conversation at its latest finished reply, and
 // sends it text and images as its first message when there are any, with the parent's model. A first message that does
 // not go deletes the side chat, so a failed start leaves nothing behind.
-func (v *Service) SideChatStart(parent, text string, images []Image) (threads.Thread, error) {
+func (v *Service) SideChatStart(parent, text string, images []media.Image) (threads.Thread, error) {
 	side, err := v.c.threads.StartSideChat(parent)
 	if err != nil || strings.TrimSpace(text) == "" && len(images) == 0 {
 		return side, err

@@ -13,6 +13,7 @@ import type { Issue } from '../types'
 import { useFocusRequest } from '../useFocusRequest'
 import { usePendingImages } from '../usePendingImages'
 import { usePromptPicks } from '../usePromptPicks'
+import { AttachImages } from './AttachImages'
 import { Composer } from './Composer'
 import type { ComposerInput } from './ComposerEditor'
 import { ComposerModelChip } from './ComposerModelChip'
@@ -76,7 +77,7 @@ export function HomeComposer() {
   const typingCommand = !note && commandToken(caret.before) !== null
   const pickedIssue = note ? undefined : a.issues.find((i) => i.number === picked)
   const live = Boolean(pickedIssue?.threadId)
-  const canSend = note ? text.trim() !== '' || pending.images.length > 0 : pickedIssue !== undefined || text.trim() !== ''
+  const canSend = pickedIssue !== undefined || text.trim() !== '' || pending.images.length > 0
   // The top of the queue: the issues of its first section, which the core lists first.
   const chips = useMemo(() => a.issues.filter((i) => i.section === a.issues[0]?.section).slice(0, CHIP_LIMIT), [a.issues])
 
@@ -131,9 +132,10 @@ export function HomeComposer() {
           await a.addNote(text, pending.images)
           pending.clear()
         } else {
-          const start = { prompt: text.trim(), model, effort, fast }
+          const start = { prompt: text.trim(), model, effort, fast, images: pending.images }
           if (pickedIssue) await a.startIssue(pickedIssue.number, '', false, start)
           else await a.newThread(start, a.composerAccess, '')
+          pending.clear()
           setPicked(null)
         }
         a.setComposerDraft(EMPTY_DRAFT, sentFrom)
@@ -181,9 +183,9 @@ export function HomeComposer() {
           )
         }
         attachments={
-          note
-            ? pending.images.length > 0 && <NoteImages urls={pending.images.map((i) => i.preview)} onRemove={pending.remove} />
-            : pickedIssue && (
+          ((!note && pickedIssue) || pending.images.length > 0) && (
+            <div className="flex min-w-0 flex-col gap-2">
+              {!note && pickedIssue && (
                 <span className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-small" style={{ boxShadow: 'inset 0 0 0 1px var(--border-strong)' }}>
                   <TypeMark type={pickedIssue.type} />
                   <span className="flex-none text-dim tabular-nums">{pickedIssue.number}</span>
@@ -192,19 +194,21 @@ export function HomeComposer() {
                     <X size={11} aria-hidden="true" />
                   </button>
                 </span>
-              )
+              )}
+              {pending.images.length > 0 && <NoteImages urls={pending.images.map((i) => i.preview)} attachedTo={note ? undefined : 'message'} onRemove={pending.remove} />}
+            </div>
+          )
         }
         left={(footer) => (
           <>
             <SegmentedControl label="Composer mode" variant="track" options={MODES} shows={footer === 'compact' ? 'icon' : 'label'} value={a.composerMode} onChange={a.setComposerMode} />
+            <span className="mx-1.5 h-[18px] w-px flex-none bg-line" aria-hidden="true" />
+            <AttachImages pending={pending} />
             {!note && (
-              <>
-                <span className="mx-1.5 h-[18px] w-px flex-none bg-line" aria-hidden="true" />
-                <button className="composer-chip" title="Pick an issue" aria-label="Pick an issue" data-active={Boolean(pickedIssue)} aria-expanded={Boolean(token)} onMouseDown={(e) => e.preventDefault()} onClick={openPicker}>
-                  <span className="font-mono">#</span>
-                  {footer === 'wide' && 'Issue'}
-                </button>
-              </>
+              <button className="composer-chip" title="Pick an issue" aria-label="Pick an issue" data-active={Boolean(pickedIssue)} aria-expanded={Boolean(token)} onMouseDown={(e) => e.preventDefault()} onClick={openPicker}>
+                <span className="font-mono">#</span>
+                {footer === 'wide' && 'Issue'}
+              </button>
             )}
           </>
         )}
@@ -227,7 +231,7 @@ export function HomeComposer() {
         onChange={edit}
         onCaret={(before, after) => setCaret((caret) => (caret.before === before && caret.after === after ? caret : { before, after }))}
         onKeyDown={onKeyDown}
-        onAttach={note ? pending.attach : undefined}
+        onAttach={pending.attach}
         onSend={send}
       />
       <IssueChips issues={chips} picked={note ? null : picked} onPick={pickChip} />

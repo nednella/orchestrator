@@ -42,6 +42,7 @@ function thread(id: string, state: State, lastEventAt = 0, parent = ''): Thread 
     start: '',
     startError: '',
     firstMessage: '',
+    firstFiles: [],
     startQueue: [],
     setup: '',
     setupExit: 0,

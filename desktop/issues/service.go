@@ -3,6 +3,7 @@ package issues
 import (
 	"context"
 
+	"github.com/nednella/orchestrator/desktop/internal/media"
 	"github.com/nednella/orchestrator/desktop/threads"
 	"github.com/nednella/orchestrator/internal/project"
 )
@@ -28,9 +29,10 @@ func (s *Service) Issues(refresh bool) ([]Issue, error) {
 // StartIssue opens a thread for the issue and gives it the command of the action with that name, the section's
 // default for "", followed by the prompt. A model or effort that is not empty wins over the action's and the labels',
 // and fast runs the agent in its faster mode.
-// An issue that has a live thread gets it back, and neither the prompt nor the model reaches it.
-func (s *Service) StartIssue(number int, action, prompt, model, effort string, fast bool) (threads.Thread, error) {
-	v, _, err := s.issues.Start(s.ctx(), s.issues.threads.Current(), number, action, "", threads.StartOptions{Prompt: prompt, Model: project.Model{Model: model, Effort: effort, Fast: fast}, Later: true})
+// An issue that has a live thread gets it back, and neither the prompt nor the images nor the model reaches it. images
+// go with the command and the prompt as one message.
+func (s *Service) StartIssue(number int, action, prompt, model, effort string, fast bool, images []media.Image) (threads.Thread, error) {
+	v, _, err := s.issues.Start(s.ctx(), s.issues.threads.Current(), number, action, "", threads.StartOptions{Prompt: prompt, Images: images, Model: project.Model{Model: model, Effort: effort, Fast: fast}, Later: true})
 	return v, err
 }
 

@@ -19,6 +19,7 @@ import (
 
 	"github.com/nednella/orchestrator/desktop/chat"
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
+	"github.com/nednella/orchestrator/desktop/internal/media"
 	"github.com/nednella/orchestrator/desktop/threads"
 	chatlog "github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/thread"
@@ -350,7 +351,7 @@ func TestAnOldHostSendsTheTextAndSaysSo(t *testing.T) {
 
 	thread := oneThread{threads.Chat{ID: "main/abcdefgh", Project: "main", Log: filepath.Join(dir, "chat.jsonl"), Socket: socket, Media: filepath.Join(dir, "media"), Live: true}}
 	svc := chat.NewService(chat.New(thread, t.TempDir(), (&apptest.Recorder{}).Emit), nil, noProject, context.Background)
-	sent, err := svc.ChatSend(thread.chat.ID, "see", []chat.Image{{Base64: dot, Mime: "image/png"}}, nil)
+	sent, err := svc.ChatSend(thread.chat.ID, "see", []media.Image{{Base64: dot, Mime: "image/png"}}, nil)
 	if want := "Your text was sent, but this thread's host is too old for images. Restart the thread to send images."; err != nil || sent.Notice != want {
 		t.Errorf("ChatSend = %+v, %v; want the notice %q", sent, err, want)
 	}

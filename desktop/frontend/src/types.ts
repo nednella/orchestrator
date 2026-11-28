@@ -110,6 +110,7 @@ export type Thread = {
   setupShell: string // the terminal it runs in, which stays open for a failed one
   startQueue: string[] // what was sent while it starts, which the agent gets after the first message
   firstMessage: string // the message the thread starts with, shown as sent in its chat until the thread runs
+  firstFiles: string[] // the paths of the images sent with it
 }
 
 // What a delete of a thread would take with it, as DeletePlan says.
@@ -155,7 +156,7 @@ export type ModelChoice = { model: string; effort: string }
 export type Place = 'worktree' | 'project'
 
 // ThreadStart is what the owner chose for a new thread; empty fields leave the choice to the defaults.
-export type ThreadStart = { prompt: string; model: string; effort: string; fast: boolean }
+export type ThreadStart = { prompt: string; model: string; effort: string; fast: boolean; images: ChatImage[] }
 
 export type Note = {
   id: string

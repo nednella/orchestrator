@@ -39,6 +39,7 @@ const thread = (over: Partial<Thread>): Thread => ({
   start: '',
   startError: '',
   firstMessage: '',
+  firstFiles: [],
   startQueue: [],
   setup: '',
   setupExit: 0,
