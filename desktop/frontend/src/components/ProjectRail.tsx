@@ -3,34 +3,15 @@ import { useMemo } from 'react'
 import type { KeyboardEvent } from 'react'
 import { useOrchestrator } from '../OrchestratorContext'
 import { RAIL_REM } from '../LayoutContext'
+import { tileLabels } from '../projectTile'
 import { waitingByProject } from '../threads'
-import type { Project } from '../types'
 import { ProjectTile } from './ProjectTile'
 import { RailButton } from './RailButton'
-
-function tileLabels(projects: Project[]): string[] {
-  const names = projects.map((p) => p.name.toUpperCase())
-  const taken = new Set<string>()
-  return names.map((name, i) => {
-    const words = name.split(/[^A-Z0-9]+/).filter(Boolean)
-    const unique = names.filter((o) => o[0] === name[0]).length === 1
-    const candidates = [
-      ...(unique ? [name[0]] : []),
-      name.slice(0, 2),
-      words.length > 1 ? words[0][0] + words[1][0] : '',
-      name[0] + name.slice(-1),
-      ...Array.from({ length: 10 }, (_, n) => `${name[0]}${n}`),
-    ]
-    const label = candidates.find((c) => c && !taken.has(c) && !names.some((o, j) => j !== i && o === c)) ?? name[0]
-    taken.add(label)
-    return label
-  })
-}
 
 export function ProjectRail() {
   const { projects, threads, threadTree } = useOrchestrator('projects', 'threads', 'threadTree')
   const waiting = useMemo(() => waitingByProject(threads, threadTree), [threads, threadTree])
-  const labels = tileLabels(projects)
+  const labels = useMemo(() => tileLabels(projects.map((p) => p.name)), [projects])
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
