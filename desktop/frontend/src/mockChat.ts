@@ -209,6 +209,12 @@ const askedQuestions = [
         preview:
           '```html\n<body style="margin:0"><div style="font-family:var(--font-ui);color:var(--text);background:var(--bg-surface);padding:32px;box-sizing:border-box">' + Array.from({ length: 12 }, (_, i) => `<div style="padding:24px;margin-bottom:16px;border-radius:12px;background:var(--bg-raised)"><b>Step ${i + 1}</b><div style="color:var(--text-dim)">Fields of step ${i + 1}</div></div>`).join('') + '</div></body>\n```',
       },
+      {
+        label: 'Cards',
+        description: 'Each step a card, side by side.',
+        preview:
+          '<div style="font-family:var(--font-ui);color:var(--text);padding:24px;display:flex;gap:12px">' + ['Address', 'Payment', 'Review'].map((step) => `<div style="flex:1;padding:16px;border-radius:12px;background:var(--bg-raised)">${step}</div>`).join('') + '</div>',
+      },
     ],
     multiSelect: false,
   },
