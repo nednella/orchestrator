@@ -30,6 +30,7 @@ type startRecord struct {
 	RawTitle string         `json:"rawTitle"`
 	Title    string         `json:"title"`
 	Text     string         `json:"text"`
+	Files    []string       `json:"files,omitempty"`
 	Send     bool           `json:"send"`
 	Issue    int            `json:"issue"`
 	Brief    string         `json:"brief"`
@@ -69,7 +70,7 @@ func (s *Threads) keepStarts() {
 			continue
 		}
 		data, err := json.Marshal(startRecord{
-			Name: id, Number: s.nums[id], RawTitle: st.rawTitle, Title: st.title, Text: st.text, Send: st.send, Issue: st.issue,
+			Name: id, Number: s.nums[id], RawTitle: st.rawTitle, Title: st.title, Text: st.text, Files: st.files, Send: st.send, Issue: st.issue,
 			Brief: st.brief, Handover: st.handover, Action: st.action, Model: st.model, Access: st.o.Access, Place: st.o.Place,
 			Base: st.o.Base, Parent: st.o.Parent, Created: st.created.UnixMilli(), Branch: st.branch,
 			WorkDir: st.work.dir, WorkRef: st.work.branch, Made: st.work.made, Making: st.making, Placed: st.placed, Launched: st.launched, Note: st.note, Noted: st.noted,
@@ -139,8 +140,8 @@ func (s *Threads) restoreStart(proj project.Project, name thread.Name) bool {
 	live := slices.ContainsFunc(s.info, func(in term.Info) bool { return in.Name == name })
 	if live {
 		// What the host took before the quit is delivered, whatever its reply said.
-		first := host.Message{Text: rec.Text}
-		if rec.Send && !rec.Done && rec.Text != "" && s.hostHolds(name, first) > rec.Before {
+		first := host.Message{Text: rec.Text, Files: rec.Files}
+		if rec.Send && !rec.Done && (rec.Text != "" || len(rec.Files) > 0) && s.hostHolds(name, first) > rec.Before {
 			rec.Done, rec.Sending = true, ""
 		}
 		if len(rec.Queue) > 0 && rec.Sending == sendingHeld && s.hostHolds(name, rec.Queue[0]) > rec.Before {
@@ -152,7 +153,7 @@ func (s *Threads) restoreStart(proj project.Project, name thread.Name) bool {
 		return false
 	}
 	st := &starting{
-		proj: proj, name: name, rawTitle: rec.RawTitle, title: rec.Title, text: rec.Text, send: rec.Send, issue: rec.Issue,
+		proj: proj, name: name, rawTitle: rec.RawTitle, title: rec.Title, text: rec.Text, files: rec.Files, send: rec.Send, issue: rec.Issue,
 		brief: rec.Brief, handover: rec.Handover, action: rec.Action, o: StartOptions{Model: rec.Model, Access: rec.Access, Place: rec.Place, Base: rec.Base, Parent: rec.Parent, Later: true},
 		p: s.Provider(), model: rec.Model, created: time.UnixMilli(rec.Created), app: s.ctx, restore: func() {},
 		branch: rec.Branch, work: workPlace{dir: rec.WorkDir, branch: rec.WorkRef, made: rec.Made}, placed: rec.Placed, making: rec.Making, launched: live, note: rec.Note, noted: rec.Noted,
@@ -160,7 +161,7 @@ func (s *Threads) restoreStart(proj project.Project, name thread.Name) bool {
 		saved: data,
 	}
 	switch {
-	case live && rec.Status != StartCancelled && (rec.Done || rec.Text == "") && len(rec.Queue) > 0:
+	case live && rec.Status != StartCancelled && (rec.Done || rec.Text == "" && len(rec.Files) == 0) && len(rec.Queue) > 0:
 		// The agent runs and took the first message: the held ones go to it now, behind the thread's real chat.
 		st.quiet = true
 	case st.status != StartCancelled:

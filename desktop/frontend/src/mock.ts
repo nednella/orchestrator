@@ -210,6 +210,7 @@ export function createMock(params: URLSearchParams) {
       start: s.start,
       startError: s.startError,
       firstMessage: s.firstMessage,
+      firstFiles: [...s.firstFiles],
       startQueue: [...s.startQueue],
       setup: s.setup,
       setupExit: s.setupExit,
@@ -375,6 +376,7 @@ export function createMock(params: URLSearchParams) {
       start: '',
       startError: '',
       firstMessage: '',
+      firstFiles: [],
       startQueue: [],
       setup: '',
       setupExit: 0,
@@ -631,7 +633,8 @@ export function createMock(params: URLSearchParams) {
   const titleFromPrompt = (prompt: string) => prompt.trim().split('\n')[0].trim().slice(0, 60)
 
   // The thread gets its first message through its chat, as the app gives it to the host.
-  function startThreadFor(title: string, issue: number, prompt: string, action = '', model = '', effort = '', access: Access = 'supervised', where: Pick<Thread, 'branch' | 'worktree'> | null = null, fast = false): Thread {
+  function startThreadFor(title: string, issue: number, prompt: string, action = '', model = '', effort = '', access: Access = 'supervised', where: Pick<Thread, 'branch' | 'worktree'> | null = null, fast = false, images: ChatImage[] = []): Thread {
+    chats.checkImages(images)
     const s = create(title, issue, 'idle', 0, Date.now(), current, access)
     if (where) Object.assign(s, where)
     s.action = action
@@ -644,6 +647,7 @@ export function createMock(params: URLSearchParams) {
     s.workingSince = s.createdAt
     s.detail = s.worktree ? 'Setting up the worktree' : 'Starting Claude'
     s.firstMessage = prompt
+    s.firstFiles = chats.saveImages(s.id, images)
     const attempt = () => {
       starts.set(
         s.id,
@@ -655,7 +659,7 @@ export function createMock(params: URLSearchParams) {
             publish()
             return
           }
-          Object.assign(s, { start: '', startError: '', firstMessage: '', state: 'idle', workingSince: 0, detail: pick(details.idle) })
+          Object.assign(s, { start: '', startError: '', firstMessage: '', firstFiles: [], state: 'idle', workingSince: 0, detail: pick(details.idle) })
           chats.start(s.id)
           if (flags.setup) {
             Object.assign(s, { setup: 'running', setupExit: 0, setupShell: `${s.project}/s1` })
@@ -665,7 +669,8 @@ export function createMock(params: URLSearchParams) {
             }, 3000)
           }
           const queued = s.startQueue.splice(0)
-          for (const text of [prompt, ...queued]) if (text) void chats.backend.ChatSend(s.id, text, [])
+          if (prompt || images.length > 0) void chats.backend.ChatSend(s.id, prompt, images)
+          for (const text of queued) if (text) void chats.backend.ChatSend(s.id, text, [])
           publish()
         }, flags.startMs),
       )
@@ -1227,14 +1232,14 @@ export function createMock(params: URLSearchParams) {
   const backend = {
     Snapshot: async () => snapshot(),
     Awake: async () => threads.some((s) => s.state === 'working' && !s.side),
-    NewThread: async (title: string, prompt: string, model: string, effort: string, fast: boolean, access: Access, place: Place | '') => {
+    NewThread: async (title: string, prompt: string, model: string, effort: string, fast: boolean, access: Access, place: Place | '', images: ChatImage[]) => {
       if (access && !['read', 'supervised', 'full'].includes(access)) throw `access must be read, supervised or full, not "${access}"`
       if (place && !['worktree', 'project'].includes(place)) throw `place must be worktree or project, not "${place}"`
       const name = title.trim() || titleFromPrompt(prompt) || 'agent'
       const acc = access || 'supervised'
-      if ((place || settings.threadPlace || 'worktree') === 'project') return startThreadFor(name, 0, prompt, '', model, effort, acc, null, fast)
+      if ((place || settings.threadPlace || 'worktree') === 'project') return startThreadFor(name, 0, prompt, '', model, effort, acc, null, fast, images)
       const branch = freeBranch(branchFromTitle(name), (b) => threads.some((x) => x.branch === b))
-      return startThreadFor(name, 0, prompt, '', model, effort, acc, { branch, worktree: `${current.dir}/trees/${branch}` }, fast)
+      return startThreadFor(name, 0, prompt, '', model, effort, acc, { branch, worktree: `${current.dir}/trees/${branch}` }, fast, images)
     },
     RetryThreadStart: async (id: string) => {
       const retry = retries.get(id)
@@ -1550,7 +1555,7 @@ export function createMock(params: URLSearchParams) {
       if (refresh) issueRefreshes.count++
       return refresh ? github(currentIssues(), 700) : delay(currentIssues())
     },
-    StartIssue: async (number: number, action: string, prompt: string, model: string, effort: string, fast: boolean) => {
+    StartIssue: async (number: number, action: string, prompt: string, model: string, effort: string, fast: boolean, images: ChatImage[]) => {
       const issue = current.issues.find((i) => i.number === number)
       if (!issue) throw 'No such issue'
       const mine = threads.filter((s) => s.project === current.name && !s.forkOf && s.issue === number)
@@ -1562,11 +1567,11 @@ export function createMock(params: URLSearchParams) {
       const settled = mine.at(-1)
       if (settled) {
         wake(settled)
-        void chats.backend.ChatSend(settled.id, `${command} ${prompt}`.trim(), [])
+        void chats.backend.ChatSend(settled.id, `${command} ${prompt}`.trim(), images)
         return view(settled)
       }
       const short = issue.title.split(' ').slice(0, 3).join(' ')
-      const thread = startThreadFor(`#${number} ${short}`, number, `${command} ${prompt}`.trim(), name, model, effort, actionAccess(name), null, fast)
+      const thread = startThreadFor(`#${number} ${short}`, number, `${command} ${prompt}`.trim(), name, model, effort, actionAccess(name), null, fast, images)
       emit('issues', { project: current.name, items: currentIssues() })
       return thread
     },

@@ -26,7 +26,7 @@ import (
 func TestCallRunsABoundMethod(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	got, err := call(h.App.Services(), "threads.Service", "NewThread", []byte(`["via call","","","",false,"supervised",""]`))
+	got, err := call(h.App.Services(), "threads.Service", "NewThread", []byte(`["via call","","","",false,"supervised","",[]]`))
 	if err != nil {
 		t.Fatal(err)
 	}

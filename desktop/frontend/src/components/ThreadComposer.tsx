@@ -1,4 +1,4 @@
-import { Paperclip, X, Zap } from 'lucide-react'
+import { X, Zap } from 'lucide-react'
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { Ref, RefObject } from 'react'
 import { useOrchestrator } from '../OrchestratorContext'
@@ -20,6 +20,7 @@ import { usePendingImages } from '../usePendingImages'
 import { usePromptHistory } from '../usePromptHistory'
 import { usePromptPicks } from '../usePromptPicks'
 import { useSideChat } from '../useSideChat'
+import { AttachImages } from './AttachImages'
 import { ChatQueued } from './ChatQueued'
 import { Composer } from './Composer'
 import type { ComposerInput } from './ComposerEditor'
@@ -67,7 +68,6 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
   latestReply.current = reply
   const [sending, setSending] = useState(false)
   const pending = usePendingImages()
-  const picker = useRef<HTMLInputElement>(null)
   const [caret, setCaret] = useState({ before: '', after: '' })
   const [cursor, setCursor] = useState(-1)
   const [dismissed, setDismissed] = useState(false)
@@ -259,24 +259,7 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
           </div>
         )
       }
-      left={
-        <>
-          <button className="composer-chip" title="Attach images" aria-label="Attach images" onMouseDown={(e) => e.preventDefault()} onClick={() => picker.current?.click()}>
-            <Paperclip size={14} aria-hidden="true" />
-          </button>
-          <input
-            ref={picker}
-            type="file"
-            accept="image/png,image/jpeg,image/gif,image/webp"
-            multiple
-            hidden
-            onChange={(e) => {
-              pending.attach(e.currentTarget)
-              e.currentTarget.value = ''
-            }}
-          />
-        </>
-      }
+      left={<AttachImages pending={pending} />}
       right={
         <ComposerModelChip
           model={thread.model && modelAlias(thread.model)}

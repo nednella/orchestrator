@@ -1020,12 +1020,15 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
 
   // save checks the images as the service does and keeps each at the path it would have, under the thread's
   // chat-media folder.
-  function save(id: string, images: ChatImage[]): string[] {
+  function checkImages(images: ChatImage[]) {
     if (images.length > maxImages) throw `A message takes at most ${maxImages} images`
     images.forEach((image, i) => {
       if (image.base64.length > Math.ceil(maxImage / 3) * 4) throw `Image ${i + 1} is too large (the limit is ${maxImage / 2 ** 20} MB)`
       if (!(image.mime in imageExts)) throw `Image ${i + 1} is not png, jpeg, gif or webp`
     })
+  }
+  function save(id: string, images: ChatImage[]): string[] {
+    checkImages(images)
     const [key, token] = id.split('/')
     return images.map((image) => {
       const path = `/Users/mock/.local/share/orchestrator/${key}/chat-media/${token}/${Math.random().toString(16).slice(2, 18).padEnd(16, '0')}${imageExts[image.mime]}`
@@ -1072,5 +1075,5 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
   // mode logs Claude's new permission mode, as the host does once Claude changes it.
   const mode = (id: string, text: string) => append(id, { kind: 'mode', text })
 
-  return { backend, seed, ask, delegations, task, fork, latestReply, sideChatAsked, sideChatBlock, forget, end, start, busy, turnRuns, mode, breakLog, mediaURL }
+  return { backend, seed, ask, delegations, task, fork, latestReply, sideChatAsked, sideChatBlock, forget, end, start, busy, turnRuns, mode, breakLog, mediaURL, checkImages, saveImages: save }
 }

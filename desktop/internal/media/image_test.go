@@ -1,4 +1,4 @@
-package chat
+package media
 
 import (
 	"encoding/base64"

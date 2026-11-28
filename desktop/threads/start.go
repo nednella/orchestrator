@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nednella/orchestrator/desktop/internal/media"
 	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/bus"
 	"github.com/nednella/orchestrator/internal/chat"
@@ -40,6 +41,7 @@ type starting struct {
 	rawTitle        string // the title as asked for, which names the branch
 	title           string
 	text            string
+	files           []string // the paths of the images saved in the thread's chat folder, which go with the first message
 	send            bool
 	issue           int
 	brief, handover string
@@ -91,6 +93,14 @@ func (st *starting) shownText() string {
 	return strings.TrimPrefix(st.text, AppPrompt)
 }
 
+// shownFiles is the images of the first message as the thread shows them while it starts, with the text's rule.
+func (st *starting) shownFiles() []string {
+	if !st.send || st.files == nil {
+		return []string{}
+	}
+	return st.files
+}
+
 func (st *starting) placeholder() term.Info {
 	in := term.Info{Name: st.name, Title: st.title, Model: st.model.Model, Effort: st.model.Effort, Fast: st.model.Fast, Access: st.o.Access, Action: st.action, Fork: st.fork.of, Side: st.fork.side, Parent: st.o.Parent, Created: st.created}
 	if st.issue > 0 {
@@ -113,8 +123,12 @@ func (s *Threads) begin(proj project.Project, title, text string, send bool, iss
 		return nil, err
 	}
 	name, app := s.reserve(proj)
+	files, err := media.SaveImages(s.chatMediaDir(name), o.Images)
+	if err != nil {
+		return nil, err
+	}
 	return &starting{
-		proj: proj, name: name, rawTitle: title, title: cmp.Or(strings.TrimSpace(title), defaultTitle), text: text, send: send, issue: issue,
+		proj: proj, name: name, rawTitle: title, title: cmp.Or(strings.TrimSpace(title), defaultTitle), text: text, files: files, send: send, issue: issue,
 		brief: brief, handover: handover, action: action, fork: fork, o: o, p: p, model: fill(p, proj.Dir, o.Model), created: time.Now(), app: app,
 		restore: func() {},
 	}, nil
@@ -289,12 +303,12 @@ func (s *Threads) execute(ctx context.Context, st *starting) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if st.text != "" && !st.delivered {
+	if (st.text != "" || len(st.files) > 0) && !st.delivered {
 		if !st.o.Later {
 			go s.giveHost(st.app, st.name, st.text, st.send)
 			return nil
 		}
-		first := host.Message{Text: st.text}
+		first := host.Message{Text: st.text, Files: st.files}
 		// A reply the app did not get may have come after the host took the message: it is sent once, ever. A draft
 		// replaces the draft it left, so it may go again.
 		if st.send && s.hostTook(st, sendingFirst, first) {
@@ -302,7 +316,7 @@ func (s *Threads) execute(ctx context.Context, st *starting) error {
 		} else {
 			before := s.hostHolds(st.name, first)
 			s.progress(st, func() { st.sending, st.sentBefore = sendingFirst, before })
-			if err := toHost(ctx, s.hostSocket(st.name), st.text, st.send, hostWait); err != nil {
+			if err := toHost(ctx, s.hostSocket(st.name), first, st.send, hostWait); err != nil {
 				log.Printf("orchestrator: thread %s did not get its first prompt: %v", st.name, err)
 				if refused := (*host.Refused)(nil); errors.As(err, &refused) {
 					s.progress(st, func() { st.sending = "" })
@@ -410,7 +424,7 @@ func (s *Threads) hostHolds(name thread.Name, m host.Message) int {
 	}
 	ids := map[string]bool{}
 	for _, e := range events {
-		if e.Text == m.Text && e.From == m.From {
+		if e.Text == m.Text && e.From == m.From && slices.Equal(e.Files, m.Files) {
 			ids[e.ID] = true
 		}
 	}

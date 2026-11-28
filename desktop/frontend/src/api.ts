@@ -6,7 +6,7 @@ import type { Access, BrowserState, ChatEvent, ChatImage, ChatSent, Changes, Cle
 
 type Backend = {
   Snapshot(): Promise<Snapshot>
-  NewThread(title: string, prompt: string, model: string, effort: string, fast: boolean, access: Access, place: Place | ''): Promise<Thread>
+  NewThread(title: string, prompt: string, model: string, effort: string, fast: boolean, access: Access, place: Place | '', images: ChatImage[]): Promise<Thread>
   SettleThread(id: string): Promise<void>
   DeleteThread(id: string, worktree: boolean): Promise<void>
   RetryThreadStart(id: string): Promise<void>
@@ -48,7 +48,7 @@ type Backend = {
   NoteToIssue(id: string): Promise<void>
   NoteToThread(id: string): Promise<Thread>
   Issues(refresh: boolean): Promise<Issue[]>
-  StartIssue(number: number, action: string, prompt: string, model: string, effort: string, fast: boolean): Promise<Thread>
+  StartIssue(number: number, action: string, prompt: string, model: string, effort: string, fast: boolean, images: ChatImage[]): Promise<Thread>
   MoveIssue(number: number, section: string): Promise<void>
   UndoMove(number: number): Promise<void>
   IssueDetail(number: number): Promise<IssueDetail>
@@ -188,7 +188,7 @@ export const devFlags: DevFlags = mock?.flags ?? {}
 
 export const api = {
   snapshot: () => backend.Snapshot(),
-  newThread: (title: string, prompt = '', model = '', effort = '', fast = false, access: Access = 'supervised', place: Place | '' = '') => backend.NewThread(title, prompt, model, effort, fast, access, place),
+  newThread: (title: string, prompt = '', model = '', effort = '', fast = false, access: Access = 'supervised', place: Place | '' = '', images: ChatImage[] = []) => backend.NewThread(title, prompt, model, effort, fast, access, place, images),
   settleThread: (id: string) => backend.SettleThread(id),
   deleteThread: (id: string, worktree: boolean) => backend.DeleteThread(id, worktree),
   retryThreadStart: (id: string) => backend.RetryThreadStart(id),
@@ -237,7 +237,7 @@ export const api = {
   noteToIssue: (id: string) => backend.NoteToIssue(id),
   noteToThread: (id: string) => backend.NoteToThread(id),
   issues: (refresh: boolean) => backend.Issues(refresh),
-  startIssue: (number: number, action: string, prompt = '', model = '', effort = '', fast = false) => backend.StartIssue(number, action, prompt, model, effort, fast),
+  startIssue: (number: number, action: string, prompt = '', model = '', effort = '', fast = false, images: ChatImage[] = []) => backend.StartIssue(number, action, prompt, model, effort, fast, images),
   moveIssue: (number: number, section: string) => backend.MoveIssue(number, section),
   undoMove: (number: number) => backend.UndoMove(number),
   issueDetail: (number: number) => backend.IssueDetail(number),

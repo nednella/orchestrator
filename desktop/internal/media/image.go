@@ -1,4 +1,4 @@
-package chat
+package media
 
 import (
 	"crypto/sha256"
@@ -11,13 +11,12 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/nednella/orchestrator/desktop/internal/media"
 	"github.com/nednella/orchestrator/internal/atomicfile"
 	"github.com/nednella/orchestrator/internal/host"
 )
 
-// maxImages is how many images one message takes.
-const maxImages = 10
+// MaxImages is how many images one message takes.
+const MaxImages = 10
 
 // Image is an image the user attached to a message: its bytes in base64 and the type it was given, which its bytes
 // overrule.
@@ -26,11 +25,11 @@ type Image struct {
 	Mime   string `json:"mime"`
 }
 
-// saveImages checks the images and saves each in dir, named by its content, and returns their paths. When one is
+// SaveImages checks the images and saves each in dir, named by its content, and returns their paths. When one is
 // refused, none is saved.
-func saveImages(dir string, images []Image) ([]string, error) {
-	if len(images) > maxImages {
-		return nil, fmt.Errorf("A message takes at most %d images", maxImages)
+func SaveImages(dir string, images []Image) ([]string, error) {
+	if len(images) > MaxImages {
+		return nil, fmt.Errorf("A message takes at most %d images", MaxImages)
 	}
 	files := make(map[string][]byte, len(images))
 	paths := make([]string, 0, len(images))
@@ -67,7 +66,7 @@ func decodeImage(image Image) ([]byte, string, error) {
 	if len(data) > host.MaxImage {
 		return nil, "", tooLarge
 	}
-	ext, ok := media.Ext(http.DetectContentType(data))
+	ext, ok := Ext(http.DetectContentType(data))
 	if !ok {
 		return nil, "", errors.New("is not png, jpeg, gif or webp")
 	}
