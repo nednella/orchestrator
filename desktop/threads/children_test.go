@@ -1126,12 +1126,16 @@ func TestDeletePlanNamesTheAsleepDescendants(t *testing.T) {
 	}
 	helper := childOf(t, h, parent, "Helper", threads.WhereFolder)
 	checker := childOf(t, h, helper, "Checker", threads.WhereFolder)
-	childOf(t, h, parent, "Runner", threads.WhereFolder)
 	putToSleep(t, h, checker.ID)
 	putToSleep(t, h, helper.ID)
 
 	if got, want := h.DeletePlan(parent.ID).Children, []string{"Helper", "Checker"}; !slices.Equal(got, want) {
 		t.Errorf("Children = %q, want the asleep ones, nearest first: %q", got, want)
+	}
+	childOf(t, h, parent, "Runner", threads.WhereFolder)
+	want := fmt.Sprintf("Thread %d has a running child, Runner; stop it first", parent.N)
+	if got := h.DeletePlan(parent.ID); got.Refused != want || len(got.Children) != 0 || got.Worktrees != 0 {
+		t.Errorf("DeletePlan while a child runs = %+v, want only the refusal %q", got, want)
 	}
 }
 

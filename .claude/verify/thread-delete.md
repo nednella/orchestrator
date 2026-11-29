@@ -1,0 +1,19 @@
+# Thread delete
+
+## What exists
+
+Delete is last in a thread's right-click menu, on a settled row's second line and in a child card's menu in its parent's chat. It asks first in the confirm modal: what goes, the branch that stays, the asleep children that go with it under "Its asleep children go too:", and a ticked "Also delete its worktree" box only when a worktree orchestrator made may go. A delete the app would refuse, as while a child of the thread runs, opens no confirm: the refusal shows as an error toast at once and nothing goes. A confirmed delete removes the rows of the thread and its asleep children at once; their state files and chat logs go after.
+
+## How a user reaches it
+
+Right-click a thread's row in the left sidebar and pick Delete. A child has no sidebar row while its parent is listed: its Delete is on its card in the parent's chat. The child rows of the Thread details card have no menu.
+
+## How to drive it
+
+The real app in a browser, isolated as the README says. A child needs a parent that calls the `delegate` tool: start a thread with `NewThread`, then run the binary's `mcp` command with the `env` of the thread's `<id>.mcp.json` (under the state folder's `hosts/`) and send it `initialize`, `notifications/initialized` and a `tools/call` of `delegate` over stdin. A Read child on haiku answers and goes to sleep; `WakeThread` makes it live again and `SettleThread` puts it back to sleep. `DeletePlan` over `/__call/threads.Service/DeletePlan` shows what the confirm will say, `refused` among it. Open the row's menu by dispatching a `contextmenu` event on the row's title button.
+
+## What goes wrong
+
+- A child that has just been put to sleep can still count as live for a second: read `DeletePlan` until `refused` is empty before you click Delete.
+- The mock (`npx vite`) refuses in `DeleteThread` and `DeletePlan` with its own copy of the sentence; check the real app for the Go side.
+- A thread's own `TMPDIR` is too long for the test harness's sockets: run `go test` with `TMPDIR` in `/tmp`.

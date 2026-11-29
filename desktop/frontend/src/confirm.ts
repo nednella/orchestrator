@@ -106,10 +106,12 @@ export async function confirmed(ask: Ask, run: (checked: boolean) => unknown): P
 
 // confirmDelete asks before the thread goes, with what goes with it, and deletes it on yes; one confirm per thread.
 // threads is the latest list, read when the confirm shows, so it says whether the delete stops the thread. When the
-// app cannot say what goes with it, the confirm offers no worktree.
+// app cannot say what goes with it, the confirm offers no worktree. A delete the app would refuse, as while a child
+// runs, asks nothing and rejects with the refusal.
 export async function confirmDelete(thread: Thread, threads: () => Thread[], remove: (id: string, worktree: boolean) => Promise<void>): Promise<void> {
   const key = `delete:${thread.id}`
   if (asked(key)) return
-  const plan = await api.deletePlan(thread.id).catch((): DeletePlan => ({ worktrees: 0, children: [] }))
+  const plan = await api.deletePlan(thread.id).catch((): DeletePlan => ({ worktrees: 0, children: [], refused: '' }))
+  if (plan.refused) throw new Error(plan.refused)
   await confirmed(() => ({ ...deleteRequest(threads().find((s) => s.id === thread.id) ?? thread, plan), key }), (worktree) => remove(thread.id, worktree))
 }

@@ -931,10 +931,18 @@ export function createMock(params: URLSearchParams) {
     return family.filter((x) => x.worktree && !worktreeUser(x, family))
   }
 
+  // runningRefusal is why a delete of the thread s is refused while a descendant runs, '' when none runs.
+  const runningRefusal = (s: Thread): string => {
+    const child = runningDescendant(s.id)
+    return child ? `Thread ${s.n} has a running child, ${child.title}; stop it first` : ''
+  }
+
   const deletePlan = (s: Thread): DeletePlan => {
+    const refused = runningRefusal(s)
+    if (refused) return { worktrees: 0, children: [], refused }
     const taken = takenWorktrees(s)
     const children = descendants(s.id).filter((x) => x.state === 'settled').map((x) => x.title)
-    return { worktrees: taken.length, children }
+    return { worktrees: taken.length, children, refused: '' }
   }
 
   const merging = threads.find((s) => s.cleanup === 'pending')
@@ -1245,8 +1253,8 @@ export function createMock(params: URLSearchParams) {
       if (deleted.has(id)) throw `Thread ${id} was deleted`
       const s = find(id)
       if (s.cleanup === 'pending') throw `Thread ${s.n} is being cleaned up; delete it when that ends`
-      const child = runningDescendant(id)
-      if (child) throw `Thread ${s.n} has a running child, ${child.title}; stop it first`
+      const refused = runningRefusal(s)
+      if (refused) throw refused
       const family = [...descendants(id).reverse(), s]
       const busy = family.find((x) => x.cleanup === 'pending')
       if (busy) throw `Thread ${busy.n} is being cleaned up; delete it when that ends`
