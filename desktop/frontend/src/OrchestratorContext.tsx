@@ -1000,15 +1000,17 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
         await enterFrom(api.addProjectDir(dir, create))
       },
       // The rows leave with the threads event; what the app keeps of each goes with its delete:done, and stays if the
-      // forget is refused.
+      // forget is refused. A project that stays current is not entered again, so the view stays as it is.
       async forgetProject(key) {
         forgetting.current.set(key, holdForget(deleting.current, key, [...threadsRef.current, ...sideChatsRef.current]))
+        let snap: Snapshot
         try {
-          await enterFrom(api.forgetProject(key))
+          snap = await api.forgetProject(key)
         } catch (err) {
           endForget(key)
           throw err
         }
+        if (snap.project.key !== projectRef.current?.key) await enterFrom(Promise.resolve(snap))
       },
       async createProject(name, publish) {
         let created: NewProject
