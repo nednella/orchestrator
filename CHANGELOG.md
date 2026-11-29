@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/nednella/orchestrator/compare/v0.2.0...v0.3.0) (2026-11-29)
+
+
+### Features
+
+* **threads:** say in the delete confirm why a worktree must stay ([dbb2c8a](https://github.com/nednella/orchestrator/commit/dbb2c8af974fd6d438bd4a9c963409b395ced23a))
+
+
+### Bug Fixes
+
+* **threads:** refuse a clean-up for local changes before fetching origin ([b0d0be7](https://github.com/nednella/orchestrator/commit/b0d0be71799c502e07d734a0bf7a8d4774486c93))
+* **ui:** keep a thread's attached images when another thread is shown ([5d53829](https://github.com/nednella/orchestrator/commit/5d53829a605c8c71f4a9f5000f496920fa5a0fbb))
+
 ## [0.2.0](https://github.com/nednella/orchestrator/compare/v0.1.0...v0.2.0) (2026-11-29)
 
 
