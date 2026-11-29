@@ -156,6 +156,8 @@ export function createMock(params: URLSearchParams) {
     { name: 'storefront', dir: '~/code/acme/storefront', repo: 'acme/storefront', notes: seedNotes(noteTexts), issues: buildIssues('acme/storefront'), cleanups: [{ at: Date.now() - 2 * 3_600_000, threadTitle: '#412 locale sweep', issue: 412, pr: 441, url: 'https://github.com/acme/storefront/pull/441', merged: true, status: 'blocked', removed: [], reason: 'the worktree of issue-412 has uncommitted changes' }, { at: Date.now() - 5 * 3_600_000, threadTitle: '#371 old banner', issue: 371, pr: 440, url: 'https://github.com/acme/storefront/pull/440', merged: true, status: 'done', removed: ['worktree ~/code/acme/storefront/trees/issue-371', 'thread put to sleep', 'temp folder'], reason: '' }, { at: Date.now() - 26 * 3_600_000, threadTitle: '#366 retry copy', issue: 366, pr: 431, url: 'https://github.com/acme/storefront/pull/431', merged: true, status: 'done', removed: ['worktree ~/code/acme/storefront/trees/issue-366', 'thread put to sleep', 'temp folder'], reason: '' }] },
     { name: 'orchestrator', dir: '~/code/orchestrator', repo: 'nednella/orchestrator', notes: seedNotes(noteTexts.slice(0, 3)), issues: unsorted(buildIssues('nednella/orchestrator')), cleanups: [], needsSetup: true },
     { name: 'scratch', dir: '~/scratch', repo: '', notes: [], issues: [], cleanups: [] },
+    { name: 'docs', dir: '~/code/acme/docs', repo: 'acme/docs', notes: [], issues: [], cleanups: [] },
+    { name: 'api', dir: '~/code/acme/api', repo: 'acme/api', notes: [], issues: [], cleanups: [] },
   ]
   // A colour no other project uses and not avoid, at random, or any but avoid when none is left, as the registry picks.
   function freeColor(self: ProjectData | null, avoid = ''): string {
@@ -517,6 +519,8 @@ export function createMock(params: URLSearchParams) {
       cleanupReason: 'the worktree of experiment/websocket-retry-banner-with-backoff has uncommitted changes',
     })
     seed('#8 drop old flag', 8, 'settled', [['working', 300], ['settled', 240]], data[2])
+    seed('Rewrite the setup guide', 0, 'working', [['working', 14]], data[3])
+    seed('Check the links', 0, 'idle', [['working', 40], ['idle', 32]], data[3])
     // A thread asleep with the two children it delegated to, asleep too: one in a worktree of its own, one in its folder.
     const ratio = byIssue(430)
     Object.assign(seed('Measure the thumbnail sizes', 0, 'settled', [['working', 55], ['settled', 40]]), { parent: ratio.id, branch: 'measure-the-thumbnail-sizes', worktree: '~/code/acme/storefront/trees/measure-the-thumbnail-sizes' })

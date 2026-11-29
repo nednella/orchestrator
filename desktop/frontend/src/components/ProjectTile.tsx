@@ -1,17 +1,18 @@
 import { useState } from 'react'
 import { useOrchestrator } from '../OrchestratorContext'
-import { tileHue, tileStyle } from '../projectTile'
+import { tileHue, tileLight, tileStyle } from '../projectTile'
 import type { Project } from '../types'
 import type { Point } from '../useFloatingAt'
 import { ProjectMenu } from './ProjectMenu'
 
-type ProjectTileProps = { project: Project; label: string; waiting: number }
+type ProjectTileProps = { project: Project; label: string; waiting: number; working: number }
 
-export function ProjectTile({ project, label, waiting }: ProjectTileProps) {
+export function ProjectTile({ project, label, waiting, working }: ProjectTileProps) {
   const { project: current, switchProject, report } = useOrchestrator('project', 'switchProject', 'report')
   const [menuAt, setMenuAt] = useState<Point | null>(null)
   const selected = project.key === current?.key
   const needs = selected ? 0 : waiting
+  const light = selected ? null : tileLight(waiting, working)
   return (
     <>
       <button
@@ -23,6 +24,7 @@ export function ProjectTile({ project, label, waiting }: ProjectTileProps) {
         data-color={project.color}
         data-hue={tileHue(project.color) ?? undefined}
         style={tileStyle(project.color)}
+        data-light={light ?? undefined}
         data-rail-item
         onClick={() => report(() => switchProject(project.name, true))}
         onContextMenu={(e) => {
@@ -38,7 +40,7 @@ export function ProjectTile({ project, label, waiting }: ProjectTileProps) {
       >
         <span className="project-tile-fill" />
         {label}
-        {needs > 0 && <span className="dot absolute top-1 right-1" data-state="waiting" />}
+        {light && <span className="project-tile-light" data-state={light} />}
       </button>
       {menuAt && <ProjectMenu project={project} at={menuAt} onClose={() => setMenuAt(null)} />}
     </>
