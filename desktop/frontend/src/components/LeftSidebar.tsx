@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import { useLayout } from '../LayoutContext'
+import { useAppVersion } from '../useAppVersion'
 import { HistoryButtons } from './HistoryButtons'
 import { ProjectRail } from './ProjectRail'
 import { SidebarBottomBar } from './SidebarBottomBar'
@@ -9,6 +10,7 @@ const drag = { '--wails-draggable': 'drag' } as CSSProperties
 
 export function LeftSidebar() {
   const { docked } = useLayout()
+  const version = useAppVersion()
   return (
     <div data-sidebar className="flex min-h-0 flex-none flex-col">
       {/* Centred in the strip, but pushed right of the window buttons, then cut short, when the sidebar is too narrow.
@@ -17,8 +19,12 @@ export function LeftSidebar() {
       {docked.sidebar && (
         <div className="flex flex-none items-center border-b border-line text-ink [contain:inline-size]" style={{ ...drag, height: 'var(--topbar-h)' }}>
           <span className="flex-1" style={{ minWidth: 'var(--title-inset)' }} />
-          <span className="min-w-0 truncate font-brand text-title font-bold">
-            orchestrator<span className="text-[1.4em] leading-none font-black text-accent">.</span>
+          {/* The version gives way first when the strip is too narrow for both. */}
+          <span className="flex min-w-0 items-baseline gap-1">
+            <span className="min-w-0 truncate font-brand text-title font-bold">
+              orchestrator<span className="text-[1.4em] leading-none font-black text-accent">.</span>
+            </span>
+            <span className="min-w-0 shrink-[1000] truncate text-label text-dim">{version}</span>
           </span>
           <span className="flex flex-1 justify-end pr-1.5">
             <HistoryButtons />
