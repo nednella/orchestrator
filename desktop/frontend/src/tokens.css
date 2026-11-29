@@ -1162,3 +1162,29 @@
   --accent-wheel-white: #fff;
   --accent-wheel-black: #000;
 }
+
+/* The project tiles: a colour is a hue on the gradient below, from one lightness and chroma to another with a turn of
+   hue, or one of the greys; none is near the state colours. The light themes keep the colours and give the faded tiles
+   dark letters. */
+:root {
+  --project-tile-from-lightness: 0.76;
+  --project-tile-from-chroma: 0.15;
+  --project-tile-to-lightness: 0.62;
+  --project-tile-to-chroma: 0.16;
+  --project-tile-turn: 18;
+  --project-steel-from: oklch(0.76 0.05 240);
+  --project-steel-to: oklch(0.62 0.06 255);
+  --project-silver-from: oklch(0.8 0.015 260);
+  --project-silver-to: oklch(0.66 0.02 260);
+  --project-tile-shine: oklch(1 0 0 / 0.18);
+  --project-tile-ink: oklch(1 0 0 / 0.9);
+  --project-tile-ink-current: oklch(1 0 0);
+}
+
+:root[data-theme='light'],
+:root[data-theme='midnight-light'],
+:root[data-theme='umber-light'],
+:root[data-theme='linen'],
+:root[data-theme='upscope-light'] {
+  --project-tile-ink: oklch(0 0 0 / 0.8);
+}

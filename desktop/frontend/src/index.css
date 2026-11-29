@@ -187,6 +187,57 @@
     color: var(--text);
   }
 
+  /* A project's tile in the rail. The fill is a layer of its own, so its fade leaves the light on the tile whole. */
+  .project-tile {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 10px;
+    font-size: var(--fs-small);
+    font-weight: 650;
+    letter-spacing: 0.02em;
+    color: var(--project-tile-ink);
+    --tile-from: var(--project-steel-from);
+    --tile-to: var(--project-steel-to);
+  }
+
+  .project-tile-fill {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: linear-gradient(135deg, var(--tile-from), var(--tile-to));
+    box-shadow: inset 0 1px 0 var(--project-tile-shine);
+    opacity: 0.75;
+    transition: opacity 0.15s;
+  }
+
+  .project-tile:hover .project-tile-fill {
+    opacity: 0.9;
+  }
+
+  .project-tile[data-selected='true'] {
+    color: var(--project-tile-ink-current);
+  }
+
+  .project-tile[data-selected='true'] .project-tile-fill {
+    opacity: 1;
+    box-shadow: inset 0 1px 0 var(--project-tile-shine), 0 4px 12px -2px color-mix(in srgb, var(--tile-to) 55%, transparent);
+  }
+
+  .project-tile[data-hue] {
+    --tile-from: oklch(var(--project-tile-from-lightness) var(--project-tile-from-chroma) var(--tile-hue));
+    --tile-to: oklch(var(--project-tile-to-lightness) var(--project-tile-to-chroma) calc(var(--tile-hue) + var(--project-tile-turn)));
+  }
+
+  .project-tile[data-color='steel'] { --tile-from: var(--project-steel-from); --tile-to: var(--project-steel-to); }
+  .project-tile[data-color='silver'] { --tile-from: var(--project-silver-from); --tile-to: var(--project-silver-to); }
+
   .btn-accent {
     border-color: var(--accent);
     color: var(--accent);
