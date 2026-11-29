@@ -1462,8 +1462,8 @@ export function createMock(params: URLSearchParams) {
       const busy = threads.find((x) => x.project === gone.name && x.cleanup === 'pending')
       if (busy) throw `Thread ${busy.n} is being cleaned up; forget the project when that ends`
       const family = threads.filter((x) => x.project === gone.name)
-      family.forEach(dropSideChats)
-      for (const x of family) {
+      for (const x of family.filter((x) => !x.side)) {
+        dropSideChats(x)
         if (x.start) clearTimeout(starts.get(x.id))
         else if (x.state !== 'settled') chats.end(x.id, 'settle')
         deleted.add(x.id)
