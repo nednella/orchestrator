@@ -38,3 +38,9 @@ export function tileStyle(color: string): CSSProperties {
   const hue = tileHue(color)
   return hue === null ? {} : ({ '--tile-hue': hue } as CSSProperties)
 }
+
+// The light on a project's tile: red while a thread of the project needs the owner, else green while one works.
+export function tileLight(waiting: number, working: number): 'waiting' | 'working' | null {
+  if (waiting > 0) return 'waiting'
+  return working > 0 ? 'working' : null
+}

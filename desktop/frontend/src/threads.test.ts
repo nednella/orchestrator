@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { STATE_LABEL } from './stateMeta.ts'
-import { cleanupNote, workingSinceOf, threadGoal, descendantsOf, firstThread, goneThreads, isTopLevel, nextThread, shortAgo, sidebarThreads, sortThreads, splitSideChats, threadTreeOf, urgentThreads, waitingByProject } from './threads.ts'
+import { cleanupNote, workingSinceOf, threadGoal, descendantsOf, firstThread, goneThreads, isTopLevel, nextThread, shortAgo, sidebarThreads, sortThreads, splitSideChats, threadTreeOf, urgentThreads, stateByProject } from './threads.ts'
 import type { Project } from './types.ts'
 import type { PR, Thread, State } from './types.ts'
 
@@ -180,7 +180,8 @@ test('a thread needs the owner for its nearest waiting descendant', () => {
 
 test('rail counts a child in its parent\'s project', () => {
   const threads = [thread('lead', 'working'), { ...thread('child', 'waiting', 0, 'lead'), project: 'blog' }, { ...thread('own', 'waiting'), project: 'blog' }]
-  assert.deepEqual(waitingByProject(threads), new Map([['shop', 1], ['blog', 1]]))
+  assert.deepEqual(stateByProject(threads, 'waiting'), new Map([['shop', 1], ['blog', 1]]))
+  assert.deepEqual(stateByProject(threads, 'working'), new Map([['shop', 1]]))
   assert.deepEqual(
     sidebarThreads(threads, 'blog').map((s) => s.id),
     ['own'],

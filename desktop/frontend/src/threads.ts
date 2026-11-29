@@ -110,11 +110,11 @@ export function goneThreads(before: Thread[], projectKey: string, after: Thread[
   return before.filter((s) => s.project === projectKey && !kept.has(s.id)).map((s) => s.id)
 }
 
-// The threads that wait in each project, a child counted in its top-level thread's project, where its row shows it.
-export function waitingByProject(threads: Thread[], tree = threadTreeOf(threads)): Map<string, number> {
+// The threads in state in each project, a child counted in its top-level thread's project, where its row shows it.
+export function stateByProject(threads: Thread[], state: State, tree = threadTreeOf(threads)): Map<string, number> {
   const counts = new Map<string, number>()
   for (const s of threads) {
-    if (s.state !== 'waiting') continue
+    if (s.state !== state) continue
     const project = (tree.top.get(s.id) ?? s).project
     counts.set(project, (counts.get(project) ?? 0) + 1)
   }

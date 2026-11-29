@@ -230,6 +230,24 @@
     box-shadow: inset 0 1px 0 var(--project-tile-shine), 0 4px 12px -2px color-mix(in srgb, var(--tile-to) 55%, transparent);
   }
 
+  .project-tile[data-light] .project-tile-fill {
+    mask: radial-gradient(circle at calc(100% - 2px) 2px, transparent 8px, #000 8.5px);
+  }
+
+  .project-tile-light {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--c);
+  }
+
+  .project-tile-light[data-state='waiting'] {
+    animation: dot-pulse 1.6s ease-in-out infinite;
+  }
+
   .project-tile[data-hue] {
     --tile-from: oklch(var(--project-tile-from-lightness) var(--project-tile-from-chroma) var(--tile-hue));
     --tile-to: oklch(var(--project-tile-to-lightness) var(--project-tile-to-chroma) calc(var(--tile-hue) + var(--project-tile-turn)));
