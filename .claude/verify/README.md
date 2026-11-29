@@ -11,3 +11,4 @@ Start the real app in a browser with the isolation env from `docs/testing.md`: `
 - [Context card Lineage](context-card-lineage.md): the Lineage rows of a thread's context card, and each child's step line, PR chip and changes chip.
 - [Thread composer](thread-composer.md): a thread's composer: send, queue and Send now, Stop and Esc, drafts from orchestrator, the read-only model and the settled thread.
 - [Agent prompts](agent-prompts.md): the texts in `internal/prompts` that go into a thread's system prompt and the orchestrator tools' descriptions, and how to read what a thread really gets.
+- [Sidebar bottom bar](sidebar-bottom-bar.md): the icon buttons under the thread list (Settings, Pull requests, Issues, Usage, News), the News dot for unseen items, and the More menu when they do not fit.

@@ -1,11 +1,11 @@
-import { ChartNoAxesColumn, CircleDot, Ellipsis, GitPullRequestArrow, Settings } from 'lucide-react'
+import { ChartNoAxesColumn, CircleDot, Ellipsis, GitPullRequestArrow, Newspaper, Settings } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useOrchestrator, useLatestOrchestrator } from '../OrchestratorContext'
 import { actionsFor } from '../actions'
 import { panelShows } from '../panelTabs'
 import { barLayout } from '../bottomBar'
-import type { BarButtonId } from '../bottomBar'
+import type { BarButton, BarButtonId } from '../bottomBar'
 import { useLayout } from '../LayoutContext'
 import { openUsage, useUsageOpen } from '../usageOpen'
 import type { Point } from '../useFloatingAt'
@@ -18,12 +18,13 @@ const ICONS: Record<BarButtonId, ReactNode> = {
   pulls: <GitPullRequestArrow size={16} aria-hidden="true" />,
   issues: <CircleDot size={16} aria-hidden="true" />,
   usage: <ChartNoAxesColumn size={16} aria-hidden="true" />,
+  news: <Newspaper size={16} aria-hidden="true" />,
 }
 
 // SidebarBottomBar sits under the thread list: the pages and views the owner opens from anywhere, and the update
 // button at the right. Buttons that do not fit beside it go into the More menu, the last ones first.
 export function SidebarBottomBar() {
-  const { report } = useOrchestrator('report')
+  const { report, digestUnseenCount } = useOrchestrator('report', 'digestUnseenCount')
   const layout = useLayout()
   const latestOrchestrator = useLatestOrchestrator()
   const usageOpen = useUsageOpen()
@@ -48,15 +49,22 @@ export function SidebarBottomBar() {
     pulls: () => report(() => layout.togglePanelView('pulls', { expanded: true })),
     issues: () => report(() => layout.togglePanelView('issues', { expanded: true })),
     usage: openUsage,
+    news: () => report(() => layout.togglePanelView('news')),
   }
-  const pressed: Partial<Record<BarButtonId, boolean>> = { usage: usageOpen, pulls: panelShows(layout.rightOpen, layout.panel, 'pulls'), issues: panelShows(layout.rightOpen, layout.panel, 'issues') }
+  const pressed: Partial<Record<BarButtonId, boolean>> = {
+    usage: usageOpen,
+    pulls: panelShows(layout.rightOpen, layout.panel, 'pulls'),
+    issues: panelShows(layout.rightOpen, layout.panel, 'issues'),
+    news: panelShows(layout.rightOpen, layout.panel, 'news'),
+  }
+  const labelOf = (b: BarButton) => (b.id === 'news' && digestUnseenCount > 0 ? `News, ${digestUnseenCount} new` : b.label)
   const { shown, more } = barLayout(width)
 
   // Its contents never widen the sidebar: the bar takes the thread list's width, and what does not fit goes to More.
   return (
     <div ref={bar} className="panel flex flex-none items-center gap-[4px] px-[8px] pt-[4px] pb-[8px] [contain:inline-size]">
       {shown.map((b) => (
-        <SidebarBarButton key={b.id} label={b.label} pressed={pressed[b.id]} onClick={open[b.id]}>
+        <SidebarBarButton key={b.id} label={labelOf(b)} pressed={pressed[b.id]} dot={b.id === 'news' && digestUnseenCount > 0} onClick={open[b.id]}>
           {ICONS[b.id]}
         </SidebarBarButton>
       ))}
@@ -77,7 +85,7 @@ export function SidebarBottomBar() {
         <ContextMenu
           label="More"
           at={menuAt}
-          items={more.map((b) => ({ label: b.label, run: open[b.id] }))}
+          items={more.map((b) => ({ label: labelOf(b), run: open[b.id] }))}
           onClose={() => {
             menuClosedAt.current = performance.now()
             setMenuAt(null)

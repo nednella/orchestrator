@@ -2,10 +2,13 @@ import type { FocusTarget } from './OrchestratorContext'
 
 export type PanelViewId = 'notes' | 'files' | 'issues' | 'pulls' | 'browser' | 'media' | 'news' | 'terminal'
 
-// The letter that opens each view from the panel's list.
-export const PANEL_KEYS: Record<PanelViewId, string> = { notes: 'N', files: 'F', issues: 'I', pulls: 'P', browser: 'B', media: 'M', news: 'W', terminal: 'T' }
+// The views the panel's list has a row for. News opens from the sidebar's bottom bar.
+export type ListedViewId = Exclude<PanelViewId, 'news'>
 
-// The views the panel lists, in its order.
+// The letter that opens each view from the panel's list.
+export const PANEL_KEYS: Record<ListedViewId, string> = { notes: 'N', files: 'F', issues: 'I', pulls: 'P', browser: 'B', media: 'M', terminal: 'T' }
+
+// The views the panel can show, in its order.
 const PANEL_ORDER: PanelViewId[] = ['notes', 'files', 'issues', 'pulls', 'browser', 'media', 'news', 'terminal']
 
 // What a row of the panel's list does: open a view, or start a side chat of the open thread.
@@ -69,7 +72,7 @@ export function panelOnFocus(st: PanelState, target: FocusTarget): PanelState {
 // targetForKey is what the letter key does from the panel's list, null for a letter that does nothing.
 export function targetForKey(key: string): PanelRowTarget | null {
   if (key.toUpperCase() === SIDE_CHAT_KEY) return 'sideChat'
-  return PANEL_ORDER.find((view) => PANEL_KEYS[view] === key.toUpperCase()) ?? null
+  return (Object.keys(PANEL_KEYS) as ListedViewId[]).find((view) => PANEL_KEYS[view] === key.toUpperCase()) ?? null
 }
 
 // panelStateOf is a saved panel as the panel can show it: a view it no longer lists drops out, and Media is what Evidence

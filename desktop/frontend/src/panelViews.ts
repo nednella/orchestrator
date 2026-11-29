@@ -10,7 +10,7 @@ import { NotesView } from './components/NotesView'
 import { PullRequestsView } from './components/PullRequestsView'
 import { TerminalView } from './components/TerminalView'
 import { PANEL_KEYS, SIDE_CHAT_KEY } from './panelTabs'
-import type { PanelRowTarget, PanelViewId } from './panelTabs'
+import type { ListedViewId, PanelRowTarget, PanelViewId } from './panelTabs'
 import type { Thread } from './types'
 
 // thread is the open thread, none on Home.
@@ -36,10 +36,9 @@ export const panelView = (id: PanelViewId): PanelView | undefined => VIEWS[id]
 export type PanelRow = { label: string; icon: LucideIcon; key: string; target: PanelRowTarget }
 export type PanelGroup = { heading: string; rows: PanelRow[] }
 
-const rowOf = (id: PanelViewId): PanelRow => ({ label: VIEWS[id].label, icon: VIEWS[id].icon, key: PANEL_KEYS[id], target: id })
+const rowOf = (id: ListedViewId): PanelRow => ({ label: VIEWS[id].label, icon: VIEWS[id].icon, key: PANEL_KEYS[id], target: id })
 
 export const PANEL_GROUPS: PanelGroup[] = [
   { heading: 'This project', rows: [rowOf('notes'), rowOf('files'), rowOf('issues'), rowOf('pulls'), rowOf('terminal')] },
   { heading: 'This thread', rows: [rowOf('browser'), rowOf('media'), { label: 'Side chat', icon: MessagesSquare, key: SIDE_CHAT_KEY, target: 'sideChat' }] },
-  { heading: 'Everywhere', rows: [rowOf('news')] },
 ]
