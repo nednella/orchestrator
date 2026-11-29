@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.4.0](https://github.com/nednella/orchestrator/compare/v0.3.0...v0.4.0) (2026-11-29)
+
+
+### Features
+
+* **chat:** draw a turn's steps as a rail of thoughts ([40841e7](https://github.com/nednella/orchestrator/commit/40841e7b499a00aebd871c22fb1c90e758d1e924))
+* **context-card:** show each child's step, PR and changes ([9feef67](https://github.com/nednella/orchestrator/commit/9feef67b902be32eab56df7229cf9a037c700305))
+* **projects:** forget a project and delete its threads ([d88779f](https://github.com/nednella/orchestrator/commit/d88779fe861b23a6e14f84eeaed9e778179a9124))
+* **prompts:** tell a thread it owns one branch and one pull request ([a2b661c](https://github.com/nednella/orchestrator/commit/a2b661ca80ad31c7e4f119e371070e0b9504baef))
+* **pulls:** list the pull requests as links to GitHub ([248bbdd](https://github.com/nednella/orchestrator/commit/248bbdd966e059972d037595863b9be9370001e3))
+* **threads:** count a child's changes from the commit it started at ([fc1a47d](https://github.com/nednella/orchestrator/commit/fc1a47dc5694674551f0bf4ab786df33ca3f772b))
+* **threads:** send one built-in message for a PR's news ([2201d9e](https://github.com/nednella/orchestrator/commit/2201d9e76f36f4f2f1240a6a5c9df18e98d7d598))
+* **ui:** forget a project from the rail ([e871af5](https://github.com/nednella/orchestrator/commit/e871af530f0310d00174eb2bba6b4a62a8809dd7))
+* **ui:** open News from the sidebar's bottom bar ([c90da2e](https://github.com/nednella/orchestrator/commit/c90da2e981dfd8ce243d2ec127551659d3532706))
+
+
+### Bug Fixes
+
+* **context-card:** open the thread's PR on GitHub ([0bb6982](https://github.com/nednella/orchestrator/commit/0bb6982fb1e391d9dbfa8e027781d202ed6e48ba))
+* **threads:** forget a side chat before the thread it forks ([a637690](https://github.com/nednella/orchestrator/commit/a6376906b13840102dfc72ca9e2b3070f334d62c))
+* **threads:** pick the next project once when a forget begins ([3bce68c](https://github.com/nednella/orchestrator/commit/3bce68ccc2910c3ecfc389082541d9128ee698de))
+* **threads:** refuse a start in a project a forget has ended for ([00ec195](https://github.com/nednella/orchestrator/commit/00ec195b766b245ea36a7899e7242fe37a0d877b))
+* **threads:** take a project off the rail only once its forget begins ([0eea93c](https://github.com/nednella/orchestrator/commit/0eea93cf99a7963c849d9a78b0e6e9231196236a))
+* **ui:** drop what is stored under a forgotten project's name ([a22804e](https://github.com/nednella/orchestrator/commit/a22804ee38b43124aaf06ab20cd40f7d947c248c))
+* **ui:** keep a forgotten project's thread state until each delete is done ([4fd4bd2](https://github.com/nednella/orchestrator/commit/4fd4bd262d1a1a49d57ad3a4725d874648048ea2))
+* **ui:** leave a forgotten project's side chats to the mock's own drop ([a5373e8](https://github.com/nednella/orchestrator/commit/a5373e85c1c40adc36b7a0ba51393111625c690f))
+* **ui:** stay in the current project when another one is forgotten ([0edac77](https://github.com/nednella/orchestrator/commit/0edac77815bcef7556f3dce3556db0cbd2f7046d))
+
 ## [0.3.0](https://github.com/nednella/orchestrator/compare/v0.2.0...v0.3.0) (2026-11-29)
 
 
