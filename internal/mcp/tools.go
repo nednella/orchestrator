@@ -84,6 +84,9 @@ func specs() []spec {
 		{name: "track", schema: `{"type":"object","properties":{
 			"branch":{"type":"string","description":"The branch this thread works on."}
 		},"required":["branch"],` + noExtra + `}`, writes: true},
+		{name: "branch", schema: `{"type":"object","properties":{
+			"name":{"type":"string","description":"The new name of your branch: short, for the work, as the project names branches."}
+		},"required":["name"],` + noExtra + `}`, writes: true},
 		{name: "refresh", schema: `{"type":"object","properties":{},` + noExtra + `}`, readOnly: true},
 		{name: "browser", schema: `{"type":"object","properties":{
 			"action":{"type":"string","enum":["open","screenshot","close"],"description":"open loads a page in your window, screenshot files the page as evidence, close closes your window."},
@@ -96,7 +99,7 @@ func specs() []spec {
 }
 
 // Tools are the orchestrator tools a thread calls: the orchestration tools, which start, watch and stop other threads, and
-// the agent tools, which note, start threads, show evidence, track a branch, refresh the queue and drive the browser.
+// the agent tools, which note, start threads, show evidence, track or rename a branch, refresh the queue and drive the browser.
 func Tools() []Tool {
 	all := specs()
 	out := make([]Tool, len(all))

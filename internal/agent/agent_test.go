@@ -219,7 +219,7 @@ func allowedTools(t *testing.T, argv []string) []string {
 func TestMCPConfigFlag(t *testing.T) {
 	const orchestration = "mcp__orchestrator__delegate,mcp__orchestrator__threads,mcp__orchestrator__read,mcp__orchestrator__send,mcp__orchestrator__wait,mcp__orchestrator__stop"
 	const readTools = orchestration + ",mcp__orchestrator__note,mcp__orchestrator__issue,mcp__orchestrator__new_thread,mcp__orchestrator__refresh,mcp__orchestrator__browser"
-	const writeTools = orchestration + ",mcp__orchestrator__note,mcp__orchestrator__issue,mcp__orchestrator__new_thread,mcp__orchestrator__show,mcp__orchestrator__track,mcp__orchestrator__refresh,mcp__orchestrator__browser"
+	const writeTools = orchestration + ",mcp__orchestrator__note,mcp__orchestrator__issue,mcp__orchestrator__new_thread,mcp__orchestrator__show,mcp__orchestrator__track,mcp__orchestrator__branch,mcp__orchestrator__refresh,mcp__orchestrator__browser"
 	for access, orchestrator := range map[thread.Access]string{thread.Read: readTools, thread.Supervised: writeTools, thread.Full: writeTools} {
 		argv := Claude{}.Command(Launch{Access: access, MCPConfig: "/state/hosts/ab/tok.mcp.json"})
 		if n := slices.Index(argv, "--mcp-config"); n < 0 || argv[n+1] != "/state/hosts/ab/tok.mcp.json" || slices.Index(argv[n+1:], "--mcp-config") >= 0 {
@@ -242,13 +242,13 @@ func TestReadThreadGetsOnlyTheReadTools(t *testing.T) {
 		agentTools int
 	}{
 		{thread.Read, false, 11},
-		{thread.Supervised, true, 13},
-		{thread.Full, true, 13},
+		{thread.Supervised, true, 14},
+		{thread.Full, true, 14},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.access), func(t *testing.T) {
 			allowed := allowedTools(t, Claude{}.Command(Launch{Access: tt.access, Browser: true, MCPConfig: "/m.json"}))
-			for _, tool := range []string{"mcp__orchestrator__show", "mcp__orchestrator__track"} {
+			for _, tool := range []string{"mcp__orchestrator__show", "mcp__orchestrator__track", "mcp__orchestrator__branch"} {
 				if slices.Contains(allowed, tool) != tt.showTrack {
 					t.Errorf("%s allowed = %v, want %v: %q", tool, !tt.showTrack, tt.showTrack, allowed)
 				}

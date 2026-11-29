@@ -28,6 +28,7 @@ func TestAgentRequestMakesTheCommandsRequest(t *testing.T) {
 		{"new_thread", `{"title":" Fix it ","prompt":"the login fails","access":"read"}`, ask("new", []string{"Fix it"}, map[string]string{"prompt": "the login fails", "access": "read"})},
 		{"show", `{"text":"done","caption":"the build"}`, ask("show", nil, map[string]string{"text": "done", "caption": "the build"})},
 		{"show", `{"file":"/tmp/a/../shot.png"}`, ask("show", []string{"/tmp/shot.png"}, map[string]string{"text": "", "caption": ""})},
+		{"branch", `{"name":" fix-login "}`, ask("branch", nil, map[string]string{"name": "fix-login"})},
 		{"track", `{"branch":" feature-x "}`, ask("track", nil, map[string]string{"branch": "feature-x"})},
 		{"refresh", `{}`, ask("refresh", nil, map[string]string{})},
 		{"browser", `{"action":"open","url":"http://127.0.0.1:18001/","front":true}`, ask("browser", []string{"open", "http://127.0.0.1:18001/"}, map[string]string{"caption": "", "front": "1"})},
@@ -61,6 +62,8 @@ func TestAgentRequestRefusesABadInput(t *testing.T) {
 		{"show", `{"file":"a.png","text":"x"}`, "Give file or text, not both"},
 		{"show", `{"file":"shots/a.png"}`, "shots/a.png is not an absolute path"},
 		{"track", `{"branch":"  "}`, "track needs a branch"},
+		{"branch", `{"name":""}`, "branch needs a name"},
+		{"branch", `{"name":"x","thread":"y"}`, "The tool's input is not what its schema asks for"},
 		{"refresh", `{"project":"other"}`, "The tool's input is not what its schema asks for"},
 		{"browser", `{"action":"open","url":" "}`, "open needs a url"},
 		{"browser", `{"action":"help"}`, `action is open, screenshot or close, not "help"`},
@@ -93,7 +96,7 @@ func TestEveryAgentToolIsServed(t *testing.T) {
 			t.Errorf("%s sends %q, want %q", name, cmd, want)
 		}
 	}
-	if got := slices.Sorted(maps.Keys(agentTools())); !slices.Equal(got, []string{"browser", "issue", "new_thread", "note", "refresh", "show", "track"}) {
+	if got := slices.Sorted(maps.Keys(agentTools())); !slices.Equal(got, []string{"branch", "browser", "issue", "new_thread", "note", "refresh", "show", "track"}) {
 		t.Errorf("agent tools = %q", got)
 	}
 }

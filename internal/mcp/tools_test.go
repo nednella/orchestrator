@@ -26,7 +26,7 @@ func TestThirteenToolsWithDescriptions(t *testing.T) {
 			t.Errorf("%s has no description", tool.Name)
 		}
 	}
-	want := []string{"delegate", "threads", "read", "send", "wait", "stop", "note", "issue", "new_thread", "show", "track", "refresh", "browser"}
+	want := []string{"delegate", "threads", "read", "send", "wait", "stop", "note", "issue", "new_thread", "show", "track", "branch", "refresh", "browser"}
 	if !slices.Equal(names, want) {
 		t.Errorf("tools = %v, want %v", names, want)
 	}
@@ -49,6 +49,7 @@ func TestAgentToolsAreListed(t *testing.T) {
 		{"new_thread", []string{"title", "prompt", "access"}, []string{"title", "prompt"}, true},
 		{"show", []string{"file", "text", "caption"}, nil, false},
 		{"track", []string{"branch"}, []string{"branch"}, false},
+		{"branch", []string{"name"}, []string{"name"}, false},
 		{"refresh", nil, nil, true},
 		{"browser", []string{"action", "url", "front", "caption", "full"}, []string{"action"}, true},
 	}
@@ -113,6 +114,7 @@ func TestSchemasAreValidJSON(t *testing.T) {
 		"new_thread": {"title", "prompt", "access"},
 		"show":       {"file", "text", "caption"},
 		"track":      {"branch"},
+		"branch":     {"name"},
 		"refresh":    {},
 		"browser":    {"action", "url", "front", "caption", "full"},
 	}
@@ -136,12 +138,12 @@ func TestSchemasAreValidJSON(t *testing.T) {
 func TestReadNamesLeaveOutShowAndTrack(t *testing.T) {
 	read := ReadNames()
 	for _, name := range ClaudeNames() {
-		want := name != ToolPrefix+"show" && name != ToolPrefix+"track"
+		want := name != ToolPrefix+"show" && name != ToolPrefix+"track" && name != ToolPrefix+"branch"
 		if slices.Contains(read, name) != want {
 			t.Errorf("%s in ReadNames = %v, want %v", name, !want, want)
 		}
 	}
-	if len(ClaudeNames()) != 13 || len(read) != 11 {
+	if len(ClaudeNames()) != 14 || len(read) != 11 {
 		t.Errorf("ClaudeNames = %v, ReadNames = %v", ClaudeNames(), read)
 	}
 }
