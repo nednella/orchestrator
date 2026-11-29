@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { tileHue, tileLabels, tileLight, tileStyle } from './projectTile.ts'
+import { tileAriaLabel, tileHue, tileLabels, tileLight, tileStyle } from './projectTile.ts'
 
 test('a tile shows the first and last letters of the name', () => {
   assert.deepEqual(tileLabels(['orchestrator', 'api', 'docs']), ['OR', 'AI', 'DS'])
@@ -25,6 +25,13 @@ test('a tile lights red for a thread that needs the owner, over green for one at
   assert.equal(tileLight(2, 3), 'waiting')
   assert.equal(tileLight(0, 1), 'working')
   assert.equal(tileLight(0, 0), null)
+})
+
+test('a tile names the project and the threads that need the owner or work', () => {
+  assert.equal(tileAriaLabel('orchestrator', { waiting: 2, working: 3, idle: 1, settled: 4 }), 'orchestrator, 2 need attention, 3 working')
+  assert.equal(tileAriaLabel('api', { waiting: 1, working: 0, idle: 0, settled: 2 }), 'api, 1 needs attention')
+  assert.equal(tileAriaLabel('docs', { waiting: 0, working: 1, idle: 2, settled: 0 }), 'docs, 1 working')
+  assert.equal(tileAriaLabel('website', { waiting: 0, working: 0, idle: 0, settled: 3 }), 'website')
 })
 
 test('a tile has the hue of its colour or the hue the config holds, and a grey has none', () => {

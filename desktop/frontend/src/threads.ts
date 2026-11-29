@@ -121,6 +121,19 @@ export function stateByProject(threads: Thread[], state: State, tree = threadTre
   return counts
 }
 
+// How many of the project's top-level threads are in each group: those that need the owner, a waiting descendant
+// included, then those at work, a working descendant included, so the count agrees with the tile's light, then the
+// rest by their state.
+export function projectCounts(threads: Thread[], projectKey: string, tree = threadTreeOf(threads)): Record<State, number> {
+  const counts = { waiting: 0, working: 0, idle: 0, settled: 0 }
+  const busy = new Set(threads.filter((s) => s.state === 'working').map((s) => tree.top.get(s.id)))
+  for (const s of threads) {
+    if (s.project !== projectKey || tree.top.get(s.id) !== s) continue
+    counts[tree.attention.has(s.id) ? 'waiting' : busy.has(s) ? 'working' : s.state]++
+  }
+  return counts
+}
+
 // The top-level threads the owner's next move is on, in the order the next-attention step visits them: those that
 // need the owner, project by project, then those whose reply is in.
 export function urgentThreads(projects: Project[], threads: Thread[], tree = threadTreeOf(threads)): Thread[] {

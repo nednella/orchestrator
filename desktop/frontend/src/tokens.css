@@ -1179,6 +1179,8 @@
   --project-tile-shine: oklch(1 0 0 / 0.18);
   --project-tile-ink: oklch(1 0 0 / 0.9);
   --project-tile-ink-current: oklch(1 0 0);
+  /* The count of threads that need the owner on a project's hover card. */
+  --bg-count-waiting: color-mix(in srgb, var(--waiting) 18%, transparent);
 }
 
 :root[data-theme='light'],

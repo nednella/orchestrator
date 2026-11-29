@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import type { State } from './types'
 
 // The label of each project's tile, in the rail's order: the first and last letters of its name, or the next free
 // fallback when an earlier project has that pair or another project is named it.
@@ -43,4 +44,12 @@ export function tileStyle(color: string): CSSProperties {
 export function tileLight(waiting: number, working: number): 'waiting' | 'working' | null {
   if (waiting > 0) return 'waiting'
   return working > 0 ? 'working' : null
+}
+
+// What a screen reader says for a project's tile: its name and how many of its threads need the owner or work.
+export function tileAriaLabel(name: string, counts: Record<State, number>): string {
+  const parts = [name]
+  if (counts.waiting > 0) parts.push(`${counts.waiting} ${counts.waiting === 1 ? 'needs' : 'need'} attention`)
+  if (counts.working > 0) parts.push(`${counts.working} working`)
+  return parts.join(', ')
 }
