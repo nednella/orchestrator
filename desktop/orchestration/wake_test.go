@@ -602,3 +602,46 @@ func TestChildPutToSleepUnfollowedTellsItsParent(t *testing.T) {
 		noMoreResults(t, fresh.Restart(t), parent, c, 1)
 	})
 }
+
+// openPR is what gh pr list prints for open PR 12 with that many comments, none of them the gh user's.
+func openPR(comments int) string {
+	list := "[" + strings.TrimSuffix(strings.Repeat(`{"id":"x"},`, comments), ",") + "]"
+	return `[{"number":12,"url":"https://github.com/acme/widgets/pull/12","state":"OPEN","isDraft":false,"statusCheckRollup":[],"comments":` + list + `,"reviews":[],"updatedAt":"2026-10-01T12:00:00Z"}]`
+}
+
+func TestSleepingWorktreeChildGetsItsPRsReviewCommand(t *testing.T) {
+	t.Parallel()
+	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	repoFixture(t, h)
+	parent := newThread(t, h, "Plan the release")
+	c := mustDelegate(t, h, parent.ID, `{"task":"slow","title":"Count files","where":"worktree"}`)
+	if c.Branch == "" || c.Branch == parent.Branch {
+		t.Fatalf("the child is on %q and its parent on %q, want a branch of the child's own", c.Branch, parent.Branch)
+	}
+	withConversation(t, h, c.ID)
+	h.GH.SetPRFor(c.Branch, openPR(0))
+	apptest.Eventually(t, "the first result", func() bool { return len(resultLines(t, h, parent.ID, c.ID)) == 1 })
+	quiet(t, h, c.ID)
+	h.RefreshPRs()
+	apptest.Eventually(t, "the PR on the sleeping child", func() bool { return row(t, h, c.ID).PR != nil })
+	if err := os.Remove(filepath.Join(h.ClaudeDir(), strings.ReplaceAll(c.ID, "/", "_")+".args")); err != nil {
+		t.Fatal(err)
+	}
+
+	h.GH.SetPRFor(c.Branch, openPR(1))
+	h.RefreshPRs()
+	apptest.Eventually(t, "the review command on the child's stdin", func() bool { return stdinHas(t, h, c.ID, "/address-review 12") })
+	if !slices.Contains(claudeArgs(t, h, c.ID), "--resume") {
+		t.Errorf("the child woke with %q, want its conversation resumed", claudeArgs(t, h, c.ID))
+	}
+	want := resultText("Count files", c.ID, "completed", "done", true)
+	apptest.Eventually(t, "the later result", func() bool { return len(resultLines(t, h, parent.ID, c.ID)) == 2 })
+	if lines := resultLines(t, h, parent.ID, c.ID); !strings.Contains(lines[1], want) {
+		t.Errorf("the second result = %s, want %s", lines[1], want)
+	}
+	quiet(t, h, c.ID)
+	noMoreResults(t, h, parent.ID, c.ID, 2)
+	if stdinHas(t, h, parent.ID, "/address-review") {
+		t.Error("the parent got the review command of its child's PR")
+	}
+}
