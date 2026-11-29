@@ -1,4 +1,4 @@
-import { Bot, CircleDot, CornerLeftUp, Folder, FileDiff, GitBranch, GitFork, Globe, Laptop, MessagesSquare } from 'lucide-react'
+import { CircleDot, CornerLeftUp, Folder, FileDiff, GitBranch, GitFork, Globe, Laptop, MessagesSquare } from 'lucide-react'
 import type { MouseEvent } from 'react'
 import { useOrchestrator } from '../OrchestratorContext'
 import { api } from '../api'
@@ -16,13 +16,14 @@ import { useCardFacts } from '../useCardFacts'
 import { useCopied } from '../useCopied'
 import { useSideChat } from '../useSideChat'
 import { ChecksMark } from './ChecksMark'
+import { ChildWorkRow } from './ChildWorkRow'
 import { ClaudeMark } from './ClaudeMark'
 import { ContextCardRow } from './ContextCardRow'
 import { EditorMark } from './EditorMark'
 import { ServerMeta } from './ServerMeta'
 
 const CHECKS: Record<PR['checks'], string> = { none: '', pending: 'Checks running', passing: 'Checks passed', failing: 'Checks failed' }
-const RELATION_ICON = { parent: CornerLeftUp, child: Bot, fork: GitFork }
+const RELATION_ICON = { parent: CornerLeftUp, fork: GitFork }
 
 type ThreadContextCardProps = { id: string; className: string }
 
@@ -123,9 +124,9 @@ export function ThreadContextCard({ id, className }: ThreadContextCardProps) {
         return <ContextCardRow icon={<ClaudeMark size={16} />} label={r.agent.description} end={end} onClick={open} />
       }
       case 'thread': {
+        if (r.relation === 'child') return <ChildWorkRow child={r.thread} />
         const RelationIcon = RELATION_ICON[r.relation]
-        const dot = r.relation === 'child' ? r.thread.state : undefined
-        return <ContextCardRow icon={<RelationIcon size={16} aria-hidden="true" />} dot={dot} label={r.thread.title} end={STATE_LABEL[r.thread.state]} onClick={() => a.select(r.thread.id)} />
+        return <ContextCardRow icon={<RelationIcon size={16} aria-hidden="true" />} label={r.thread.title} end={STATE_LABEL[r.thread.state]} onClick={() => a.select(r.thread.id)} />
       }
       case 'sideChat': {
         const open = () => {

@@ -85,6 +85,11 @@ export function cardLineage(s: Thread, threads: Thread[]): Pick<CardFacts, 'pare
   }
 }
 
+// childWork is what a delegated child's row shows of its work: its current step, its PR and whether it has changes of its own.
+export function childWork(child: Thread): { step: string; pr: PR | null; ownChanges: boolean } {
+  return { step: child.state === 'working' ? child.detail : '', pr: child.pr, ownChanges: child.worktree !== '' }
+}
+
 // VS_CODE_APP is the config's name for VS Code, the editor_app it opens folders with by default.
 export const VS_CODE_APP = 'Visual Studio Code'
 
