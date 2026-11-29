@@ -46,8 +46,8 @@ test('the issue title comes from the list', () => {
 
 test('lines keep their order', () => {
   const all = thread({ branch: 'issue-454', pr, issue: 454, model: 'sonnet', effort: 'high' })
-  assert.deepEqual(keys(all, 'Mac', 'Split'), ['machine', 'branch', 'pr', 'issue', 'model'])
-  const line = threadCardLines(all, 'Mac', 'Split')[2]
+  assert.deepEqual(keys(all, 'Mac', 'Split'), ['machine', 'model', 'branch', 'pr', 'issue'])
+  const line = threadCardLines(all, 'Mac', 'Split')[3]
   assert.equal(line.text, '#618 Keep the return path')
   assert.equal(line.detail, 'Draft')
   assert.deepEqual(keys(thread(), 'Mac'), ['machine'])
