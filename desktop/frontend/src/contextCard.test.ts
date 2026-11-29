@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { AgentItem } from './chatTimeline.ts'
-import { cardLineage, cardPlacement, cardSections, changesTip, editorLabel, lineageLabel, serverMeta, VS_CODE_APP } from './contextCard.ts'
+import { cardLineage, cardPlacement, cardSections, changesTip, childWork, editorLabel, lineageLabel, serverMeta, VS_CODE_APP } from './contextCard.ts'
 import type { CardFacts } from './contextCard.ts'
 import type { PR, Thread } from './types.ts'
 
@@ -179,4 +179,17 @@ test('a delegated thread names the thread that delegated it as its parent', () =
   assert.equal(cardLineage(child, all).parent, lead, 'the delegation wins over the fork')
   assert.deepEqual(cardLineage(lead, all).children, [child])
   assert.equal(cardLineage(thread({ parent: 'shop/gone2345' }), all).parent, null, 'a parent gone from the list is no row')
+})
+
+test('a working child shows its step', () => {
+  assert.equal(childWork(thread({ state: 'working', detail: 'go test ./...' })).step, 'go test ./...')
+})
+
+test('an idle child shows no step', () => {
+  assert.equal(childWork(thread({ state: 'idle', detail: 'x' })).step, '')
+})
+
+test('a child in its parent folder has no changes of its own', () => {
+  assert.equal(childWork(thread({ worktree: '' })).ownChanges, false)
+  assert.equal(childWork(thread({ worktree: '/t/x' })).ownChanges, true)
 })

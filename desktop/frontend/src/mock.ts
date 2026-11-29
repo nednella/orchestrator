@@ -531,8 +531,8 @@ export function createMock(params: URLSearchParams) {
     seed('notes sync spike', 0, 'working', [['working', 11]], data[1])
     seed('Why does checkout call the cart API twice?', 0, 'waiting', [['working', 6], ['waiting', 2]], data[0], 'read')
     seed('Where do we set the cache headers?', 0, 'idle', [['working', 30], ['idle', 24]], data[0], 'read')
-    // A thread that delegated two tasks: one child in its own project, one in another. With childask, the first
-    // waits on a tool approval, and the app hears of it.
+    // A thread that delegated three tasks: one child in its own project, one in another, one with a worktree of its
+    // own and a PR. With childask, the first waits on a tool approval, and the app hears of it.
     const lead = threads.find((x) => x.title === 'checkout tests scratch')!
     const finder = seed('Find the flaky checkout test', 0, 'working', [['working', 9]], data[0], 'read')
     finder.parent = lead.id
@@ -542,16 +542,20 @@ export function createMock(params: URLSearchParams) {
       else chats.seed(finder.id)
       setTimeout(() => emit('attention', { id: finder.id, state: 'waiting' }), 1500)
     }
+    const retry = seed('Retry the flaky checkout test', 0, 'working', [['working', 6]], data[0])
+    Object.assign(retry, { parent: lead.id, branch: 'retry-the-flaky-checkout-test', worktree: '~/code/acme/storefront/trees/retry-the-flaky-checkout-test', detail: 'go test -race ./...', pr: pr(461, 'open', 'pending') })
     const notesCheck = seed('Check the notes sync for the same race', 0, 'idle', [['working', 8], ['idle', 3]], data[1], 'read')
     notesCheck.parent = lead.id
     // With lineage, the finder has its task in its chat, and delegates in turn, for a family three deep.
     if (flags.lineage && flags.childAsk === null) chats.task(finder.id, 'Find which checkout test fails now and then, and why.')
     if (flags.lineage) seed('Run the checkout test 50 times', 0, 'working', [['working', 3]], data[0], 'read').parent = finder.id
+    chats.task(retry.id, 'Run the flaky checkout test again with the race detector and report what fails.')
     const sender = byIssue(444)
     chats.delegations(
       lead.id,
       [
         { id: finder.id, title: finder.title, task: 'Find which checkout test fails now and then, and why.', access: 'read' },
+        { id: retry.id, title: retry.title, task: 'Run the flaky checkout test again with the race detector and report what fails.', access: 'supervised' },
         {
           id: notesCheck.id,
           title: notesCheck.title,
