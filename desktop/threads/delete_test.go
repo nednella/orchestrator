@@ -611,6 +611,9 @@ func TestDeleteIsRefusedWhileAChildRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := fmt.Sprintf("Thread %d has a running child, Helper; stop it first", parent.N)
+	if got := h.DeletePlan(parent.ID).Refused; got != want {
+		t.Errorf("DeletePlan's refusal = %q, want %q", got, want)
+	}
 	for _, worktree := range []bool{false, true} {
 		if err := h.DeleteThread(parent.ID, worktree); err == nil || err.Error() != want {
 			t.Errorf("Delete with the worktree %v = %v, want %q", worktree, err, want)
@@ -624,6 +627,9 @@ func TestDeleteIsRefusedWhileAChildRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "the child asleep", func() bool { return stateOf(h, child.ID) == "settled" })
+	if got := h.DeletePlan(parent.ID); got.Refused != "" || !slices.Equal(got.Children, []string{"Helper"}) {
+		t.Errorf("DeletePlan once the child sleeps = %+v, want no refusal and the child listed", got)
+	}
 	if err := h.DeleteThread(parent.ID, false); err != nil {
 		t.Fatal(err)
 	}

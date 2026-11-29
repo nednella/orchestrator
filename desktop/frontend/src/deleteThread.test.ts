@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { deleteRequest } from './deleteThread.ts'
 
 const asleep = { title: '#7 work', branch: 'issue-7', state: 'settled' as const }
-const none = { worktrees: 0, children: [] }
+const none = { worktrees: 0, children: [], refused: '' }
 
 test('the body names the branch that stays', () => {
   const r = deleteRequest(asleep, none)
@@ -22,7 +22,7 @@ test('a live thread is stopped first', () => {
 })
 
 test('asleep children are listed', () => {
-  const r = deleteRequest(asleep, { worktrees: 0, children: ['Builder', 'Tester'] })
+  const r = deleteRequest(asleep, { ...none, children: ['Builder', 'Tester'] })
   assert.equal(r.body?.at(-1), 'Its asleep children go too:')
   assert.deepEqual(r.list, ['Builder', 'Tester'])
   assert.equal(deleteRequest(asleep, none).list, undefined)
@@ -30,6 +30,6 @@ test('asleep children are listed', () => {
 
 test('the box shows only when worktrees may go, unticked', () => {
   assert.equal(deleteRequest(asleep, none).checkbox, undefined)
-  assert.deepEqual(deleteRequest(asleep, { worktrees: 1, children: [] }).checkbox, { label: 'Also delete its worktree', checked: true })
-  assert.deepEqual(deleteRequest(asleep, { worktrees: 3, children: [] }).checkbox, { label: 'Also delete its 3 worktrees', checked: true })
+  assert.deepEqual(deleteRequest(asleep, { ...none, worktrees: 1 }).checkbox, { label: 'Also delete its worktree', checked: true })
+  assert.deepEqual(deleteRequest(asleep, { ...none, worktrees: 3 }).checkbox, { label: 'Also delete its 3 worktrees', checked: true })
 })

@@ -1004,6 +1004,19 @@ func (s *Threads) unhide(family []string) {
 func (s *Threads) markDeleting(id string) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	family, err := s.deletable(id)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range family {
+		s.deleting[d] = true
+	}
+	return family, nil
+}
+
+// deletable is the family a Delete of the thread id takes, as familyOf orders it, or why the Delete is refused: the
+// thread was deleted or is being deleted, or a descendant runs or is being deleted. It needs mu.
+func (s *Threads) deletable(id string) ([]string, error) {
 	switch {
 	case s.deleted[id]:
 		return nil, fmt.Errorf("Thread %s was deleted", id)
@@ -1019,9 +1032,6 @@ func (s *Threads) markDeleting(id string) ([]string, error) {
 		if s.deleting[d] {
 			return nil, fmt.Errorf("Thread %d is being deleted", s.nums[d])
 		}
-	}
-	for _, d := range family {
-		s.deleting[d] = true
 	}
 	return family, nil
 }
@@ -1363,16 +1373,20 @@ func (s *Threads) isLive(id string) bool {
 type DeletePlan struct {
 	Worktrees int      `json:"worktrees"` // the worktrees orchestrator made for the thread and its descendants that are on disk and that the box would take, as a Delete counts them
 	Children  []string `json:"children"`  // the titles of the asleep descendants that go with the thread, nearest first
+	Refused   string   `json:"refused"`   // why a Delete is refused now, as the Delete says it, as while a child runs; "" when it may start
 }
 
-// DeletePlan is what a Delete of the thread id would take with it.
+// DeletePlan is what a Delete of the thread id would take with it, or why it would be refused.
 func (s *Threads) DeletePlan(id string) DeletePlan {
 	s.mu.Lock()
-	family := s.familyOf(id)
+	family, err := s.deletable(id)
 	s.mu.Unlock()
+	if err != nil {
+		return DeletePlan{Children: []string{}, Refused: err.Error()}
+	}
 	p := DeletePlan{Children: []string{}, Worktrees: s.familyWorktrees(s.context(), family).count()}
 	for _, d := range family[:len(family)-1] {
-		if !s.SideChat(d) && !s.isLive(d) {
+		if !s.SideChat(d) {
 			p.Children = append(p.Children, s.titleOf(d))
 		}
 	}

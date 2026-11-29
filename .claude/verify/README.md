@@ -5,4 +5,5 @@ Start the real app in a browser with the isolation env from `docs/testing.md`: `
 - [Terminal surface](terminal-surface.md): the terminal tabs of the right panel, a split of two or more, and the keys while a terminal has the focus.
 - [Home composer](home-composer.md): the one composer on a project's Home, its Thread and Note modes, chips, issue picker and send button.
 - [Thread chat](thread-chat.md): a thread's chat in the centre, its scroll follow, the "Jump to latest" pill and the kept position.
+- [Thread delete](thread-delete.md): Delete from a thread's menu, its confirm with the asleep children and the worktree box, and the refusal that shows in place of the confirm while a child runs.
 - [Thread composer](thread-composer.md): a thread's composer: send, queue and Send now, Stop and Esc, drafts from orchestrator, the read-only model and the settled thread.

@@ -116,6 +116,7 @@ export type Thread = {
 export type DeletePlan = {
   worktrees: number // the worktrees orchestrator made for the thread and its descendants that no other thread and no shell works in
   children: string[] // the titles of the asleep descendants that go with the thread, nearest first
+  refused: string // why a delete is refused now, as the delete says it, as while a child runs; '' when it may start
 }
 
 // One port a server the thread started listens on.
