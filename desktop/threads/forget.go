@@ -56,12 +56,13 @@ func (s *Threads) forget(key string, ids []string) error {
 // beginForget takes the project and its threads into the forget and off the list, and makes another project current
 // when it was. It takes childMu and createMu, as startDelete does, so no thread of the project starts once its
 // threads are counted.
-func (s *Threads) beginForget(key string) (ids []string, current project.Project, err error) {
+func (s *Threads) beginForget(key string) ([]string, project.Project, error) {
 	s.childMu.Lock()
 	defer s.childMu.Unlock()
 	s.createMu.Lock()
 	defer s.createMu.Unlock()
-	if ids, err = s.markForgetting(key); err != nil {
+	ids, next, err := s.markForgetting(key)
+	if err != nil {
 		return nil, project.Project{}, err
 	}
 	for _, id := range ids {
@@ -78,39 +79,43 @@ func (s *Threads) beginForget(key string) (ids []string, current project.Project
 		s.deleteWait[id] = ended
 	}
 	if s.project.Key() == key {
-		s.project = s.projects()[0]
+		s.project = next
 	}
 	s.sync()
 	return ids, s.project, nil
 }
 
 // markForgetting is beginForget's checks and marks, under mu: the project is marked as being forgotten and each of its
-// threads as being deleted, side chats too.
-func (s *Threads) markForgetting(key string) ([]string, error) {
+// threads as being deleted, side chats too. next is the project that becomes current when the forgotten one is.
+func (s *Threads) markForgetting(key string) (ids []string, next project.Project, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if name, ok := s.forgetting[key]; ok {
-		return nil, fmt.Errorf("Project %s is being forgotten", name)
+		return nil, project.Project{}, fmt.Errorf("Project %s is being forgotten", name)
 	}
 	projs := s.projects()
 	i := slices.IndexFunc(projs, func(p project.Project) bool { return p.Key() == key })
 	switch {
 	case i < 0:
-		return nil, fmt.Errorf("No project %q", key)
+		return nil, project.Project{}, fmt.Errorf("No project %q", key)
 	case len(projs) < 2:
-		return nil, fmt.Errorf("%s is the only project", projs[i].Name)
+		return nil, project.Project{}, fmt.Errorf("%s is the only project", projs[i].Name)
 	}
-	ids := s.threadsOf(key)
+	ids = s.threadsOf(key)
 	for _, id := range ids {
 		if s.deleting[id] {
-			return nil, fmt.Errorf("Thread %d is being deleted", s.nums[id])
+			return nil, project.Project{}, fmt.Errorf("Thread %d is being deleted", s.nums[id])
 		}
 	}
 	s.forgetting[key] = projs[i].Name
 	for _, id := range ids {
 		s.deleting[id] = true
 	}
-	return ids, nil
+	next = projs[0]
+	if i == 0 {
+		next = projs[1]
+	}
+	return ids, next, nil
 }
 
 // threadsOf are the threads of the project key, live, starting or asleep, that are not deleted. It needs mu.
