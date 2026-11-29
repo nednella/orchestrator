@@ -1356,6 +1356,9 @@ func (h *Harness) AddProjectDir(dir string) (projects.Snapshot, error) {
 func (h *Harness) AddProjectDirCreating(dir string) (projects.Snapshot, error) {
 	return h.projects.AddProjectDir(dir, true)
 }
+func (h *Harness) ForgetProject(key string) (projects.Snapshot, error) {
+	return h.projects.ForgetProject(key)
+}
 func (h *Harness) NewProjectOptions() projects.NewProjectOptions {
 	return h.projects.NewProjectOptions()
 }

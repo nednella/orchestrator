@@ -392,6 +392,15 @@ func (r *Registry) Add(dir string) (project.Project, error) {
 	return added, nil
 }
 
+// Remove takes the project with key out of the config. A key no entry has is no error: the current project may be a
+// folder the config does not hold.
+func (r *Registry) Remove(key string) error {
+	return r.edit(func(c *project.Config) error {
+		c.Projects = slices.DeleteFunc(slices.Clone(c.Projects), func(p project.Project) bool { return p.Key() == key })
+		return nil
+	})
+}
+
 // ReadLast is the name of the project used last, or "".
 func ReadLast(stateDir string) string {
 	data, _ := os.ReadFile(filepath.Join(stateDir, lastProjectFile))

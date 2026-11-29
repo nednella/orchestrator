@@ -133,6 +133,12 @@ func (s *Threads) begin(proj project.Project, title, text string, issue int, bri
 func (s *Threads) startNow(st *starting) (Thread, error) {
 	s.createMu.Lock()
 	defer s.createMu.Unlock()
+	s.mu.Lock()
+	err := s.forgottenStart(st.proj)
+	s.mu.Unlock()
+	if err != nil {
+		return Thread{}, err
+	}
 	ctx := st.app
 	if err := s.execute(ctx, st); err != nil {
 		return Thread{}, err
@@ -142,9 +148,12 @@ func (s *Threads) startNow(st *starting) (Thread, error) {
 
 // startLater lists the thread at once and starts it on a goroutine: the row says it starts, and shows the first
 // message as sent. It returns the row.
-func (s *Threads) startLater(st *starting) Thread {
+func (s *Threads) startLater(st *starting) (Thread, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.forgottenStart(st.proj); err != nil {
+		return Thread{}, err
+	}
 	st.info = st.placeholder()
 	st.status, st.running = Starting, true
 	st.step = "Starting Claude"
@@ -161,10 +170,19 @@ func (s *Threads) startLater(st *starting) Thread {
 	go s.runStart(run, st)
 	for _, v := range s.list() {
 		if v.ID == st.name.String() {
-			return v
+			return v, nil
 		}
 	}
-	return Thread{}
+	return Thread{}, nil
+}
+
+// forgottenStart refuses a start in a project a Forget runs for, which has counted the threads it deletes already. It
+// needs mu.
+func (s *Threads) forgottenStart(proj project.Project) error {
+	if _, ok := s.forgetting[proj.Key()]; ok {
+		return fmt.Errorf("Project %s is being forgotten", proj.Name)
+	}
+	return nil
 }
 
 // runStart runs the steps of a start that is listed, and tells the thread's row how it went.

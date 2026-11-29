@@ -45,8 +45,8 @@ func (g *listGH) count() int {
 
 type noProjects struct{}
 
-func (noProjects) List() []project.Project     { return nil }
-func (noProjects) Remove(string) (bool, error) { return false, nil }
+func (noProjects) List() []project.Project { return nil }
+func (noProjects) Remove(string) error     { return nil }
 
 type fixedRepo struct{}
 

@@ -16,8 +16,8 @@ import (
 
 type fixedProjects []project.Project
 
-func (f fixedProjects) List() []project.Project   { return f }
-func (fixedProjects) Remove(string) (bool, error) { return false, nil }
+func (f fixedProjects) List() []project.Project { return f }
+func (fixedProjects) Remove(string) error       { return nil }
 
 type opened struct {
 	mu    sync.Mutex
