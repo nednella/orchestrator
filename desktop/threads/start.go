@@ -477,7 +477,11 @@ func (s *Threads) place(ctx context.Context, st *starting) error {
 		if st.issue == 0 {
 			// A retry keeps the branch the first try picked, which a worktree that was undone leaves behind.
 			if st.branch == "" {
-				branch, err := s.life.freeBranch(ctx, st.proj.Dir, branchFromTitle(st.rawTitle))
+				wanted := tempBranch(st.name)
+				if st.o.Parent != "" {
+					wanted = branchFromTitle(st.rawTitle)
+				}
+				branch, err := s.life.freeBranch(ctx, st.proj.Dir, wanted)
 				if err != nil {
 					return err
 				}

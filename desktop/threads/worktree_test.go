@@ -102,7 +102,8 @@ func TestWriteThreadStartsInAWorktreeOrchestratorMade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	branch, dir := "fix-the-login-button", realDir(t, filepath.Join(h.Dir, "trees", "fix-the-login-button"))
+	branch := tempBranchOf(s.ID)
+	dir := realDir(t, filepath.Join(h.Dir, "trees", branch))
 	if got := realDir(t, panePath(t, h, s.ID)); got != dir {
 		t.Errorf("the thread runs in %s, want %s", got, dir)
 	}
@@ -135,7 +136,7 @@ func TestNewThreadStartsWhereTheSettingSays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dir := realDir(t, filepath.Join(h.Dir, "trees", "look-around")); unset.Branch != "look-around" || unset.Worktree != dir {
+	if dir := realDir(t, filepath.Join(h.Dir, "trees", tempBranchOf(unset.ID))); unset.Branch != tempBranchOf(unset.ID) || unset.Worktree != dir {
 		t.Errorf("unset: a Read thread has branch %q, worktree %q; want its own worktree", unset.Branch, unset.Worktree)
 	}
 
@@ -193,7 +194,11 @@ func TestIssueThreadGetsTheIssueBranch(t *testing.T) {
 	}
 }
 
-func TestThreadBranchIsNamedFromItsTitle(t *testing.T) {
+func tempBranchOf(id string) string {
+	return "thread-" + id[strings.LastIndex(id, "/")+1:]
+}
+
+func TestOwnersThreadStartsOnATemporaryBranch(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	repoFixture(t, h)
@@ -205,11 +210,28 @@ func TestThreadBranchIsNamedFromItsTitle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Branch != "fix-the-login-button" || second.Branch != "fix-the-login-button-2" {
-		t.Errorf("branches %q and %q", first.Branch, second.Branch)
+	for _, s := range []threads.Thread{first, second} {
+		branch := tempBranchOf(s.ID)
+		if want := realDir(t, filepath.Join(h.Dir, "trees", branch)); s.Branch != branch || s.Worktree != want {
+			t.Errorf("thread %s: branch %q, worktree %q; want %s, %s", s.ID, s.Branch, s.Worktree, branch, want)
+		}
 	}
-	if want := realDir(t, filepath.Join(h.Dir, "trees", "fix-the-login-button-2")); second.Worktree != want {
-		t.Errorf("second worktree %q, want %s", second.Worktree, want)
+	if first.Branch == second.Branch {
+		t.Errorf("both threads are on %q", first.Branch)
+	}
+}
+
+func TestDelegatedWorktreeChildKeepsItsTitleBranch(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	parent, err := h.NewThreadIn("Lead", "", "supervised", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := childOf(t, h, parent, "Fix the login button", "worktree")
+	if child.Branch != "fix-the-login-button" {
+		t.Errorf("the child's branch = %q", child.Branch)
 	}
 }
 
@@ -222,10 +244,10 @@ func TestSetupCommandRunsInTheNewWorktreeWithItsPlaceholders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tree := realDir(t, filepath.Join(h.Dir, "trees", "tidy-up"))
+	tree := realDir(t, filepath.Join(h.Dir, "trees", tempBranchOf(s.ID)))
 	eventually(t, "the command to run", func() bool { return exists(got) })
 	data, err := os.ReadFile(got)
-	if want := strings.Join([]string{"tidy-up", tree, h.Dir, "origin/main", tree}, "\n") + "\n"; err != nil || string(data) != want {
+	if want := strings.Join([]string{tempBranchOf(s.ID), tree, h.Dir, "origin/main", tree}, "\n") + "\n"; err != nil || string(data) != want {
 		t.Errorf("the command got %q, %v; want %q", data, err, want)
 	}
 	if s.Worktree != tree {
@@ -338,11 +360,11 @@ func humanTreeIsUntouched(t *testing.T, h *apptest.Harness, human string) {
 func TestFailedStartKeepsItsWorktreeRecordedAndDeleteWithTheBoxRemovesOnlyThat(t *testing.T) {
 	h := newHarness(t)
 	s, human := failedStartInAProjectWithAHumanTree(t, h)
-	tree := filepath.Join(h.Dir, "trees", "doomed")
-	if !exists(tree) || worktreesOf(t, h.Dir)["doomed"] == "" {
+	tree := filepath.Join(h.Dir, "trees", tempBranchOf(s.ID))
+	if !exists(tree) || worktreesOf(t, h.Dir)[tempBranchOf(s.ID)] == "" {
 		t.Error("the worktree of the failed start is gone, which a retry needs")
 	}
-	if records := madeRecords(t, h); len(records) != 1 || records[0].Branch != "doomed" || records[0].Removed != 0 || s.Worktree == "" {
+	if records := madeRecords(t, h); len(records) != 1 || records[0].Branch != tempBranchOf(s.ID) || records[0].Removed != 0 || s.Worktree == "" {
 		t.Errorf("records = %+v, row worktree %q, want one live record", records, s.Worktree)
 	}
 	if err := h.Threads().Delete(s.ID, true); err != nil {
@@ -351,7 +373,7 @@ func TestFailedStartKeepsItsWorktreeRecordedAndDeleteWithTheBoxRemovesOnlyThat(t
 	if exists(tree) {
 		t.Error("the worktree of the deleted start is still there")
 	}
-	if _, listed := worktreesOf(t, h.Dir)["doomed"]; listed {
+	if _, listed := worktreesOf(t, h.Dir)[tempBranchOf(s.ID)]; listed {
 		t.Error("git still lists the worktree of the deleted start")
 	}
 	if records := madeRecords(t, h); len(records) != 0 {
@@ -364,7 +386,7 @@ func TestFailedStartKeepsItsWorktreeRecordedAndDeleteWithTheBoxRemovesOnlyThat(t
 func TestDeleteWithTheBoxRefusesAFailedStartWhoseWorktreeHasChanges(t *testing.T) {
 	h := newHarness(t)
 	s, human := failedStartInAProjectWithAHumanTree(t, h)
-	tree := filepath.Join(h.Dir, "trees", "doomed")
+	tree := filepath.Join(h.Dir, "trees", tempBranchOf(s.ID))
 	if err := os.WriteFile(filepath.Join(tree, "work.txt"), []byte("work\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -431,8 +453,8 @@ func TestBranchOfAnotherThreadIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if other.Branch != "issue-7" {
-		t.Fatalf("the first thread is on %q", other.Branch)
+	if err := h.Threads().Track(other.ID, "issue-7"); err != nil {
+		t.Fatal(err)
 	}
 	if err := h.SettleThread(other.ID); err != nil {
 		t.Fatal(err)
@@ -528,7 +550,7 @@ func TestWorktreeKeepsAfterARestart(t *testing.T) {
 			t.Errorf("after a restart %s has branch %q, worktree %q; want %q, %q", want.ID, got.Branch, got.Worktree, want.Branch, want.Worktree)
 		}
 	}
-	if rec, err := bus.ReadState(h.State, settled.ID); err != nil || rec.Branch != "settle-me" {
+	if rec, err := bus.ReadState(h.State, settled.ID); err != nil || rec.Branch != tempBranchOf(settled.ID) {
 		t.Errorf("the settled thread's state file has branch %q, %v", rec.Branch, err)
 	}
 }

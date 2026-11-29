@@ -44,15 +44,15 @@ func inToolCall(h *apptest.Harness, t *testing.T, s threads.Thread, dir string, 
 	h.Observe(t, s.ID, "PostToolUse", string(cwd))
 }
 
-// worktreeThread starts a Supervised thread with no issue in the worktree orchestrator makes for it, on my-work.
+// worktreeThread starts a Supervised thread with no issue in the worktree orchestrator makes for it, on its temporary branch.
 func worktreeThread(h *apptest.Harness, t *testing.T) threads.Thread {
 	t.Helper()
 	s, err := h.NewThreadIn("my work", "", "supervised", "worktree")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Branch != "my-work" || s.Worktree == "" {
-		t.Fatalf("thread = %+v, want it in its worktree on my-work", s)
+	if s.Branch != tempBranchOf(s.ID) || s.Worktree == "" {
+		t.Fatalf("thread = %+v, want it in its worktree on %s", s, tempBranchOf(s.ID))
 	}
 	return s
 }
