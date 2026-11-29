@@ -4521,22 +4521,15 @@ func (s *Threads) setBranch(id, branch string) (project.Project, error) {
 		proj, found = s.projectOf(in)
 	}
 	s.mu.Unlock()
-	switch {
-	case !found:
+	if !found {
 		return proj, fmt.Errorf("thread %q is not running", id)
-	case in.Fork != "":
-		return proj, fmt.Errorf("thread %s is a fork, which works on no branch of its own", id)
-	case inOthersFolder(in):
-		return proj, fmt.Errorf("thread %s is a child with no worktree, which works on no branch of its own", id)
-	case in.Access == thread.Read:
-		return proj, errors.New("A Read thread works on no branch")
+	}
+	if err := worksOnABranch(in); err != nil {
+		return proj, err
 	}
 	ctx := s.context()
-	if out, err := s.life.git(ctx, proj.Dir, "check-ref-format", "--branch", branch); err != nil || strings.TrimSpace(string(out)) != branch {
-		return proj, fmt.Errorf("%q is not a branch name git takes", branch)
-	}
-	if branch == s.life.mainBranch(ctx, proj.Dir) {
-		return proj, fmt.Errorf("%s is the project's default branch; track the branch your work is on", branch)
+	if err := s.mayName(ctx, proj, branch); err != nil {
+		return proj, err
 	}
 	if n, ok := s.threadOn(proj.Key(), branch, id); ok {
 		return proj, fmt.Errorf("Thread %d works on %s", n, branch)
@@ -4552,15 +4545,46 @@ func (s *Threads) setBranch(id, branch string) (project.Project, error) {
 			return proj, fmt.Errorf("Thread %d works on %s", n, branch)
 		}
 	}
+	return proj, s.recordBranch(in, proj, branch)
+}
+
+// worksOnABranch refuses a thread that has no branch of its own.
+func worksOnABranch(in term.Info) error {
+	switch {
+	case in.Fork != "":
+		return fmt.Errorf("thread %s is a fork, which works on no branch of its own", in.Name)
+	case inOthersFolder(in):
+		return fmt.Errorf("thread %s is a child with no worktree, which works on no branch of its own", in.Name)
+	case in.Access == thread.Read:
+		return errors.New("A Read thread works on no branch")
+	}
+	return nil
+}
+
+// mayName refuses a branch name git does not take and the project's default branch.
+func (s *Threads) mayName(ctx context.Context, proj project.Project, branch string) error {
+	if out, err := s.life.git(ctx, proj.Dir, "check-ref-format", "--branch", branch); err != nil || strings.TrimSpace(string(out)) != branch {
+		return fmt.Errorf("%q is not a branch name git takes", branch)
+	}
+	if branch == s.life.mainBranch(ctx, proj.Dir) {
+		return fmt.Errorf("%s is the project's default branch; track the branch your work is on", branch)
+	}
+	return nil
+}
+
+// recordBranch records branch as the thread's, in its tmux tag, its state file and, when the thread's own worktree has
+// the branch checked out, the record of the worktree. The caller holds createMu.
+func (s *Threads) recordBranch(in term.Info, proj project.Project, branch string) error {
+	ctx := s.context()
 	tctx, cancel := context.WithTimeout(ctx, tmuxTimeout)
 	defer cancel()
 	if err := s.tmux.SetBranch(tctx, in.Name, branch); err != nil {
-		return proj, err
+		return err
 	}
-	if w, ok := s.made.Of(proj.Key(), id); ok && w.Removed == 0 {
+	if w, ok := s.made.Of(proj.Key(), in.Name.String()); ok && w.Removed == 0 {
 		if out, err := s.life.git(ctx, w.Path, "branch", "--show-current"); err == nil && strings.TrimSpace(string(out)) == branch {
 			if err := s.made.SetBranch(proj.Key(), w.Path, branch); err != nil {
-				return proj, err
+				return err
 			}
 		}
 	}
@@ -4573,7 +4597,7 @@ func (s *Threads) setBranch(id, branch string) (project.Project, error) {
 		}
 	}
 	s.sync()
-	return proj, nil
+	return nil
 }
 
 // usersOf is the title of a live thread not in except that works in dir or a folder inside it, "" when none: one that

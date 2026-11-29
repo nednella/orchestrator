@@ -370,3 +370,214 @@ func TestTrackRefusesABranchNameGitDoesNotTake(t *testing.T) {
 		})
 	}
 }
+
+func renameBranch(h *apptest.Harness, t *testing.T, id, name string) ctl.Response {
+	t.Helper()
+	return h.AskTool(t, ctl.Request{Cmd: "branch", Thread: id, Opts: map[string]string{"name": name}})
+}
+
+// keepsItsBranch checks that a refused rename left the thread on branch, in git, the row and the tag.
+func keepsItsBranch(h *apptest.Harness, t *testing.T, s threads.Thread, branch string) {
+	t.Helper()
+	if s.Worktree != "" {
+		if got := gitIn(t, s.Worktree, "branch", "--show-current"); got != branch {
+			t.Errorf("the worktree is on %q, want %q", got, branch)
+		}
+	}
+	if got, _ := h.Thread(s.ID); got.Branch != branch || branchTag(t, h, s.ID) != branch {
+		t.Errorf("the thread = %+v, tag %q, want %s", got, branchTag(t, h, s.ID), branch)
+	}
+}
+
+func TestBranchRenamesTheTemporaryBranch(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	s := worktreeThread(h, t)
+
+	if resp := renameBranch(h, t, s.ID, "fix-login"); !resp.OK || resp.Out != "renamed "+s.Branch+" to fix-login" {
+		t.Fatalf("branch = %+v", resp)
+	}
+	if got := worktreesOf(t, h.Dir)["fix-login"]; got != realDir(t, s.Worktree) {
+		t.Errorf("git lists fix-login at %q, want %q", got, s.Worktree)
+	}
+	if got := gitIn(t, h.Dir, "branch", "--list", s.Branch); got != "" {
+		t.Errorf("%s is still there: %q", s.Branch, got)
+	}
+	if got, _ := h.Thread(s.ID); got.Branch != "fix-login" || got.Worktree != s.Worktree {
+		t.Errorf("row = %+v", got)
+	}
+	if got := branchTag(t, h, s.ID); got != "fix-login" {
+		t.Errorf("tag = %q", got)
+	}
+	if rec, err := bus.ReadState(h.State, s.ID); err != nil || rec.Branch != "fix-login" {
+		t.Errorf("state file branch = %q, %v", rec.Branch, err)
+	}
+	if records := madeRecords(t, h); len(records) != 1 || records[0].Branch != "fix-login" || !records[0].NewBranch {
+		t.Errorf("records = %+v", records)
+	}
+}
+
+func TestBranchFollowsThePRAfterTheRename(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	s := worktreeThread(h, t)
+	h.GH.SetPRFor("fix-login", numberedPR(21, "OPEN"))
+
+	if resp := renameBranch(h, t, s.ID, "fix-login"); !resp.OK {
+		t.Fatalf("branch: %s", resp.Error)
+	}
+	eventually(t, "the PR of the new name", func() bool { got, _ := h.Thread(s.ID); return got.PR != nil && got.PR.Number == 21 })
+}
+
+func TestBranchRefusesANameThatIsTaken(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	gitIn(t, h.Dir, "branch", "taken")
+	gitIn(t, h.Dir, "update-ref", "refs/remotes/origin/elsewhere", "HEAD")
+	s := worktreeThread(h, t)
+
+	for _, name := range []string{"taken", "elsewhere"} {
+		if resp := renameBranch(h, t, s.ID, name); resp.OK || resp.Error != "A branch "+name+" exists already" {
+			t.Errorf("rename to %s = %+v", name, resp)
+		}
+	}
+	keepsItsBranch(h, t, s, s.Branch)
+}
+
+func TestBranchRefusesABranchOnOrigin(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	s := worktreeThread(h, t)
+	gitIn(t, s.Worktree, "push", "origin", s.Branch)
+
+	want := s.Branch + " is on origin; rename it there and track the new name"
+	if resp := renameBranch(h, t, s.ID, "fix-login"); resp.OK || resp.Error != want {
+		t.Errorf("branch = %+v, want %q", resp, want)
+	}
+	keepsItsBranch(h, t, s, s.Branch)
+}
+
+func TestBranchRefusesABranchTheStartDidNotMake(t *testing.T) {
+	t.Parallel()
+	t.Run("an issue branch on origin", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		repoFixture(t, h)
+		gitIn(t, h.Dir, "branch", "issue-7")
+		gitIn(t, h.Dir, "push", "origin", "issue-7")
+		s := issueThread(h, t, 7)
+		if resp, want := renameBranch(h, t, s.ID, "fix-login"), fmt.Sprintf("Thread %d keeps its issue's branch", s.N); resp.OK || resp.Error != want {
+			t.Errorf("branch = %+v, want %q", resp, want)
+		}
+		keepsItsBranch(h, t, s, "issue-7")
+	})
+	t.Run("a new issue branch", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		repoFixture(t, h)
+		s := issueThread(h, t, 7)
+		if resp, want := renameBranch(h, t, s.ID, "fix-login"), fmt.Sprintf("Thread %d keeps its issue's branch", s.N); resp.OK || resp.Error != want {
+			t.Errorf("branch = %+v, want %q", resp, want)
+		}
+		keepsItsBranch(h, t, s, "issue-7")
+	})
+	t.Run("a branch the thread made by hand", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		repoFixture(t, h)
+		s := threadWithoutIssue(h, t)
+		gitIn(t, h.Dir, "checkout", "-b", "hand")
+		if resp := h.AskTool(t, ctl.Request{Cmd: "track", Thread: s.ID, Opts: map[string]string{"branch": "hand"}}); !resp.OK {
+			t.Fatalf("track: %s", resp.Error)
+		}
+		if resp, want := renameBranch(h, t, s.ID, "fix-login"), "orchestrator did not make hand, so it cannot rename it"; resp.OK || resp.Error != want {
+			t.Errorf("branch = %+v, want %q", resp, want)
+		}
+		keepsItsBranch(h, t, s, "hand")
+		if got := gitIn(t, h.Dir, "branch", "--show-current"); got != "hand" {
+			t.Errorf("the project folder is on %q", got)
+		}
+	})
+}
+
+func TestBranchRefusesTheDefaultBranchAndBadNames(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	s := worktreeThread(h, t)
+	for name, want := range map[string]string{
+		"main": "main is the project's default branch; track the branch your work is on",
+		"a..b": `"a..b" is not a branch name git takes`,
+	} {
+		if resp := renameBranch(h, t, s.ID, name); resp.OK || resp.Error != want {
+			t.Errorf("rename to %s = %+v, want %q", name, resp, want)
+		}
+	}
+	keepsItsBranch(h, t, s, s.Branch)
+}
+
+func TestBranchRefusesAReadThreadAndAFork(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	read, err := h.NewThreadIn("ask", "", "read", "project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp := renameBranch(h, t, read.ID, "fix-login"); resp.OK || resp.Error != "A Read thread works on no branch" {
+		t.Errorf("branch of a Read thread = %+v", resp)
+	}
+
+	src := worktreeThread(h, t)
+	withConversation(t, h, src.ID)
+	writeChat(t, h, src.ID, oneReply...)
+	fork, err := h.ForkThread(src.ID, "r1b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp, want := renameBranch(h, t, fork.ID, "fix-login"), fmt.Sprintf("thread %s is a fork, which works on no branch of its own", fork.ID); resp.OK || resp.Error != want {
+		t.Errorf("branch of a fork = %+v, want %q", resp, want)
+	}
+	keepsItsBranch(h, t, src, src.Branch)
+}
+
+func TestBranchRefusedDuringACleanup(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	s := worktreeThread(h, t)
+	pushWork(t, s.Worktree)
+	release, done := heldCleanup(t, h, s.ID)
+
+	want := fmt.Sprintf("Thread %d is being cleaned up; rename its branch when that ends", s.N)
+	if resp := renameBranch(h, t, s.ID, "fix-login"); resp.OK || resp.Error != want {
+		t.Errorf("branch = %+v, want %q", resp, want)
+	}
+	release()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got := gitIn(t, h.Dir, "branch", "--list", s.Branch); got == "" {
+		t.Errorf("%s is gone after the refused rename", s.Branch)
+	}
+}
+
+func TestBranchToItsOwnNameIsANoOp(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	s := worktreeThread(h, t)
+	before := madeRecords(t, h)
+
+	if resp := renameBranch(h, t, s.ID, s.Branch); !resp.OK {
+		t.Fatalf("branch: %s", resp.Error)
+	}
+	keepsItsBranch(h, t, s, s.Branch)
+	if after := madeRecords(t, h); !slices.Equal(after, before) {
+		t.Errorf("records = %+v, want %+v", after, before)
+	}
+}

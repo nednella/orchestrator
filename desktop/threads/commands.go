@@ -61,3 +61,19 @@ func (c *Commands) Track(_ context.Context, req ctl.Request) (string, error) {
 	}
 	return "tracking " + branch, nil
 }
+
+// Branch renames the branch the asking thread's start made for it.
+func (c *Commands) Branch(_ context.Context, req ctl.Request) (string, error) {
+	name := strings.TrimSpace(req.Opts["name"])
+	if name == "" {
+		return "", errors.New("branch needs a name")
+	}
+	if _, err := thread.ParseName(req.Thread); err != nil {
+		return "", errors.New("no calling thread")
+	}
+	old := c.s.branchOf(req.Thread)
+	if err := c.s.RenameBranch(req.Thread, name); err != nil {
+		return "", err
+	}
+	return "renamed " + old + " to " + name, nil
+}

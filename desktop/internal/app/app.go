@@ -151,6 +151,7 @@ func New(c Config, h Host, runner run.Runner, stream run.Streamer, claude run.En
 	// the project from it); the socket answers none of them.
 	a.handle(map[string]control.Handler{
 		"track":   sc.Track,
+		"branch":  sc.Branch,
 		"note":    notes.NewCommands(store, a.router, sess, h.Emit).Note,
 		"show":    evidence.NewCommands(proofs, a.router, sess, changes).Show,
 		"browser": browser.NewCommands(browsers, a.router, proofs, changes).Browser,
