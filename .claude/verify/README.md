@@ -8,5 +8,6 @@ Start the real app in a browser with the isolation env from `docs/testing.md`: `
 - [Thread delete](thread-delete.md): Delete from a thread's menu, its confirm with the asleep children and the worktree box, and the refusal that shows in place of the confirm while a child runs.
 - [PR updates](pr-updates.md): the one built-in message a thread gets when its PR has new comments, failing checks or a conflict, and the removal of the old PR command keys from a config.
 - [Pull requests panel](pull-requests-panel.md): the right panel's list of the project's open PRs, whose rows open GitHub, and the context card's PR row.
+- [Context card Lineage](context-card-lineage.md): the Lineage rows of a thread's context card, and each child's step line, PR chip and changes chip.
 - [Thread composer](thread-composer.md): a thread's composer: send, queue and Send now, Stop and Esc, drafts from orchestrator, the read-only model and the settled thread.
 - [Agent prompts](agent-prompts.md): the texts in `internal/prompts` that go into a thread's system prompt and the orchestrator tools' descriptions, and how to read what a thread really gets.
