@@ -158,3 +158,11 @@ test('stopHeld: a stop waits for the turn it stops, and a thread that starts hol
   assert.equal(stopHeld({ turnOpen: true, starting: false, stopAsked: null, lastEnd: 4 }), false)
   assert.equal(stopHeld({ turnOpen: true, starting: true, stopAsked: -1, lastEnd: -1 }), false, 'the cancel of a start is not waited for, so the retry can be stopped at once')
 })
+
+test("stopHeld: a Send now's stop holds until Claude takes its messages in", () => {
+  const held = stopHeld({ turnOpen: true, starting: false, stopAsked: 4, lastEnd: 5, sending: true })
+  assert.equal(held, true, 'the interrupted turn ended, and the messages still wait for their echo')
+  assert.equal(stopHeld({ turnOpen: true, starting: false, stopAsked: null, lastEnd: 5, sending: true }), true, 'also once the stop is forgotten, or for a Send now another thread asked for')
+  assert.equal(stopHeld({ turnOpen: true, starting: false, stopAsked: 4, lastEnd: 5, sending: false }), false, 'Claude took them in')
+  assert.equal(escapeAction({ overlay: false, picker: false, turnOpen: true, stopping: held, queued: false }), 'none', 'a second Esc stops nothing')
+})

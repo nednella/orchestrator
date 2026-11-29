@@ -75,7 +75,8 @@ export type TurnEnd = 'stopped' | 'failed'
 export type QueuedMessage = { id: string; text: string; files: string[] }
 
 // agentsRunning is whether a subagent still works, which it does in the background after the turn that started it.
-export type Timeline = { items: TimelineItem[]; queued: QueuedMessage[]; turnOpen: boolean; agentsRunning: boolean; pending: Pending | null; commands: Command[] }
+// sending is whether messages a Send now stopped the turn for still wait for Claude to take them in.
+export type Timeline = { items: TimelineItem[]; queued: QueuedMessage[]; turnOpen: boolean; sending: boolean; agentsRunning: boolean; pending: Pending | null; commands: Command[] }
 
 type Notice = Extract<TimelineItem, { kind: 'notice' }>
 type Restart = Extract<TimelineItem, { kind: 'restart' }>
@@ -177,7 +178,7 @@ export type LoggedTimeline = {
   subagents: number
   // When the last event came: the time of a reply that has only streamed so far.
   lastAt: number
-} & Pick<Timeline, 'queued' | 'turnOpen' | 'agentsRunning' | 'commands'>
+} & Pick<Timeline, 'queued' | 'turnOpen' | 'sending' | 'agentsRunning' | 'commands'>
 
 // buildTimeline turns a thread's logged events, and the text its messages and their thinking have streamed so far,
 // into what its chat shows. thread is the thread's id, for the pending approval.
@@ -566,6 +567,7 @@ export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
     lastAt: events.at(-1)?.at ?? 0,
     queued: [...queued.values()],
     turnOpen: running !== null && held === null,
+    sending: sending.size > 0,
     agentsRunning: [...agents.values()].some((a) => a.state === 'running'),
     commands,
   }
@@ -593,6 +595,7 @@ export function liveTimeline(log: LoggedTimeline, live: Record<string, string>, 
     items,
     queued: log.queued,
     turnOpen: log.turnOpen,
+    sending: log.sending,
     agentsRunning: log.agentsRunning,
     pending: log.waiting ? pendingOf(thread, log.waiting) : null,
     commands: log.commands,
