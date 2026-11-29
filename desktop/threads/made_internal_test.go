@@ -445,3 +445,19 @@ func TestProjectFolderIsNeverOurs(t *testing.T) {
 		t.Errorf("the project folder is not there: %v", err)
 	}
 }
+
+func TestRecordFromBeforeNewBranchReadsAsNotMade(t *testing.T) {
+	t.Parallel()
+	local := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(local, "p"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := `[{"path":"/x/trees/issue-7","branch":"issue-7","base":"main","baseOid":"abc","thread":"p/aaaaaaaa","created":1}]`
+	if err := os.WriteFile(filepath.Join(local, "p", "worktrees.json"), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := newMadeTrees(local).Of("p", "p/aaaaaaaa")
+	if !ok || got.NewBranch {
+		t.Errorf("record = %+v, %v; want one with NewBranch false", got, ok)
+	}
+}

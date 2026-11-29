@@ -30,6 +30,8 @@ type Made struct {
 	Thread  string `json:"thread"`
 	Created int64  `json:"created"`
 	Removed int64  `json:"removed,omitempty"`
+	// NewBranch is true when the start cut the branch itself, so no one had it before the thread.
+	NewBranch bool `json:"newBranch,omitempty"`
 }
 
 // madeTrees is the record of the worktrees orchestrator made, one list per project, oldest first.
