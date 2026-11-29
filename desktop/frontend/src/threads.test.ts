@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { STATE_LABEL } from './stateMeta.ts'
-import { cleanupNote, workingSinceOf, threadGoal, descendantsOf, firstThread, goneThreads, isTopLevel, nextThread, shortAgo, sidebarThreads, sortThreads, splitSideChats, threadTreeOf, urgentThreads, stateByProject } from './threads.ts'
+import { cleanupNote, workingSinceOf, threadGoal, descendantsOf, firstThread, goneThreads, isTopLevel, nextThread, projectCounts, shortAgo, sidebarThreads, sortThreads, splitSideChats, threadTreeOf, urgentThreads, stateByProject } from './threads.ts'
 import type { Project } from './types.ts'
 import type { PR, Thread, State } from './types.ts'
 
@@ -186,6 +186,31 @@ test('rail counts a child in its parent\'s project', () => {
     sidebarThreads(threads, 'blog').map((s) => s.id),
     ['own'],
   )
+})
+
+test('a project counts its top-level threads as the thread list groups them', () => {
+  const threads = [
+    thread('lead', 'working'),
+    thread('child', 'waiting', 0, 'lead'),
+    thread('asks', 'waiting'),
+    thread('runs', 'working'),
+    thread('helper', 'working', 0, 'runs'),
+    thread('done', 'idle'),
+    thread('asleep', 'settled'),
+    { ...thread('elsewhere', 'working'), project: 'blog' },
+  ]
+  assert.deepEqual(projectCounts(threads, 'shop'), { waiting: 2, working: 1, idle: 1, settled: 1 })
+  assert.deepEqual(projectCounts(threads, 'blog'), { waiting: 0, working: 1, idle: 0, settled: 0 })
+  assert.deepEqual(projectCounts(threads, 'docs'), { waiting: 0, working: 0, idle: 0, settled: 0 })
+})
+
+test('a project counts a thread whose child works as working, as its light does', () => {
+  const idle = [thread('lead', 'idle'), thread('child', 'working', 0, 'lead')]
+  assert.deepEqual(projectCounts(idle, 'shop'), { waiting: 0, working: 1, idle: 0, settled: 0 })
+  const asleep = [thread('lead', 'settled'), thread('child', 'idle', 0, 'lead'), thread('grandchild', 'working', 0, 'child')]
+  assert.deepEqual(projectCounts(asleep, 'shop'), { waiting: 0, working: 1, idle: 0, settled: 0 })
+  const asks = [thread('lead', 'idle'), thread('child', 'working', 0, 'lead'), thread('other', 'waiting', 0, 'lead')]
+  assert.deepEqual(projectCounts(asks, 'shop'), { waiting: 1, working: 0, idle: 0, settled: 0 })
 })
 
 test('the next thread that needs the owner is the top thread of a waiting child', () => {

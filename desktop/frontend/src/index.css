@@ -221,13 +221,26 @@
     opacity: 0.9;
   }
 
-  .project-tile[data-selected='true'] {
+  .project-tile[data-selected='true'],
+  .project-tile[data-size='small'] {
     color: var(--project-tile-ink-current);
   }
 
   .project-tile[data-selected='true'] .project-tile-fill {
     opacity: 1;
     box-shadow: inset 0 1px 0 var(--project-tile-shine), 0 4px 12px -2px color-mix(in srgb, var(--tile-to) 55%, transparent);
+  }
+
+  .project-tile[data-size='small'] {
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 6px;
+    font-size: 0.53rem;
+  }
+
+  .project-tile[data-size='small'] .project-tile-fill {
+    opacity: 1;
+    box-shadow: none;
   }
 
   .project-tile[data-light] .project-tile-fill {
