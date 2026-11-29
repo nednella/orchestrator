@@ -160,6 +160,10 @@ func (s *Threads) finishForget(key string, ids []string) (err error) {
 	depth := map[string]int{}
 	for _, id := range ids {
 		depth[id] = s.depthOf(id)
+		// A side chat has no parent: it counts one below the thread it forks, as a Delete takes it first.
+		if in, _ := s.infoOf(id); in.Side {
+			depth[id] = s.depthOf(in.Fork) + 1
+		}
 	}
 	s.mu.Unlock()
 	// A child goes before its parent, so none is left without the parent that reaches it.
