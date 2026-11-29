@@ -1,9 +1,8 @@
 import { Check, Download, RefreshCw, RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useOrchestrator } from '../OrchestratorContext'
-import { api } from '../api'
-import { askConfirm } from '../confirm'
-import { installConfirm, updateAction, updateLook } from '../updateButton'
+import { updateAction, updateLook } from '../updateButton'
+import { useUpdateClick } from '../useUpdateClick'
 import { useDelayedTip } from '../useDelayedTip'
 import { FloatingTip } from './FloatingTip'
 
@@ -12,7 +11,7 @@ const RING_R = 14
 const RING_LENGTH = 2 * Math.PI * RING_R
 
 export function UpdateButton() {
-  const { update, report } = useOrchestrator('update', 'report')
+  const { update } = useOrchestrator('update')
   const look = updateLook(update)
   const action = updateAction(update)
   const { anchor, tipHandlers } = useDelayedTip()
@@ -28,20 +27,14 @@ export function UpdateButton() {
   const Icon = turning ? RefreshCw : ICONS[look.icon]
   const tone = look.success ? 'text-[var(--finished)]' : look.filled ? 'text-ink' : 'text-[var(--sidebar-icon)] hover:text-ink'
 
-  const onClick = () =>
-    report(async () => {
-      if (action === 'check') await api.checkUpdate()
-      if (action === 'download') await api.downloadUpdate()
-      if (action === 'restart') await api.installUpdate()
-      if (action === 'install' && (await askConfirm(installConfirm(update.version))).ok) await api.installUpdate()
-    })
+  const onClick = useUpdateClick()
 
   return (
     <button
       className={`relative ml-auto inline-flex h-[32px] w-[32px] flex-none items-center justify-center rounded-full transition-colors duration-[120ms] hover:bg-[var(--bg-row-hover)] aria-disabled:cursor-default ${tone} ${look.filled ? 'bg-[var(--bg-update)]' : ''}`}
       aria-label={look.tooltip}
       aria-disabled={action === null}
-      onClick={() => action !== null && onClick()}
+      onClick={onClick}
       {...tipHandlers}
     >
       {look.ring !== null && (

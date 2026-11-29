@@ -107,6 +107,7 @@ type Backend = {
   RunDigest(): Promise<void>
   DigestToNote(itemId: string): Promise<Note>
   DismissDigestItem(itemId: string): Promise<void>
+  AppVersion(): Promise<string>
   UpdateState(): Promise<UpdateState>
   CheckUpdate(): Promise<void>
   DownloadUpdate(): Promise<void>
@@ -160,7 +161,7 @@ const namespaces = {
   evidence: ['Evidence', 'DeleteEvidence'],
   browser: ['BrowserOpen', 'BrowserGoto', 'BrowserShow', 'BrowserState', 'BrowserScreenshot', 'BrowserClose'],
   digest: ['Digest', 'RunDigest', 'DigestToNote', 'DismissDigestItem'],
-  update: ['UpdateState', 'CheckUpdate', 'DownloadUpdate', 'InstallUpdate', 'NewReleaseNotes', 'ReleaseNotes'],
+  update: ['AppVersion', 'UpdateState', 'CheckUpdate', 'DownloadUpdate', 'InstallUpdate', 'NewReleaseNotes', 'ReleaseNotes'],
   limits: ['Limits', 'RefreshLimits'],
   awake: ['Awake'],
   settings: ['Settings', 'SetTheme', 'SetThemes', 'SetAccents', 'ShowDockIcon', 'SetCleanup', 'SetTextScale', 'SetKeepAwake', 'SetBrowserEnabled', 'SetDigestSchedule', 'SetThreadPlace', 'SetThreadAccess', 'SetProjectsDir', 'PickDataDir', 'SetDataDir'],
@@ -327,6 +328,8 @@ export const api = {
   runDigest: () => backend.RunDigest(),
   digestToNote: (itemId: string) => backend.DigestToNote(itemId),
   dismissDigestItem: (itemId: string) => backend.DismissDigestItem(itemId),
+  // The version the app runs, 'dev' for a development build.
+  appVersion: () => backend.AppVersion(),
   updateState: () => backend.UpdateState(),
   checkUpdate: () => backend.CheckUpdate(),
   downloadUpdate: () => backend.DownloadUpdate(),
