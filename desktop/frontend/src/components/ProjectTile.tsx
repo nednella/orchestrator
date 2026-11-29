@@ -17,7 +17,7 @@ export function ProjectTile({ project, label, waiting, working, counts }: Projec
   const color = preview?.over === project.color ? preview.color : project.color
   const { anchor, tipHandlers } = useDelayedTip()
   const selected = project.key === current?.key
-  const light = selected ? null : tileLight(waiting, working)
+  const light = tileLight(waiting, working)
   return (
     <>
       <button
