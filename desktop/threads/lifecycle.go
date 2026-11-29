@@ -1256,13 +1256,15 @@ func (l *Lifecycle) unchanged(ctx context.Context, t target) bool {
 }
 
 // removeAll runs the clean-up steps in order: the checks, the settle of a live thread, the checks again, since its agent
-// may have changed the worktree until it stopped, each measuring the worktree from the commit it started at as a
-// child's sleep does, the worktree's removal, and the rest of the settle. A non-empty reason means it stopped before the
-// end. A step that finds the context cancelled stops with closedReason, and one that finds the thread woken stops and
-// keeps what is left, as does the end. The threads of family, a Delete's, do not count as others in the worktree.
+// may have changed the worktree until it stopped (a thread that was asleep already is checked once), each measuring
+// the worktree from the commit it started at as a child's sleep does, the worktree's removal, and the rest of the
+// settle. A non-empty reason means it stopped before the end. A step that finds the context cancelled stops with
+// closedReason, and one that finds the thread woken stops and keeps what is left, as does the end. The threads of
+// family, a Delete's, do not count as others in the worktree.
 func (l *Lifecycle) removeAll(ctx context.Context, t target, pr *PR, force bool, family ...string) (removed []string, reason string) {
 	removed = []string{}
-	if _, reason := l.planFor(ctx, t, pr, force, l.unchanged(ctx, t), family...); reason != "" {
+	plan, reason := l.planFor(ctx, t, pr, force, l.unchanged(ctx, t), family...)
+	if reason != "" {
 		return removed, reason
 	}
 	if ctx.Err() != nil {
@@ -1273,10 +1275,9 @@ func (l *Lifecycle) removeAll(ctx context.Context, t target, pr *PR, force bool,
 			return removed, fmt.Sprintf("putting the thread to sleep failed: %v", err)
 		}
 		t.ended = true
-	}
-	plan, reason := l.planFor(ctx, t, pr, force, l.unchanged(ctx, t), family...)
-	if reason != "" {
-		return removed, reason
+		if plan, reason = l.planFor(ctx, t, pr, force, l.unchanged(ctx, t), family...); reason != "" {
+			return removed, reason
+		}
 	}
 	// A side chat runs in its thread's folder and serves the thread only, so it goes before the worktree does.
 	l.threads.deleteSideChats(t.id)
@@ -1340,12 +1341,12 @@ func (l *Lifecycle) planFor(ctx context.Context, t target, pr *PR, force, unchan
 	case trees.rebasing[t.branch]:
 		return p, fmt.Sprintf("the worktree of %s is in the middle of a rebase", t.branch)
 	}
-	switch {
-	case unchanged:
-		if reason := l.uncommitted(ctx, dir, w.Path, t.branch); reason != "" {
-			return p, reason
-		}
-	default:
+	// Checked again after the fetch by unsafe, since a file may appear while it runs; this one lets a refusal that needs no
+	// network return without waiting for the fetch.
+	if reason := l.uncommitted(ctx, dir, w.Path, t.branch); reason != "" {
+		return p, reason
+	}
+	if !unchanged {
 		if err := l.fetchOrigin(ctx, dir); err != nil {
 			fmt.Fprintf(os.Stderr, "orchestrator: fetching origin before a clean-up: %v\n", err)
 			return p, "Could not fetch origin, so orchestrator cannot tell whether every commit is pushed"

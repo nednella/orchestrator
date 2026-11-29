@@ -729,3 +729,26 @@ func TestCleanedUpThreadIsNotOfferedAWorktree(t *testing.T) {
 		t.Errorf("row there %v, worktree there %v; want the row gone and the worktree left", ok, exists(wt))
 	}
 }
+
+func TestDeleteKeptForLocalChangesFetchesNothing(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	s := issueThread(h, t, 7)
+	wt := s.Worktree
+	pushWork(t, wt)
+	putToSleep(t, h, s.ID)
+	if err := os.WriteFile(filepath.Join(wt, "notes.txt"), []byte("mine\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fetched := filepath.Join(t.TempDir(), "fetched")
+	gitIn(t, h.Dir, "config", "remote.origin.uploadpack", fmt.Sprintf("touch %s; git-upload-pack", fetched))
+
+	want := fmt.Sprintf("Thread %d keeps its worktree: the worktree of issue-7 has uncommitted changes. Untick the box to keep the worktree, or clean Thread %d up first", s.N, s.N)
+	if err := h.DeleteThread(s.ID, true); err == nil || err.Error() != want {
+		t.Errorf("Delete = %v, want %q", err, want)
+	}
+	if exists(fetched) {
+		t.Error("origin was fetched before a refusal that needs no network")
+	}
+}
