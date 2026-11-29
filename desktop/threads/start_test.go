@@ -853,37 +853,33 @@ func TestTwoStartsOfTheSameTitleAtOnceGetDifferentBranches(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
 	repoFixture(t, h)
+	parent, err := h.NewThreadIn("Lead", "", "supervised", "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	const n = 3
-	ids := make(chan string, n)
+	rows := make(chan threads.Thread, n)
 	for range n {
 		go func() {
-			s, err := h.NewThreadLater("Fix login", "make it faster")
+			c, err := h.Threads().CreateChild(context.Background(), threads.ChildOptions{Parent: parent.ID, Task: "keep working", Title: "Fix login", Access: parent.Access, Where: "worktree"})
 			if err != nil {
 				t.Error(err)
-				ids <- ""
-				return
 			}
-			ids <- s.ID
+			rows <- c
 		}()
 	}
 	branches, trees := map[string]bool{}, map[string]bool{}
 	for range n {
-		id := <-ids
-		if id == "" {
-			continue
-		}
-		eventually(t, "the thread to start", func() bool {
-			row, _ := h.Thread(id)
-			return row.Start == ""
-		})
-		row, _ := h.Thread(id)
+		row := <-rows
 		branches[row.Branch], trees[row.Worktree] = true, true
-		if !exists(row.Worktree) {
-			t.Errorf("the worktree %s of %s is not there", row.Worktree, id)
+		if row.ID != "" && !exists(row.Worktree) {
+			t.Errorf("the worktree %s of %s is not there", row.Worktree, row.ID)
 		}
 	}
-	if len(branches) != n {
-		t.Errorf("branches = %v, want %d different ones", branches, n)
+	for _, want := range []string{"fix-login", "fix-login-2", "fix-login-3"} {
+		if !branches[want] {
+			t.Errorf("branches = %v, want %s among three different ones", branches, want)
+		}
 	}
 	if len(trees) != n {
 		t.Errorf("worktrees = %v, want %d different ones", trees, n)
