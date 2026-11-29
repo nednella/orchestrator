@@ -887,6 +887,12 @@ func (h *host) interrupt(queued, from string) error {
 		h.mu.Unlock()
 		return fmt.Errorf("no queued message %s", queued)
 	}
+	// With the turn over, Claude runs the queued messages by itself, and an interrupt would stop that turn before it
+	// takes them in.
+	if queued != "" && !h.turnOpen {
+		h.mu.Unlock()
+		return nil
+	}
 	e, err := h.appendLocked(chat.Event{Kind: chat.KindInterrupt, ID: queued, From: from})
 	if err != nil {
 		h.mu.Unlock()
