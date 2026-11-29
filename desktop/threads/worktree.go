@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -75,6 +76,22 @@ func branchFromTitle(title string) string {
 		name = cut
 	}
 	return cmp.Or(name, "thread")
+}
+
+// tempBranch is the branch an owner's thread starts on, until the agent names it.
+func tempBranch(name thread.Name) string {
+	return "thread-" + name.Token
+}
+
+// isTempBranch says whether branch is the thread's temporary one, with the -2, -3… that freeBranch may have added.
+func isTempBranch(name thread.Name, branch string) bool {
+	temp := tempBranch(name)
+	if branch == temp {
+		return true
+	}
+	n, ok := strings.CutPrefix(branch, temp+"-")
+	_, err := strconv.Atoi(n)
+	return ok && err == nil
 }
 
 // freeBranch is name, or name with -2, -3… after it, the first that no local or origin branch has. A ref under it,

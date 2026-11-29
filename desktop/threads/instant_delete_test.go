@@ -210,12 +210,12 @@ func TestDeleteOfAStartWithoutTheBoxLeavesItsWorktree(t *testing.T) {
 	// The worktree is made and the agent is on its way.
 	eventually(t, "the agent to be starting", func() bool {
 		row, _ := h.Thread(s.ID)
-		return row.Detail == "Starting Claude" && exists(filepath.Join(h.Dir, "trees", "changed-my-mind"))
+		return row.Detail == "Starting Claude" && exists(filepath.Join(h.Dir, "trees", tempBranchOf(s.ID)))
 	})
 	if err := h.DeleteThread(s.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	if !exists(filepath.Join(h.Dir, "trees", "changed-my-mind")) {
+	if !exists(filepath.Join(h.Dir, "trees", tempBranchOf(s.ID))) {
 		t.Errorf("the worktree is gone, though the box was not ticked; trees: %v", worktreesOf(t, h.Dir))
 	}
 	if rows := h.Threads().List(); len(rows) != 0 || hasState(t, h, s.ID) {

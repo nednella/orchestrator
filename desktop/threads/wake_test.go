@@ -483,8 +483,8 @@ func TestPRReviewWakesASettledThreadWithNoIssue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Issue != 0 || s.Branch != "my-work" {
-		t.Fatalf("thread = %+v, want one with no issue on my-work", s)
+	if s.Issue != 0 || s.Branch != tempBranchOf(s.ID) {
+		t.Fatalf("thread = %+v, want one with no issue on %s", s, tempBranchOf(s.ID))
 	}
 	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
 	h.RefreshPRs()

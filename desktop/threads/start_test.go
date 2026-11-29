@@ -77,7 +77,7 @@ func TestNewThreadStartsWithoutWaitingForTheNetwork(t *testing.T) {
 		t.Errorf("the thread took %v to start, which the 3 s fetch holds up", took)
 	}
 	row, _ := h.Thread(s.ID)
-	if row.Worktree == "" || !exists(row.Worktree) || row.FirstMessage != "" || row.State == "waiting" || row.Branch != "fix-login" {
+	if row.Worktree == "" || !exists(row.Worktree) || row.FirstMessage != "" || row.State == "waiting" || row.Branch != tempBranchOf(s.ID) {
 		t.Errorf("the started row = %+v", row)
 	}
 	if head := gitIn(t, row.Worktree, "rev-parse", "HEAD"); head != old {
@@ -156,7 +156,7 @@ func TestFailedStartShowsOnTheThreadAndRetries(t *testing.T) {
 	if !strings.Contains(row.StartError, "no room for a session") || row.FirstMessage != "clean the tests" || row.State != "waiting" || row.Detail != row.StartError {
 		t.Errorf("the failed row = %+v", row)
 	}
-	tree := filepath.Join(h.Dir, "trees", "tidy-up")
+	tree := filepath.Join(h.Dir, "trees", tempBranchOf(s.ID))
 	if row.Worktree == "" || !exists(tree) || len(userLines(t, h, s.ID)) != 0 {
 		t.Errorf("the failed start has the worktree %q, which should stay for the retry, and reached the agent: %v", row.Worktree, userLines(t, h, s.ID))
 	}
@@ -169,7 +169,7 @@ func TestFailedStartShowsOnTheThreadAndRetries(t *testing.T) {
 		return row.Start == ""
 	})
 	row, _ = h.Thread(s.ID)
-	if row.Branch != "tidy-up" || row.Worktree == "" || row.StartError != "" || !strings.HasSuffix(row.Worktree, filepath.Join("trees", "tidy-up")) {
+	if row.Branch != tempBranchOf(s.ID) || row.Worktree == "" || row.StartError != "" || !strings.HasSuffix(row.Worktree, filepath.Join("trees", tempBranchOf(s.ID))) {
 		t.Errorf("the retried row = %+v", row)
 	}
 	eventually(t, "the first message", func() bool { return mentions(userLines(t, h, s.ID), "clean the tests") == 1 })
@@ -340,10 +340,10 @@ func TestRetryKeepsTheBranchTheFirstTryPicked(t *testing.T) {
 		row, _ := h.Thread(s.ID)
 		return row.Start == ""
 	})
-	if row, _ := h.Thread(s.ID); row.Branch != "tidy-up" {
-		t.Errorf("branch after the retry = %q, want tidy-up", row.Branch)
+	if row, _ := h.Thread(s.ID); row.Branch != tempBranchOf(s.ID) {
+		t.Errorf("branch after the retry = %q, want %s", row.Branch, tempBranchOf(s.ID))
 	}
-	if got := gitIn(t, h.Dir, "branch", "--list", "tidy-up*"); strings.Contains(got, "tidy-up-2") {
+	if got := gitIn(t, h.Dir, "branch", "--list", tempBranchOf(s.ID)+"*"); strings.Contains(got, tempBranchOf(s.ID)+"-2") {
 		t.Errorf("the retry made a second branch: %s", got)
 	}
 }
@@ -363,7 +363,7 @@ func TestRetryReusesTheWorktreeTheFailedStartMade(t *testing.T) {
 		return row.Start == threads.StartFailed
 	})
 	failed, _ := h.Thread(s.ID)
-	tree := filepath.Join(h.Dir, "trees", "tidy-up")
+	tree := filepath.Join(h.Dir, "trees", tempBranchOf(s.ID))
 	// Work the owner did in it between the failure and the retry: git would not remove it, and it must still be the
 	// thread's own worktree, with the set-up command to run.
 	if err := os.WriteFile(filepath.Join(tree, "notes.txt"), []byte("mine\n"), 0o600); err != nil {
@@ -378,7 +378,7 @@ func TestRetryReusesTheWorktreeTheFailedStartMade(t *testing.T) {
 		return row.Start == ""
 	})
 	row, _ := h.Thread(s.ID)
-	if row.Worktree != failed.Worktree || row.Branch != "tidy-up" {
+	if row.Worktree != failed.Worktree || row.Branch != tempBranchOf(s.ID) {
 		t.Errorf("the retried row = %+v, want the worktree %s of the failed one", row, failed.Worktree)
 	}
 	if n := strings.Count(gitIn(t, h.Dir, "worktree", "list"), "\n") + 1; n != 2 {
@@ -537,7 +537,7 @@ func TestQuitDuringTheStartBringsTheThreadBackAsAFailedStart(t *testing.T) {
 	if !ok || row.Start != threads.StartFailed || row.StartError != "The app quit while the thread started" || row.State != "waiting" {
 		t.Fatalf("the row after the restart = %+v, %v; want a failed start", row, ok)
 	}
-	if row.FirstMessage != "make it faster" || len(row.StartQueue) != 1 || row.StartQueue[0] != "and the signup form" || row.Title != "Fix login" || row.N != s.N || row.Worktree != placed.Worktree || row.Branch != "fix-login" {
+	if row.FirstMessage != "make it faster" || len(row.StartQueue) != 1 || row.StartQueue[0] != "and the signup form" || row.Title != "Fix login" || row.N != s.N || row.Worktree != placed.Worktree || row.Branch != tempBranchOf(s.ID) {
 		t.Errorf("the row after the restart = %+v, want the messages, the number and the worktree of %+v", row, placed)
 	}
 	if tmuxHas(second, s.ID) {
@@ -671,7 +671,7 @@ func TestCancelDuringTheAgentsStartRemovesTheWorktreeItMade(t *testing.T) {
 	if _, err := h.ChatSend(s.ID, "and the signup form"); err != nil {
 		t.Fatal(err)
 	}
-	tree := filepath.Join(h.Dir, "trees", "fix-login")
+	tree := filepath.Join(h.Dir, "trees", tempBranchOf(s.ID))
 	eventually(t, "the start to reach the agent", func() bool {
 		row, _ := h.Thread(s.ID)
 		return row.Worktree != "" && row.Detail == "Starting Claude"
@@ -686,7 +686,7 @@ func TestCancelDuringTheAgentsStartRemovesTheWorktreeItMade(t *testing.T) {
 	if exists(tree) || tmuxHas(h, s.ID) {
 		t.Error("the cancelled start left its worktree or a session")
 	}
-	if got := gitIn(t, h.Dir, "branch", "--list", "fix-login"); got == "" {
+	if got := gitIn(t, h.Dir, "branch", "--list", tempBranchOf(s.ID)); got == "" {
 		t.Error("the branch went with the worktree, which only the thread's own delete may take")
 	}
 	tmux.fail(t, "slow-new", false)
@@ -700,7 +700,7 @@ func TestCancelDuringTheAgentsStartRemovesTheWorktreeItMade(t *testing.T) {
 	eventually(t, "both messages", func() bool { return len(userLines(t, h, s.ID)) >= 2 })
 	row, _ = h.Thread(s.ID)
 	users := userLines(t, h, s.ID)
-	if len(users) != 2 || !strings.Contains(users[0], "make it faster") || !strings.Contains(users[1], "and the signup form") || row.Branch != "fix-login" || !exists(tree) {
+	if len(users) != 2 || !strings.Contains(users[0], "make it faster") || !strings.Contains(users[1], "and the signup form") || row.Branch != tempBranchOf(s.ID) || !exists(tree) {
 		t.Errorf("messages = %v, row = %+v; want the messages once, in order, on the same branch", users, row)
 	}
 }
@@ -715,7 +715,7 @@ func TestCancelKeepsAWorktreeWithChangesAndSaysWhy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tree := filepath.Join(h.Dir, "trees", "fix-login")
+	tree := filepath.Join(h.Dir, "trees", tempBranchOf(s.ID))
 	eventually(t, "the start to reach the agent", func() bool {
 		row, _ := h.Thread(s.ID)
 		return row.Worktree != "" && row.Detail == "Starting Claude"
@@ -882,10 +882,8 @@ func TestTwoStartsOfTheSameTitleAtOnceGetDifferentBranches(t *testing.T) {
 			t.Errorf("the worktree %s of %s is not there", row.Worktree, id)
 		}
 	}
-	for _, want := range []string{"fix-login", "fix-login-2", "fix-login-3"} {
-		if !branches[want] {
-			t.Errorf("branches = %v, want %s among three different ones", branches, want)
-		}
+	if len(branches) != n {
+		t.Errorf("branches = %v, want %d different ones", branches, n)
 	}
 	if len(trees) != n {
 		t.Errorf("worktrees = %v, want %d different ones", trees, n)
@@ -924,7 +922,7 @@ func TestCancelWhenTheWorktreeIsGoneLetsTheRetryMakeItAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tree := filepath.Join(h.Dir, "trees", "fix-login")
+	tree := filepath.Join(h.Dir, "trees", tempBranchOf(s.ID))
 	eventually(t, "the start to reach the agent", func() bool {
 		row, _ := h.Thread(s.ID)
 		return row.Worktree != "" && row.Detail == "Starting Claude"
@@ -946,8 +944,8 @@ func TestCancelWhenTheWorktreeIsGoneLetsTheRetryMakeItAgain(t *testing.T) {
 		row, _ := h.Thread(s.ID)
 		return row.Start == ""
 	})
-	if row, _ := h.Thread(s.ID); row.Branch != "fix-login" || !exists(tree) {
-		t.Errorf("the retried row = %+v, want the worktree made again on fix-login", row)
+	if row, _ := h.Thread(s.ID); row.Branch != tempBranchOf(s.ID) || !exists(tree) {
+		t.Errorf("the retried row = %+v, want the worktree made again on %s", row, tempBranchOf(s.ID))
 	}
 }
 

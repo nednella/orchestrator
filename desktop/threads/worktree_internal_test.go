@@ -70,3 +70,21 @@ func TestPlaceFor(t *testing.T) {
 		}
 	}
 }
+
+func TestIsTempBranch(t *testing.T) {
+	t.Parallel()
+	name := thread.Name{Token: "k3x9q2ab"}
+	for _, tt := range []struct {
+		branch string
+		want   bool
+	}{
+		{"thread-k3x9q2ab", true},
+		{"thread-k3x9q2ab-2", true},
+		{"thread-other", false},
+		{"fix-login", false},
+	} {
+		if got := isTempBranch(name, tt.branch); got != tt.want {
+			t.Errorf("isTempBranch(%q) = %v, want %v", tt.branch, got, tt.want)
+		}
+	}
+}
