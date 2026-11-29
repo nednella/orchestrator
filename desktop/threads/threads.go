@@ -168,6 +168,7 @@ type Threads struct {
 	deletes    sync.WaitGroup           // the deletes that run, which a quit lets end first
 	deleteWait map[string]chan struct{} // under mu, for each thread a delete runs for, the channel closed when that delete ends
 	hidden     map[string]bool          // under mu, the threads a delete takes off the list before it has run
+	forgetting map[string]string        // under mu, by key, the name of each project a Forget runs for, which is off the rail
 	starting   map[string]*starting     // under mu, the threads whose start runs or failed, until their agent runs and has its first message
 	shells     []term.Shell             // every project's shells
 	sentShells map[string][]Shell       // by project key, the shells last sent
@@ -215,6 +216,7 @@ type Threads struct {
 // ProjectList is the configured projects.
 type ProjectList interface {
 	List() []project.Project
+	Remove(key string) error
 }
 
 // Activity records what the user, the agents and the app do.
@@ -324,6 +326,7 @@ func newThreads(o Options) *Threads {
 		records:    map[string]thread.Record{},
 		starting:   map[string]*starting{},
 		hidden:     map[string]bool{},
+		forgetting: map[string]string{},
 		deleteWait: map[string]chan struct{}{},
 		setups:     map[string]*setupRun{},
 		cwds:       map[string]string{},
@@ -1861,7 +1864,10 @@ func (s *Threads) projects() []project.Project {
 			out = append(out, project.Project{Name: in.Name.Project, Dir: in.Path})
 		}
 	}
-	return out
+	return slices.DeleteFunc(out, func(p project.Project) bool {
+		_, forgetting := s.forgetting[p.Key()]
+		return forgetting
+	})
 }
 
 // SwitchProject makes the named project current and returns it.
@@ -2617,7 +2623,7 @@ func (s *Threads) createIn(proj project.Project, title, text string, issue int, 
 		return Thread{}, err
 	}
 	if o.Later {
-		return s.startLater(st), nil
+		return s.startLater(st)
 	}
 	return s.startNow(st)
 }

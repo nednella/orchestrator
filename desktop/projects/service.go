@@ -21,6 +21,7 @@ type Threads interface {
 	Shells() []threads.Shell
 	CreateBriefed(title, text, brief string) (threads.Thread, error)
 	SwitchProject(name string) (project.Project, error)
+	Forget(key string) (project.Project, error)
 	Refresh()
 }
 
@@ -123,6 +124,19 @@ func (s *Service) AddProjectDir(dir string, create bool) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	return s.SwitchProject(p.Name)
+}
+
+// ForgetProject deletes every thread of the project and takes it out of the config; its worktrees and branches stay.
+// The project leaves the rail at once, and when it was current, another one becomes current and is remembered. The
+// threads go after the call returns: forget:done tells the end, and forget:refused a refusal, which brings the project
+// back.
+func (s *Service) ForgetProject(key string) (Snapshot, error) {
+	p, err := s.threads.Forget(key)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	s.remember(p)
+	return s.Snapshot(), nil
 }
 
 // SetProjectColor saves the colour of the project's tile, one of project.Colors or a hue, and sends the projects with

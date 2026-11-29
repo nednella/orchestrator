@@ -144,3 +144,162 @@ func TestRegistryListSkipsMissingFolders(t *testing.T) {
 		t.Errorf("saved config = %+v, %v; want the missing project kept", cfg.Projects, err)
 	}
 }
+
+// twoProjects is a registry over a config file that holds the projects a and b, and the file's path.
+func twoProjects(t *testing.T) (*projects.Registry, string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	cfg := project.Config{Projects: []project.Project{{Name: "a", Dir: t.TempDir()}, {Name: "b", Dir: t.TempDir()}}}
+	if err := project.Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	return projects.NewRegistry(path, cfg), path
+}
+
+func keyOf(name string) string { return project.Project{Name: name}.Key() }
+
+func names(list []project.Project) []string {
+	out := []string{}
+	for _, p := range list {
+		out = append(out, p.Name)
+	}
+	return out
+}
+
+func TestRegistryRemove(t *testing.T) {
+	t.Parallel()
+	r, path := twoProjects(t)
+	if err := r.Remove(keyOf("a")); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := project.Load(path)
+	if err != nil || !slices.Equal(names(cfg.Projects), []string{"b"}) {
+		t.Errorf("saved config = %+v, %v; want only b", cfg.Projects, err)
+	}
+	if got := names(r.List()); !slices.Equal(got, []string{"b"}) {
+		t.Errorf("List = %q, want only b", got)
+	}
+}
+
+func TestRegistryRemoveUnknownKey(t *testing.T) {
+	t.Parallel()
+	r, path := twoProjects(t)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Remove("nope"); err != nil {
+		t.Errorf("Remove of an unknown key = %v, want nil", err)
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(before) {
+		t.Errorf("the config changed:\n%s\nwant\n%s", after, before)
+	}
+}
+
+func TestRegistryRemoveKeepsAHandEdit(t *testing.T) {
+	t.Parallel()
+	r, path := twoProjects(t)
+	cfg, err := project.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.EditorApp = "Zed"
+	if err := project.Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Remove(keyOf("a")); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = project.Load(path)
+	if err != nil || cfg.EditorApp != "Zed" || !slices.Equal(names(cfg.Projects), []string{"b"}) {
+		t.Errorf("saved config = editor %q, projects %q, %v; want Zed and only b", cfg.EditorApp, names(cfg.Projects), err)
+	}
+}
+
+func configEntry(t *testing.T, conf, key string) (project.Project, bool) {
+	t.Helper()
+	cfg, err := project.Load(conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(cfg.Projects, func(p project.Project) bool { return p.Key() == key })
+	if i < 0 {
+		return project.Project{}, false
+	}
+	return cfg.Projects[i], true
+}
+
+func listed(list []threads.Project, key string) bool {
+	return slices.ContainsFunc(list, func(p threads.Project) bool { return p.Key == key })
+}
+
+func TestForgetProject(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	added, err := h.AddProjectDir(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := added.Project.Key
+
+	snap, err := h.ForgetProject(key)
+	if err != nil || snap.Project.Name != "main" || listed(snap.Projects, key) {
+		t.Fatalf("ForgetProject = current %q, projects %+v, %v; want main and the project gone", snap.Project.Name, snap.Projects, err)
+	}
+	if got := projects.ReadLast(h.State); got != "main" {
+		t.Errorf("last project = %q, want main", got)
+	}
+	eventually(t, "the forget to end", func() bool { return h.Rec.Count("forget:done") == 1 })
+	if _, ok := configEntry(t, h.Conf, key); ok {
+		t.Error("the forgotten project is still in the config")
+	}
+	if _, err := h.ForgetProject("main"); err == nil {
+		t.Error("the only project was forgotten")
+	}
+}
+
+func TestForgetThenAddGivesABareProject(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	dir := t.TempDir()
+	added, err := h.AddProjectDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := added.Project.Key
+	cfg, err := project.Load(h.Conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range cfg.Projects {
+		if cfg.Projects[i].Key() == key {
+			cfg.Projects[i].SetupCommand = "make setup"
+		}
+	}
+	if err := project.Save(h.Conf, cfg); err != nil {
+		t.Fatal(err)
+	}
+	s, err := h.StartThread("work", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.SettleThread(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the thread asleep", func() bool { got, _ := h.Thread(s.ID); return got.State == "settled" })
+
+	if _, err := h.ForgetProject(key); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the forget to end", func() bool { return h.Rec.Count("forget:done") == 1 })
+	snap, err := h.AddProjectDir(dir)
+	if err != nil || !listed(snap.Projects, key) {
+		t.Fatalf("AddProjectDir again = %+v, %v; want the project listed", snap.Projects, err)
+	}
+	if p, ok := configEntry(t, h.Conf, key); !ok || p.SetupCommand != "" {
+		t.Errorf("the config entry = %+v, %v; want one with no setup_command", p, ok)
+	}
+	if got := h.Threads().ListOf(key); len(got) != 0 {
+		t.Errorf("threads of the project added again = %+v, want none", got)
+	}
+}
