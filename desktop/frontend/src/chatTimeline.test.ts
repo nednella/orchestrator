@@ -428,18 +428,19 @@ test('a Send now shows the queued messages as sent until Claude takes them in', 
   assert.deepEqual(only(stopped.items, 'user')[1].files, ['/m/a.png'])
   assert.deepEqual(kinds(stopped.items).slice(-3), ['user', 'working', 'thinking'], 'the turn stays open, as for a send')
   assert.deepEqual(stopped.queued, [], 'nothing is left to send now')
-  assert.equal(stopped.turnOpen, true)
+  assert.deepEqual([stopped.turnOpen, stopped.sending], [true, true])
+  assert.equal(buildTimeline(log(...sendNow.slice(0, -1)), {}).sending, false, 'the interrupted turn has not ended yet')
   assert.deepEqual(buildTimeline(log(...sendNow, { kind: 'init', id: 's' }, { kind: 'init', id: 's' }), {}).items, stopped.items, "Claude's init changes nothing")
 
   const echoes: Draft[] = [{ kind: 'init', id: 's' }, { kind: 'user', id: 'q1', text: 'Run the tests', files: ['/m/a.png'] }, { kind: 'user', id: 'q2', text: 'Then lint' }]
   const firstIn = buildTimeline(log(...sendNow, ...echoes.slice(0, 2)), {})
   assert.deepEqual(userItems(firstIn.items), [['u1', 'Slow job'], ['q1', 'Run the tests'], ['q2', 'Then lint']], 'no message shows twice')
-  assert.equal(firstIn.turnOpen, true)
+  assert.deepEqual([firstIn.turnOpen, firstIn.sending], [true, true], 'one message still waits for its echo')
 
   const taken = buildTimeline(log(...sendNow, ...echoes), {})
   const plainStop = buildTimeline(log(...queued, { kind: 'interrupt' }, turnEnd(true), ...echoes), {})
   assert.deepEqual(taken.items, plainStop.items.filter((i) => !(i.kind === 'notice' && i.text === 'Stopped')), 'once Claude takes them in, the chat is what a plain stop makes of it, without its notice')
-  assert.equal(taken.turnOpen, true)
+  assert.deepEqual([taken.turnOpen, taken.sending], [true, false])
   assert.deepEqual(taken.queued, [])
 })
 
@@ -466,24 +467,24 @@ test('a Send now that Claude does not take in shows it as not sent', () => {
   const both = buildTimeline(log(...sendNow, { kind: 'unsent', id: 'q1' }, { kind: 'unsent', id: 'q2' }), {})
   assert.deepEqual(userItems(both.items), [['u1', 'Slow job']])
   assert.deepEqual(noticeTexts(both.items), ['Not sent: Run the tests', 'Not sent: Then lint'])
-  assert.deepEqual([both.turnOpen, both.queued, kinds(both.items).filter((k) => k === 'working' || k === 'thinking')], [false, [], []])
+  assert.deepEqual([both.turnOpen, both.sending, both.queued, kinds(both.items).filter((k) => k === 'working' || k === 'thinking')], [false, false, [], []])
 
   const exited = buildTimeline(log(...sendNow, { kind: 'exit' }), {})
   assert.deepEqual(userItems(exited.items), [['u1', 'Slow job']])
   assert.deepEqual(noticeTexts(exited.items), ['Claude stopped', 'Not sent: Run the tests', 'Not sent: Then lint'])
-  assert.deepEqual([exited.turnOpen, exited.queued], [false, []])
+  assert.deepEqual([exited.turnOpen, exited.sending, exited.queued], [false, false, []])
 
   const restarted = buildTimeline(log(...sendNow, { kind: 'start' }), {})
   assert.deepEqual(userItems(restarted.items), [['u1', 'Slow job']])
   assert.deepEqual(noticeTexts(restarted.items), ['Not sent: Run the tests', 'Not sent: Then lint'])
-  assert.equal(restarted.turnOpen, false)
+  assert.deepEqual([restarted.turnOpen, restarted.sending], [false, false])
 })
 
 test('a plain stop with messages queued still shows Stopped and keeps them queued', () => {
   const t = buildTimeline(log(user('u1', 'Slow job'), { kind: 'queued', id: 'q1', text: 'Run the tests' }, { kind: 'interrupt' }, turnEnd(true)), {})
   assert.deepEqual(noticeTexts(t.items), ['Stopped'])
   assert.deepEqual(userItems(t.items), [['u1', 'Slow job']])
-  assert.deepEqual([t.queued.map((q) => q.id), t.turnOpen], [['q1'], false])
+  assert.deepEqual([t.queued.map((q) => q.id), t.turnOpen, t.sending], [['q1'], false, false])
 })
 
 test('a Send now whose message Claude took in before the turn ended is a plain stop', () => {

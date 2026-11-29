@@ -79,7 +79,7 @@ export function ChatView({ thread, embedded = false, onAsked }: ChatViewProps) {
   const lastEnd = lastTurnEnd(events)
   // The last turn end before the stop was asked for: the stop holds until a later one.
   const [stopAsked, setStopAsked] = useState<number | null>(null)
-  const stopping = stopHeld({ turnOpen: timeline.turnOpen, starting, stopAsked, lastEnd })
+  const stopping = stopHeld({ turnOpen: timeline.turnOpen, starting, stopAsked, lastEnd, sending: timeline.sending })
 
   useEffect(() => {
     if (!stopping) return
