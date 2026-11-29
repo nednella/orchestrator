@@ -38,12 +38,12 @@ export function threadCardLines(s: Thread, machine: string, issueTitle: string, 
   if (spend) stats.push({ label: 'Cost', value: spend }, { label: 'Tokens', value: tokenCount(s.tokens) })
   if (s.memory > 0) stats.push({ label: 'Memory', value: gigabytes(s.memory), ...(machineMemory > 0 ? { detail: `of ${gigabytes(machineMemory, 0)}` } : {}) })
   if (machine || stats.length > 0) lines.push({ key: 'machine', icon: 'machine', text: machine, ...(stats.length > 0 ? { stats } : {}) })
+  if (s.model || s.effort) lines.push({ key: 'model', icon: 'claude', color: 'var(--agent-claude)', text: s.model, detail: s.effort })
   if (s.branch) lines.push({ key: 'branch', icon: 'git-branch', text: middleTruncate(s.branch, BRANCH_MAX) })
   if (s.pr) {
     const look = PR_LOOK[s.pr.state]
     lines.push({ key: 'pr', icon: look.icon, color: look.color, text: s.pr.title ? `#${s.pr.number} ${s.pr.title}` : `#${s.pr.number}`, detail: look.word })
   }
   if (s.issue > 0) lines.push({ key: 'issue', icon: 'circle-dot', color: 'var(--pr-open)', text: issueTitle ? `#${s.issue} ${issueTitle}` : `#${s.issue}` })
-  if (s.model || s.effort) lines.push({ key: 'model', icon: 'claude', color: 'var(--agent-claude)', text: s.model, detail: s.effort })
   return lines
 }
