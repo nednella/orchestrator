@@ -64,5 +64,5 @@ func (c *Commands) Browser(ctx context.Context, req control.Request) (string, er
 		return "", err
 	}
 	c.changes.Changed(c.store, id, true)
-	return c.store.File(item.URL), nil
+	return evidence.Filed(item) + ": " + c.store.File(item.URL), nil
 }

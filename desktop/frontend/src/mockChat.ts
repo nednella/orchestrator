@@ -653,6 +653,26 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
 
   // task fills a delegated child's log with its task, as its first message, and its first reply, with the turn still
   // open.
+  // filings fills a chat's log with one turn in which Claude files evidence with its show tool and its browser's
+  // screenshot, each call with the result the app gives.
+  function filings(id: string, calls: { tool: string; input: unknown; result: string; error?: boolean }[]) {
+    const at = Date.now() - 45 * minute
+    const turn: Draft[] = [
+      { kind: 'start', at },
+      { kind: 'commands', input: commands, at },
+      { kind: 'user', id: 'u-1', text: 'Compare the products page on main and on this branch, and show me.', at },
+      { kind: 'init', id: 'mock-session', at },
+      { kind: 'message', id: 'msg_1', uuid: 'r-1', text: 'I will screenshot the page on both branches.', at: at + 5000 },
+      ...calls.flatMap((c, i): Draft[] => [
+        { kind: 'tool_use', id: `toolu_f${i}`, tool: c.tool, input: c.input, at: at + 10_000 + i * 1000 },
+        { kind: 'tool_result', parent: `toolu_f${i}`, text: c.result, ...(c.error ? { error: true } : {}), at: at + 10_500 + i * 1000 },
+      ]),
+      { kind: 'message', id: 'msg_2', uuid: 'r-2', text: 'The products page now loads its gallery on the client only.', at: at + 30_000 },
+      { kind: 'turn_end', cost: 0.04, at: at + 30_000 },
+    ]
+    turn.forEach((e) => append(id, e))
+  }
+
   function task(id: string, text: string) {
     const at = Date.now() - 9 * minute
     const turns: Draft[] = [
@@ -1075,5 +1095,5 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
   // mode logs Claude's new permission mode, as the host does once Claude changes it.
   const mode = (id: string, text: string) => append(id, { kind: 'mode', text })
 
-  return { backend, seed, ask, delegations, task, fork, latestReply, sideChatAsked, sideChatBlock, forget, end, start, busy, turnRuns, mode, breakLog, mediaURL, checkImages, saveImages: save }
+  return { backend, seed, ask, delegations, filings, task, fork, latestReply, sideChatAsked, sideChatBlock, forget, end, start, busy, turnRuns, mode, breakLog, mediaURL, checkImages, saveImages: save }
 }

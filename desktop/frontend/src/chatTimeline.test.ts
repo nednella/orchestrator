@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { EMPTY_CHAT, mergeEvents } from './chatEvents.ts'
-import { agentList, approvalKind, buildTimeline, liveTimeline, loggedTimeline } from './chatTimeline.ts'
+import { agentList, approvalKind, buildTimeline, evidenceOf, liveTimeline, loggedTimeline } from './chatTimeline.ts'
 import type { TimelineItem } from './chatTimeline.ts'
 import type { ChatEvent } from './types.ts'
 
@@ -972,4 +972,49 @@ test('a note the app wrote before the agent ran shows as a quiet notice above th
   const [notice] = only(t.items, 'notice')
   assert.equal(notice.text, 'Could not reach origin; started from main as last fetched')
   assert.equal(notice.error, false)
+})
+
+const show = (id: string, input: unknown = { file: '/tmp/a.png' }): Draft => toolUse(id, 'mcp__orchestrator__show', input)
+const shot = (id: string): Draft => toolUse(id, 'mcp__orchestrator__browser', { action: 'screenshot' })
+
+test('a show call and a screenshot that filed evidence become media items outside the fold', () => {
+  const events = log(
+    user('u1', 'Show me'),
+    toolUse('t1', 'Read', { file_path: 'a.ts' }),
+    toolResult('t1', 'x'),
+    show('s1'),
+    toolResult('s1', 'filed as evidence 00000000000000a1'),
+    shot('s2'),
+    toolResult('s2', 'filed as evidence 00000000000000b2: /tmp/evidence/b2.png'),
+    message('msg_1', 'Done.'),
+    turnEnd(),
+  )
+  const t = buildTimeline(events, {})
+  assert.deepEqual(kinds(t.items), ['user', 'work', 'media', 'media', 'reply'])
+  assert.deepEqual(only(t.items, 'media').map((m) => [m.id, m.call.id]), [['00000000000000a1', 's1'], ['00000000000000b2', 's2']])
+  assert.deepEqual(only(t.items, 'work')[0].calls.map((c) => c.id), ['t1'])
+  assert.equal(new Set(t.items.map((i) => i.key)).size, t.items.length, 'keys are unique')
+
+  const open = buildTimeline(events.slice(0, 5), {})
+  assert.deepEqual(kinds(open.items), ['user', 'working', 'work', 'media', 'thinking'], 'in the turn that runs, the card shows where the call was')
+})
+
+test('a media call stays a tool row until its result names an item, and when it failed or names none', () => {
+  const pending = buildTimeline(log(user('u1', 'Go'), show('s1')), {})
+  assert.deepEqual(kinds(pending.items), ['user', 'working', 'work', 'thinking'])
+  const failed = buildTimeline(log(user('u1', 'Go'), show('s1'), toolResult('s1', 'filed as evidence 00000000000000a1', true), turnEnd()), {})
+  assert.deepEqual(kinds(failed.items), ['user', 'work'])
+  const old = buildTimeline(log(user('u1', 'Go'), show('s1'), toolResult('s1', 'filed as evidence'), shot('s2'), toolResult('s2', '/tmp/evidence/b2.png'), turnEnd()), {})
+  assert.deepEqual(kinds(old.items), ['user', 'work'])
+  assert.equal(only(old.items, 'work')[0].calls.length, 2)
+})
+
+test('evidenceOf reads the id from the answer of a tool that files evidence only', () => {
+  const call = (tool: string, result: string | null, error = false) => evidenceOf({ tool, result, error })
+  assert.equal(call('mcp__orchestrator__show', 'filed as evidence 0123456789abcdef'), '0123456789abcdef')
+  assert.equal(call('mcp__orchestrator__browser', 'filed as evidence 0123456789abcdef: /tmp/x.png'), '0123456789abcdef')
+  assert.equal(call('mcp__orchestrator__note', 'filed as evidence 0123456789abcdef'), '')
+  assert.equal(call('mcp__orchestrator__show', 'filed as evidence 0123456789abcdef', true), '')
+  assert.equal(call('mcp__orchestrator__show', 'filed as evidence'), '')
+  assert.equal(call('mcp__orchestrator__show', null), '')
 })

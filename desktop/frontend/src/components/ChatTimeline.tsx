@@ -12,6 +12,8 @@ import { ChatApprovalCard } from './ChatApprovalCard'
 import { ChatChildCard } from './ChatChildCard'
 import { ChatForkDivider } from './ChatForkDivider'
 import { ChatLineageDivider } from './ChatLineageDivider'
+import { ChatMediaCard } from './ChatMediaCard'
+import { ChatMediaViewer } from './ChatMediaViewer'
 import { ChatMessageActions } from './ChatMessageActions'
 import { ChatMinimap } from './ChatMinimap'
 import { ChatNotice } from './ChatNotice'
@@ -51,7 +53,7 @@ type ChatTimelineProps = {
 
 // rowOf gives each row only the plain values it shows, so that a memoised row renders again only when they change:
 // the timeline is built anew on every streamed delta, and only the streaming reply's text is new.
-function rowOf(items: TimelineItem[], index: number, thread: string, folder: string, onReply: (text: string) => void, onFork: ((at: string, draft: string) => Promise<void>) | undefined, onOpenImage: (url: string) => void, onOpenThread: (id: string) => void, edit?: ChatEdit) {
+function rowOf(items: TimelineItem[], index: number, thread: string, folder: string, onReply: (text: string) => void, onFork: ((at: string, draft: string) => Promise<void>) | undefined, onOpenImage: (url: string) => void, onOpenMedia: (id: string) => void, onOpenThread: (id: string) => void, edit?: ChatEdit) {
   const item = items[index]
   switch (item.kind) {
     case 'user':
@@ -115,6 +117,8 @@ function rowOf(items: TimelineItem[], index: number, thread: string, folder: str
       if (item.error) return <ChatNotice text={`${item.title} did not start`} error />
       if (item.expired) return <ChatNotice text={`${item.title}: the call ended before it said which thread it started`} error={false} />
       return <ChatChildCard id={item.child} title={item.title} />
+    case 'media':
+      return <ChatMediaCard thread={thread} id={item.id} call={item.call.id} tool={item.call.tool} input={item.call.input} result={item.call.result} folder={folder} onOpenImage={onOpenMedia} />
     case 'forkedFrom':
       return <ChatForkDivider thread={item.source} label="Forked from conversation" hint="Open source conversation" />
     case 'forked':
@@ -141,6 +145,7 @@ export function ChatTimeline({ id, items, folder, inset, endRef, onFollowing, on
   const lastTop = useRef(0)
   // A row is moved into place with a transform, which would hold a fixed overlay inside it.
   const [viewing, setViewing] = useState<string | null>(null)
+  const [viewingMedia, setViewingMedia] = useState<string | null>(null)
 
   const virtualizer = useVirtualizer({
     count: items.length,
@@ -220,13 +225,14 @@ export function ChatTimeline({ id, items, folder, inset, endRef, onFollowing, on
         <div ref={lane} className="chat-column relative" style={{ height: total }}>
           {virtualizer.getVirtualItems().map((row) => (
             <div key={row.key} data-index={row.index} ref={virtualizer.measureElement} className={`absolute top-0 left-0 w-full ${headsSteps(items, row.index) ? '' : 'pb-5'}`} style={{ transform: `translateY(${row.start}px)` }}>
-              {rowOf(items, row.index, id, folder, onReply, onFork, setViewing, select, edit)}
+              {rowOf(items, row.index, id, folder, onReply, onFork, setViewing, setViewingMedia, select, edit)}
             </div>
           ))}
         </div>
       </div>
       <ChatMinimap scroller={scroller} lane={lane} items={items} rows={rows} total={total} onJump={scrollToItem} />
       <ChatQuoteButton onQuote={onQuote} />
+      {viewingMedia && <ChatMediaViewer thread={id} startId={viewingMedia} onClose={() => setViewingMedia(null)} />}
       {viewing && <ImageViewer url={viewing} alt="Attached to the message" onClose={() => setViewing(null)} />}
     </div>
   )
