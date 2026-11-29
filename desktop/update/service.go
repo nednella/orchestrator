@@ -10,6 +10,9 @@ type Service struct {
 
 func NewService(u *Updater, ctx func() context.Context) *Service { return &Service{u: u, ctx: ctx} }
 
+// AppVersion is the version the app runs, "dev" for a development build.
+func (s *Service) AppVersion() string { return s.u.current }
+
 // UpdateState is where the update stands; each change also comes as the update event.
 func (s *Service) UpdateState() State { return s.u.State() }
 

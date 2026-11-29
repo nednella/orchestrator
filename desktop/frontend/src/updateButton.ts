@@ -62,3 +62,41 @@ export function updateAction(s: UpdateState): UpdateAction | null {
 export function installConfirm(version: string): Omit<ConfirmRequest, 'id'> {
   return { title: `Install update ${version} and restart the app?`, body: ['Running threads keep going: their hosts outlive the app.'], confirm: 'Restart', tone: 'primary' }
 }
+
+// updateStatus is the sentence that Settings › About shows for where the update stands.
+export function updateStatus(s: UpdateState): string {
+  switch (s.status) {
+    case 'checking':
+      return 'Checking for updates…'
+    case 'available':
+      return `Version ${s.version} is ready to download.`
+    case 'downloading':
+      if (s.percent < 0) return `Downloading ${s.version}…`
+      return `Downloading ${s.version} (${Math.floor(s.percent)}%)…`
+    case 'downloaded':
+      return `Version ${s.version} is downloaded. Restart to install it.`
+    case 'installed':
+      return 'Restart to finish the update.'
+    case 'failed':
+      return `The ${s.failedStep} of ${s.version} failed: ${s.error}`
+    default:
+      return 'orchestrator checks for a new version every 4 hours.'
+  }
+}
+
+// updateLabel names the button beside that sentence; it is off while a check or a download runs.
+export function updateLabel(s: UpdateState): string {
+  switch (s.status) {
+    case 'available':
+    case 'downloading':
+      return 'Download'
+    case 'downloaded':
+      return 'Restart to install'
+    case 'installed':
+      return 'Restart'
+    case 'failed':
+      return 'Try again'
+    default:
+      return 'Check for updates'
+  }
+}
