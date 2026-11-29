@@ -430,3 +430,28 @@ func TestForgetThatFailsBringsTheProjectBack(t *testing.T) {
 		t.Errorf("after the refusal the thread is listed %v, runs %v; want both", inList(h.Threads().List(), live.ID), tmuxHas(h, live.ID))
 	}
 }
+
+func TestForgetStopsAStartThatRuns(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	slowOrigin(t, h, repoFixture(t, h), 3*time.Second)
+	addProject(t, h)
+	s, err := h.StartIssueLater(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Start != threads.Starting {
+		t.Fatalf("the thread is not starting: %+v", s)
+	}
+
+	if _, err := h.Threads().ForgetAndWait("main"); err != nil {
+		t.Fatal(err)
+	}
+	if got := told(h, "delete:done", "id"); !slices.Equal(got, []string{s.ID}) {
+		t.Errorf("delete:done for %q, want the start's thread %s", got, s.ID)
+	}
+	time.Sleep(500 * time.Millisecond)
+	if got := h.Threads().ListOf("main"); len(got) != 0 || hasState(t, h, s.ID) || tmuxHas(h, s.ID) {
+		t.Errorf("after the forget: rows of main %+v, state file %v, running %v; want none", got, hasState(t, h, s.ID), tmuxHas(h, s.ID))
+	}
+}
