@@ -49,7 +49,7 @@ export function SidebarBottomBar() {
     pulls: () => report(() => layout.togglePanelView('pulls', { expanded: true })),
     issues: () => report(() => layout.togglePanelView('issues', { expanded: true })),
     usage: openUsage,
-    news: () => report(() => layout.togglePanelView('news')),
+    news: () => report(() => layout.togglePanelView('news', { expanded: true })),
   }
   const pressed: Partial<Record<BarButtonId, boolean>> = {
     usage: usageOpen,
