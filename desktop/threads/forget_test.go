@@ -295,26 +295,53 @@ func TestForgetRefusesANewThreadInTheProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	proj := h.Threads().Current()
-	addProject(t, h)
-	newFakeTmux(t).slowKill(t, "2")
+	other := addProject(t, h)
+	if _, err := h.SwitchProject(other); err != nil {
+		t.Fatal(err)
+	}
+	outside, err := h.StartThread("outside", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmux := newFakeTmux(t)
+	tmux.fail(t, "held-kill", true)
 	if _, err := h.Threads().Forget("main"); err != nil {
 		t.Fatal(err)
 	}
-	if !tmuxHas(h, live.ID) {
-		t.Fatal("the forget stopped the thread before the starts were tried; the test cannot tell")
-	}
+	// The forget now stops its thread, which holds the lock a start that runs before it returns waits for.
+	eventually(t, "the forget held in the stop of its thread", tmux.killWaits)
 
 	want := "Project main is being forgotten"
-	if _, err := h.Threads().Create(proj, "now", "", 0, thread.Supervised); err == nil || err.Error() != want {
-		t.Errorf("a start that runs before it returns = %v, want %q", err, want)
-	}
 	if _, _, err := h.Threads().CreateIssue(proj, "#3 later", "", 3, project.Action{Name: "Work"}, nil, "", threads.StartOptions{Later: true}); err == nil || err.Error() != want {
 		t.Errorf("a start that is listed first = %v, want %q", err, want)
 	}
 	if _, err := h.Threads().CreateChild(context.Background(), threads.ChildOptions{Parent: live.ID, Task: "help", Access: thread.Read, Where: threads.WhereFolder}); err == nil {
 		t.Error("the forgotten project's thread started a child")
 	}
+	// These wait for the stop to end.
+	starts := map[string]func() error{
+		"a start that runs before it returns": func() error {
+			_, err := h.Threads().Create(proj, "now", "", 0, thread.Supervised)
+			return err
+		},
+		"a delegation from another project": func() error {
+			_, err := h.Threads().CreateChild(context.Background(), threads.ChildOptions{Parent: outside.ID, Task: "help", Access: thread.Read, Project: "main", Where: threads.WhereFolder})
+			return err
+		},
+	}
+	errs := map[string]chan error{}
+	for what, start := range starts {
+		done := make(chan error, 1)
+		errs[what] = done
+		go func() { done <- start() }()
+	}
+	tmux.fail(t, "held-kill", false)
 	eventually(t, "the forget to end", func() bool { return h.Rec.Count("forget:done") == 1 })
+	for what, err := range errs {
+		if err := <-err; !refusedStart(err) {
+			t.Errorf("%s = %v, want it refused", what, err)
+		}
+	}
 	if got := h.Threads().ListOf("main"); len(got) != 0 {
 		t.Errorf("rows of main after the forget: %+v", got)
 	}
