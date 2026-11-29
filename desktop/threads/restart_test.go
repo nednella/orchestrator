@@ -38,7 +38,7 @@ func TestUntaggedTmuxSessionIsIgnored(t *testing.T) {
 func TestRestartKeepsAThreadOfThisBuild(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	src, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	src, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

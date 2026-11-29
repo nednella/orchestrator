@@ -354,7 +354,7 @@ func TestDeleteTakesAChildWorktreeOnItsParentsUnpushedWork(t *testing.T) {
 	if _, err := h.SetThreadPlace("project"); err != nil {
 		t.Fatal(err)
 	}
-	parent, err := h.Threads().Create(h.Threads().Current(), "Look around", "", false, 0, thread.Read)
+	parent, err := h.Threads().Create(h.Threads().Current(), "Look around", "", 0, thread.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1070,7 +1070,7 @@ func TestDeleteWithoutTheWorktreesKeepsEveryFolderOfTheFamily(t *testing.T) {
 	if _, err := h.SetThreadPlace("project"); err != nil {
 		t.Fatal(err)
 	}
-	parent, err := h.Threads().Create(h.Threads().Current(), "Look around", "", false, 0, thread.Read)
+	parent, err := h.Threads().Create(h.Threads().Current(), "Look around", "", 0, thread.Read)
 	if err != nil {
 		t.Fatal(err)
 	}

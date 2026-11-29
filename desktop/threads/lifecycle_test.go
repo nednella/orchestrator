@@ -24,7 +24,7 @@ import (
 
 func startIssueThread(h *apptest.Harness, t *testing.T, issue int) threads.Thread {
 	t.Helper()
-	s, err := h.Threads().Create(h.Threads().Current(), fmt.Sprintf("#%d work", issue), "", false, issue, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), fmt.Sprintf("#%d work", issue), "", issue, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1630,7 +1630,7 @@ func TestThreadWhoseLastHookIsInTheWorktreeKeepsIt(t *testing.T) {
 	if _, err := h.SetThreadPlace("project"); err != nil {
 		t.Fatal(err)
 	}
-	other, err := h.Threads().Create(h.Threads().Current(), "Look around", "", false, 0, thread.Read)
+	other, err := h.Threads().Create(h.Threads().Current(), "Look around", "", 0, thread.Read)
 	if err != nil {
 		t.Fatal(err)
 	}

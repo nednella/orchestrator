@@ -24,7 +24,7 @@ import { forgettable } from './deleting'
 import type { Deleting } from './deleting'
 import { cleanupToast, threadName, warningToast } from './toastText'
 import type { Toast, ToastInput } from './toastPile'
-import type { Access, Place, BrowserState, Cleanup, CleanupEvent, CleanupMode, DarkTheme, Digest, DigestSchedule, Evidence, Issue, LightTheme, Memory, Note, NewProject, Pending, Project, Release, Thread, Shell, PromptSend, Settings, Snapshot, ThemeSetting, UpdateState, Warning, ProjectList, ThreadStart } from './types'
+import type { Access, Place, BrowserState, Cleanup, CleanupEvent, CleanupMode, DarkTheme, Digest, DigestSchedule, Evidence, Issue, LightTheme, Memory, Note, NewProject, Pending, Project, Release, Thread, Shell, Settings, Snapshot, ThemeSetting, UpdateState, Warning, ProjectList, ThreadStart } from './types'
 
 export type Overlay = 'shortcuts' | 'add-project' | 'settings' | 'changelog' | null
 export type FocusTarget = 'thread' | 'sidebar' | 'right' | 'thread-search' | 'issue-filter' | 'note-jot' | 'composer'
@@ -157,7 +157,6 @@ type OrchestratorActions = {
   setTextScale(scale: number): Promise<void>
   setKeepAwake(on: boolean): Promise<void>
   setProjectsDir(dir: string): Promise<void>
-  setPromptSend(mode: PromptSend): Promise<void>
   setBrowserEnabled(on: boolean): Promise<void>
   setDigestSchedule(schedule: DigestSchedule): Promise<void>
   // setThreadAccess also gives the Home composer the new default.
@@ -294,7 +293,7 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
   const [digestSeen, setDigestSeen] = useState(0)
   const [awake, setAwake] = useState(false)
   const [memory, setMemory] = useState<Memory | null>(null)
-  const [settings, setSettings] = useState<Settings>({ ...savedFirstPaint(), textScale: 1, keepAwake: true, cleanup: { merge: 'auto', close: 'manual' }, promptSend: 'auto', browserEnabled: true, digestSchedule: 'weekly', threadPlace: '', threadAccess: '', dataDir: '', dataDirFixed: true, editorApp: '', projectsDir: '' })
+  const [settings, setSettings] = useState<Settings>({ ...savedFirstPaint(), textScale: 1, keepAwake: true, cleanup: { merge: 'auto', close: 'manual' }, browserEnabled: true, digestSchedule: 'weekly', threadPlace: '', threadAccess: '', dataDir: '', dataDirFixed: true, editorApp: '', projectsDir: '' })
   const [shells, setShells] = useState<Shell[]>([])
   const [machine, setMachine] = useState('')
   const [update, setUpdate] = useState<UpdateState>({ status: 'idle', version: '', percent: 0, failedStep: '', error: '' })
@@ -1134,9 +1133,6 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
       },
       async setKeepAwake(on) {
         setSettings(await api.setKeepAwake(on))
-      },
-      async setPromptSend(mode) {
-        setSettings(await api.setPromptSend(mode))
       },
       async setBrowserEnabled(on) {
         setSettings(await api.setBrowserEnabled(on))

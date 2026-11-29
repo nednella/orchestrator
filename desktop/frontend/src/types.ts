@@ -241,8 +241,6 @@ export type CleanupEvent = keyof CleanupSettings
 
 export type DigestSchedule = 'weekly' | 'off'
 
-export type PromptSend = 'auto' | 'manual'
-
 export type Settings = {
   theme: ThemeSetting
   darkTheme: DarkTheme
@@ -253,7 +251,6 @@ export type Settings = {
   textScale: number
   keepAwake: boolean
   cleanup: CleanupSettings
-  promptSend: PromptSend
   browserEnabled: boolean
   digestSchedule: DigestSchedule
   // threadPlace is where a new thread with no issue starts and threadAccess the access it starts with; '' is unset,

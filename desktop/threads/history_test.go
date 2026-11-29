@@ -12,7 +12,7 @@ import (
 func TestTimelineAndWorkOutliveTheApp(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "#5 work", "", false, 5, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "#5 work", "", 5, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

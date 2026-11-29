@@ -10,7 +10,7 @@ import (
 func TestActivityIsCounted(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "#4 work", "", false, 4, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "#4 work", "", 4, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

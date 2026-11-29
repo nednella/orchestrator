@@ -35,7 +35,7 @@ func usageRequests(lines []string) (asks int, user bool) {
 func TestRefreshAsksALiveThread(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestRefreshAsksALiveThread(t *testing.T) {
 func TestARateLimitInATurnReachesTheLimits(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

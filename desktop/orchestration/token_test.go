@@ -23,7 +23,7 @@ const refused = "This thread token is not valid: the thread settled or was woken
 // newThread starts a Supervised thread with no prompt.
 func newThread(t *testing.T, h *apptest.Harness, title string) threads.Thread {
 	t.Helper()
-	s, err := h.Threads().Create(h.Threads().Current(), title, "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), title, "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

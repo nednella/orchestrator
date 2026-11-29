@@ -73,7 +73,7 @@ func kindsAndTexts(events []chat.Event) []string {
 func TestForkCopiesTheChatUpToTheMessage(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	src, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	src, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestForkCopiesTheChatUpToTheMessage(t *testing.T) {
 			t.Errorf("fork at %q: %v", at, err)
 		}
 	}
-	fresh, err := h.Threads().Create(h.Threads().Current(), "fresh", "", false, 0, thread.Supervised)
+	fresh, err := h.Threads().Create(h.Threads().Current(), "fresh", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestForkCopiesTheChatUpToTheMessage(t *testing.T) {
 func TestForkStartsOnlyAfterTheLastCompaction(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	src, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	src, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +232,7 @@ func TestForkDoesNotTakeOverThePR(t *testing.T) {
 	t.Parallel()
 	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
 	repoFixture(t, h)
-	src, err := h.Threads().Create(h.Threads().Current(), "#12 work", "", false, 12, thread.Supervised)
+	src, err := h.Threads().Create(h.Threads().Current(), "#12 work", "", 12, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestForkDoesNotTakeOverThePR(t *testing.T) {
 func TestForkOfAnEndedThread(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	src, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	src, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestForkOfAnEndedThread(t *testing.T) {
 func TestForkStaysAFork(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	src, err := h.Threads().Create(h.Threads().Current(), "#12 work", "", false, 12, thread.Supervised)
+	src, err := h.Threads().Create(h.Threads().Current(), "#12 work", "", 12, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +343,7 @@ func TestForkStaysAFork(t *testing.T) {
 func TestForkRemembersWhereItForked(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	src, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	src, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,7 +386,7 @@ func forkHarness(t *testing.T) (h *apptest.Harness, wt, ran string, src, fork th
 	ran = filepath.Join(t.TempDir(), "cleanups")
 	h = apptest.NewWith(t, apptest.Options{CleanupCommand: fmt.Sprintf("echo {branch} >> %q && ", ran) + project.DefaultCleanupCommand})
 	repoFixture(t, h)
-	src, err := h.Threads().Create(h.Threads().Current(), "#7 work", "", false, 7, thread.Supervised)
+	src, err := h.Threads().Create(h.Threads().Current(), "#7 work", "", 7, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -474,7 +474,7 @@ func TestEndedForkInTheWorktreeDoesNotBlock(t *testing.T) {
 func TestForkIsToldNotToTrack(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	src, err := h.Threads().Create(h.Threads().Current(), "Source work", "", false, 0, thread.Supervised)
+	src, err := h.Threads().Create(h.Threads().Current(), "Source work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

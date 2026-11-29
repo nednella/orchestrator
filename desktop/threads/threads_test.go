@@ -260,7 +260,7 @@ func userLines(t *testing.T, h *apptest.Harness, id string) []string {
 func TestClaudeRunsUnderTheHost(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +374,7 @@ func TestTheHostIsTheAppsOwnBinary(t *testing.T) {
 	// An orchestrator earlier on PATH is no one's: the app starts again with it there and still runs its own binary.
 	first.App.Stop()
 	h := first.Restart(t, "PATH="+filepath.Dir(older)+string(os.PathListSeparator)+environ.Get(first.Env, "PATH"))
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -396,7 +396,7 @@ func TestEachHostGetsItsOwnToken(t *testing.T) {
 	h := apptest.New(t)
 	tokens := map[string]bool{}
 	for _, title := range []string{"one", "two"} {
-		s, err := h.Threads().Create(h.Threads().Current(), title, "", false, 0, thread.Supervised)
+		s, err := h.Threads().Create(h.Threads().Current(), title, "", 0, thread.Supervised)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -464,7 +464,7 @@ func TestAWideSocketFolderIsMadePrivate(t *testing.T) {
 	if err := os.Chmod(folder, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -485,7 +485,7 @@ func TestALongProjectKeyStartsItsHost(t *testing.T) {
 	if _, err := h.AddProjectDir(dir); err != nil {
 		t.Fatal(err)
 	}
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -499,7 +499,7 @@ func TestALongProjectKeyStartsItsHost(t *testing.T) {
 func TestSentPromptReachesClaudeAsAMessage(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "#7 work", "/work 7; and a ';' at the end;", true, 7, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "#7 work", "/work 7; and a ';' at the end;", 7, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -538,7 +538,7 @@ func TestAppPromptKeepsItsMark(t *testing.T) {
 func TestInterruptReachesTheHost(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -569,7 +569,7 @@ func TestAnInterruptedTurnEndsWhenTheHostSaysSo(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
 			repoFixture(t, h)
-			s, err := h.Threads().Create(h.Threads().Current(), "#12 work", "", false, 12, thread.Supervised)
+			s, err := h.Threads().Create(h.Threads().Current(), "#12 work", "", 12, thread.Supervised)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -617,7 +617,7 @@ func TestOnlyATurnEndWithNoErrorAlertsAReply(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			h := apptest.New(t)
-			s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+			s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -648,7 +648,7 @@ func TestUsageIsCountedOnceAfterTheTurn(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			h := apptest.NewWith(t, apptest.Options{StopSettle: settle})
-			s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+			s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -695,7 +695,7 @@ func TestARestartOverManyTurnsLeavesTheRunningOneAlone(t *testing.T) {
 	t.Parallel()
 	const settle = 300 * time.Millisecond
 	h := apptest.NewWith(t, apptest.Options{StopSettle: settle})
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -739,7 +739,7 @@ func TestARestartOverManyTurnsLeavesTheRunningOneAlone(t *testing.T) {
 func TestASettledThreadTakesNoTextOrInterrupt(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -849,7 +849,7 @@ func TestTheOwnersSleepAndTheAutomaticSleepAtOnceStopTheThreadOnce(t *testing.T)
 	t.Parallel()
 	h := apptest.New(t)
 	for i := range 12 {
-		s, err := h.Threads().Create(h.Threads().Current(), fmt.Sprintf("race %d", i), "", false, 0, thread.Supervised)
+		s, err := h.Threads().Create(h.Threads().Current(), fmt.Sprintf("race %d", i), "", 0, thread.Supervised)
 		if err != nil {
 			t.Fatal(err)
 		}

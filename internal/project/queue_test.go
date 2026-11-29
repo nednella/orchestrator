@@ -122,17 +122,6 @@ func TestNoteCommand(t *testing.T) {
 	}
 }
 
-func TestSendsPrompt(t *testing.T) {
-	for _, tt := range []struct {
-		mode string
-		want bool
-	}{{"", true}, {"auto", true}, {"manual", false}} {
-		if got := (Project{Send: tt.mode}).SendsPrompt(); got != tt.want {
-			t.Errorf("SendsPrompt(%q) = %v, want %v", tt.mode, got, tt.want)
-		}
-	}
-}
-
 func TestIssueBranchDefault(t *testing.T) {
 	for _, tt := range []struct {
 		name, branch, want string

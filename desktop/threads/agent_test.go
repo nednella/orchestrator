@@ -145,7 +145,7 @@ func TestThreadWithClaudeNotOnPathDoesNotStart(t *testing.T) {
 	t.Parallel()
 	h := apptest.NewWith(t, apptest.Options{PathWithout: []string{"claude"}})
 	h.RemoveClaude(t)
-	if _, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised); err == nil || err.Error() != "claude is not installed: it is not on PATH" {
+	if _, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised); err == nil || err.Error() != "claude is not installed: it is not on PATH" {
 		t.Fatalf("start error = %v", err)
 	}
 	if list := h.Threads().List(); len(list) != 0 {
