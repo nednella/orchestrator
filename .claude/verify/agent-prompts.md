@@ -15,6 +15,6 @@ Through the agent only: a thread's Claude reads the system prompt and the tools'
 
 ## What goes wrong
 
-- `prompts_test.go` pins each text by its hash and keeps `base.md` between 150 and 300 words, with no tool's name in backticks: a change to a text updates its hash there on purpose.
+- `prompts_test.go` pins each text by its hash and keeps `base.md` between 150 and 300 words and free of the strings it lists as other texts', such as `delegate` or `track` in backticks: a change to a text updates its hash there on purpose.
 - `desktop/frontend/src/questionPreview.test.ts` reads `base.md` for the theme variables it must name.
 - A thread gets the texts at its start or wake: a running thread keeps the ones it started with.
