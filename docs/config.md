@@ -36,10 +36,6 @@ projects:
     keep_mac_awake: true       # this project's choice; unset follows the top-level one
     pr_watch_method: ""        # webhook or poll; "" tries gh webhook forward (needs the gh extension and admin rights on the repo) and polls when it does not work
     pr_poll_interval: 10s      # how often to poll the pull requests; at least 1s
-    pr_review_command: ""      # typed into a thread whose PR got a review or comment, {n} the PR number, e.g. "/address-review {n}"; "" sends nothing. An approval and the gh user's own comments and replies are not counted; a thread in the middle of a turn gets it when the turn ends, and a settled issue thread is woken for it
-    pr_review_drafts: false    # send pr_review_command while the PR is a draft too; when false, comments on a draft count as seen
-    pr_checks_command: ""      # typed into a thread whose PR has failing checks, {n} the PR number; "" sends nothing
-    pr_conflict_command: ""    # typed into a thread whose PR conflicts with its base branch, {n} the PR number; "" sends nothing
     setup_dismissed: false     # the app no longer writes it
 ```
 
@@ -53,7 +49,9 @@ projects:
 
 A clean-up the checks kept after the PR of a sleeping thread's branch merged or closed is tried again, with every check, every hour, and at each start of the app when `cleanup_mode` cleans that PR up by itself (`auto`; under `manual` the ask comes back after a restart and stays an ask), so a worktree kept for a running turn, a shell or work not yet pushed goes once that has ended; a clean-up that asks you first is never tried by itself, nor is the clean-up of a thread you woke. *Clean up now* in a thread's right-click menu runs the clean-up at once, with every check: on every kept clean-up, whatever kept it, and on a thread whose worktree is still there while no clean-up runs or asks. *Clean up anyway* forces a kept one.
 
-The text that the app types on its own, an issue action's `command`, the set-up thread's start and the `pr_*_command`s, starts with `APPLICATION_PROMPT: `, so the agent knows it is not from you. A slash command is typed as it is, since Claude Code runs one only at the start of the prompt. A thread gets this text as a message through its host, a pull request action's sentence too.
+The text that the app types on its own, an issue action's `command`, the set-up thread's start and a pull request's news, starts with `APPLICATION_PROMPT: `, so the agent knows it is not from you. A slash command is typed as it is, since Claude Code runs one only at the start of the prompt. A thread gets this text as a message through its host, a pull request action's sentence too.
+
+A pull request's news reaches the thread of its branch as one built-in message, `internal/prompts/pr-update.md`, with no key to set. One fetch that finds several events sends one message that lists them: new comments or reviews (not approvals, not the gh user's own, and not while the PR is a draft, when they count as seen), failing checks on a new commit with the names of the checks, and a conflict with the base branch. A thread in the middle of a turn gets it when the turn ends, and a settled issue thread is woken for it. The message tells the agent to fix only what failed and to leave the merge, the ready mark and the reviewers to you. A project's own rules for pull requests, such as how to bring in the base branch, belong in its `CLAUDE.md` or `AGENTS.md`.
 
 ### Queue sections and actions
 

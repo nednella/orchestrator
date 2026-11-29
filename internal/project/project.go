@@ -28,24 +28,20 @@ func (p Project) RemoveWorktree() string { return cmp.Or(p.CleanupCommand, Defau
 type Project struct {
 	Name           string    `yaml:"name"`
 	Dir            string    `yaml:"directory"`
-	Color          string    `yaml:"color,omitempty"`               // the colour of the project's tile, one of Colors; the app picks a free one when unset
-	QueueSections  []Section `yaml:"queue_sections,omitempty"`      // the groups of the queue, each with the actions that start a thread
-	OnNote         string    `yaml:"note_command,omitempty"`        // typed into a thread started from a note; {text} is the note, the note itself when unset
-	Branch         string    `yaml:"issue_branch,omitempty"`        // branch of an issue's work when the thread reports none; {n} is the number
-	CleanupCommand string    `yaml:"cleanup_command,omitempty"`     // shell command that removes the worktree orchestrator made; {worktree}, {branch}, {dir} and {force}
-	SetupCommand   string    `yaml:"setup_command,omitempty"`       // shell command that sets up a new worktree, run in a terminal in it while the agent already works; {branch}, {worktree}, {dir} and {base}
-	CleanupMode    Cleanup   `yaml:"cleanup_mode,omitempty"`        // whether the app cleans up by itself, per event
-	URL            string    `yaml:"browser_start_url,omitempty"`   // the page a thread's browser opens first
-	Browser        *bool     `yaml:"browser_enabled,omitempty"`     // give threads the browser and evidence commands; on unless false
-	Digest         string    `yaml:"digest_schedule,omitempty"`     // weekly (the default) or off
-	PRWatch        string    `yaml:"pr_watch_method,omitempty"`     // webhook or poll; unset tries the webhook and polls when it does not work
-	PRPoll         string    `yaml:"pr_poll_interval,omitempty"`    // how often to poll pull requests, "10s" by default
-	KeepAwake      *bool     `yaml:"keep_mac_awake,omitempty"`      // overrides the config's keep_mac_awake for this project
-	OnReview       string    `yaml:"pr_review_command,omitempty"`   // typed into a thread whose PR got a review or comment; {n} is the PR number
-	ReviewDrafts   bool      `yaml:"pr_review_drafts,omitempty"`    // send pr_review_command while the PR is a draft too
-	OnChecks       string    `yaml:"pr_checks_command,omitempty"`   // typed into a thread whose PR has failing checks; {n} is the PR number
-	OnConflict     string    `yaml:"pr_conflict_command,omitempty"` // typed into a thread whose PR conflicts with its base branch; {n} is the PR number
-	SetupDismissed bool      `yaml:"setup_dismissed,omitempty"`     // the owner turned down the offer to set the project up
+	Color          string    `yaml:"color,omitempty"`             // the colour of the project's tile, one of Colors; the app picks a free one when unset
+	QueueSections  []Section `yaml:"queue_sections,omitempty"`    // the groups of the queue, each with the actions that start a thread
+	OnNote         string    `yaml:"note_command,omitempty"`      // typed into a thread started from a note; {text} is the note, the note itself when unset
+	Branch         string    `yaml:"issue_branch,omitempty"`      // branch of an issue's work when the thread reports none; {n} is the number
+	CleanupCommand string    `yaml:"cleanup_command,omitempty"`   // shell command that removes the worktree orchestrator made; {worktree}, {branch}, {dir} and {force}
+	SetupCommand   string    `yaml:"setup_command,omitempty"`     // shell command that sets up a new worktree, run in a terminal in it while the agent already works; {branch}, {worktree}, {dir} and {base}
+	CleanupMode    Cleanup   `yaml:"cleanup_mode,omitempty"`      // whether the app cleans up by itself, per event
+	URL            string    `yaml:"browser_start_url,omitempty"` // the page a thread's browser opens first
+	Browser        *bool     `yaml:"browser_enabled,omitempty"`   // give threads the browser and evidence commands; on unless false
+	Digest         string    `yaml:"digest_schedule,omitempty"`   // weekly (the default) or off
+	PRWatch        string    `yaml:"pr_watch_method,omitempty"`   // webhook or poll; unset tries the webhook and polls when it does not work
+	PRPoll         string    `yaml:"pr_poll_interval,omitempty"`  // how often to poll pull requests, "10s" by default
+	KeepAwake      *bool     `yaml:"keep_mac_awake,omitempty"`    // overrides the config's keep_mac_awake for this project
+	SetupDismissed bool      `yaml:"setup_dismissed,omitempty"`   // the owner turned down the offer to set the project up
 }
 
 // Present says whether the project's folder exists on this machine.
@@ -319,7 +315,7 @@ func encode(path string, c Config) ([]byte, error) {
 	return render(&doc)
 }
 
-// dropRetiredKeys removes the session_model and session_effort keys older configs hold, at the top and in each project.
+// dropRetiredKeys removes the keys older configs hold that no longer do anything, at the top and in each project.
 func dropRetiredKeys(root *yaml.Node) {
 	nodes := []*yaml.Node{root}
 	if seq := field(root, "projects"); seq != nil && seq.Kind == yaml.SequenceNode {
@@ -329,6 +325,10 @@ func dropRetiredKeys(root *yaml.Node) {
 		if n.Kind == yaml.MappingNode {
 			dropField(n, "session_model")
 			dropField(n, "session_effort")
+			dropField(n, "pr_review_command")
+			dropField(n, "pr_checks_command")
+			dropField(n, "pr_conflict_command")
+			dropField(n, "pr_review_drafts")
 		}
 	}
 }
@@ -457,9 +457,6 @@ func editInPlace(seq *yaml.Node, p Project) int {
 	syncScalar(entry, "issue_branch", p.Branch, nil)
 	syncScalar(entry, "cleanup_command", p.CleanupCommand, nil)
 	syncScalar(entry, "setup_command", p.SetupCommand, nil)
-	syncScalar(entry, "pr_review_command", p.OnReview, nil)
-	syncScalar(entry, "pr_checks_command", p.OnChecks, nil)
-	syncScalar(entry, "pr_conflict_command", p.OnConflict, nil)
 	syncScalar(entry, "setup_dismissed", formatFlag(p.SetupDismissed), nil)
 	if err := addQueue(entry, p.QueueSections); err != nil || !sameProject(entry, p) {
 		return -1

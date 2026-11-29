@@ -3,6 +3,7 @@ package projects_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
@@ -32,8 +33,15 @@ func TestSetUpProject(t *testing.T) {
 	if fresh.Name != "fresh" || len(fresh.QueueSections) != 1 || fresh.QueueSections[0].Name != "Inbox" || fresh.Branch != "issue-{n}" {
 		t.Errorf("saved project = %+v", fresh)
 	}
-	if main := cfg.Projects[0]; main.OnReview != "" || len(main.QueueSections) != 3 {
+	if main := cfg.Projects[0]; len(main.QueueSections) != 3 {
 		t.Errorf("setting up one project changed another: %+v", main)
+	}
+	raw, err := os.ReadFile(h.Conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "pr_") {
+		t.Errorf("setting up wrote a PR key:\n%s", raw)
 	}
 }
 
@@ -85,7 +93,7 @@ func TestSetUpLeavesAnotherMachinesProjectAlone(t *testing.T) {
 
 func TestSetUpProjectKeepsTheConfigOfAProjectWithSections(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"\"\n"})
+	h := apptest.New(t)
 	before, err := os.ReadFile(h.Conf)
 	if err != nil {
 		t.Fatal(err)

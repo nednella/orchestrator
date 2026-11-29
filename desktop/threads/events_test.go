@@ -75,7 +75,7 @@ func TestPRClosedUnmerged(t *testing.T) {
 
 func TestReviewChecksAndConflictAreRecordedWhenSent(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n    pr_checks_command: \"/fix-checks {n}\"\n    pr_conflict_command: \"/rebase {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	s := startIssueThread(h, t, 12)
 	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
@@ -91,7 +91,7 @@ func TestReviewChecksAndConflictAreRecordedWhenSent(t *testing.T) {
 	h.RefreshPRs()
 	eventually(t, "all three prompts", func() bool {
 		pane := sentTo(t, h, s.ID)
-		return strings.Contains(pane, "/address-review 12") && strings.Contains(pane, "/fix-checks 12") && strings.Contains(pane, "/rebase 12")
+		return strings.Contains(pane, "new comment") && strings.Contains(pane, "Checks failed") && strings.Contains(pane, "conflicts with its base branch")
 	})
 	r, c, x := h.Events(t, activity.Review), h.Events(t, activity.Checks), h.Events(t, activity.Conflict)
 	if len(r) != 1 || len(c) != 1 || len(x) != 1 || r[0].PR != 12 || c[0].Thread != s.ID || x[0].Issue != 12 {
@@ -99,22 +99,9 @@ func TestReviewChecksAndConflictAreRecordedWhenSent(t *testing.T) {
 	}
 }
 
-func TestReviewWithoutACommandIsNotRecorded(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t)
-	startIssueThread(h, t, 12)
-	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
-	h.RefreshPRs()
-	h.GH.SetPR(prJSON("OPEN", false, "[]", 1, 0))
-	h.RefreshPRs()
-	if got := h.Events(t, activity.Review); len(got) != 0 {
-		t.Errorf("review = %+v", got)
-	}
-}
-
 func TestWokenThreadIsLabelled(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	s := startIssueThread(h, t, 12)
 	h.Observe(t, s.ID, "Stop", fmt.Sprintf(`{"session_id":"abc","transcript_path":%q}`, writtenTranscript(t)))

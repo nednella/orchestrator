@@ -24,6 +24,7 @@ import (
 	"github.com/nednella/orchestrator/internal/atomicfile"
 	"github.com/nednella/orchestrator/internal/folder"
 	"github.com/nednella/orchestrator/internal/project"
+	"github.com/nednella/orchestrator/internal/prompts"
 	"github.com/nednella/orchestrator/internal/term"
 	"github.com/nednella/orchestrator/internal/thread"
 	"github.com/nednella/orchestrator/internal/util"
@@ -602,9 +603,11 @@ func (l *Lifecycle) update(t target, worktree string, pr *PR) outcome {
 	}
 	tr.attention = attention
 	if live {
-		var kind string
-		if o.wake, kind = l.nudgeFor(t.proj, pr); o.wake != "" {
-			l.record(t, pr, activity.Event{Kind: kind})
+		var kinds []string
+		if o.wake, kinds = l.nudgeFor(t.proj, pr); o.wake != "" {
+			for _, kind := range kinds {
+				l.record(t, pr, activity.Event{Kind: kind})
+			}
 		}
 	}
 	o.queue = !live && (prev == nil || prev.State != pr.State)
@@ -743,13 +746,11 @@ func (l *Lifecycle) attentionFor(key string, pr *PR) string {
 	return ""
 }
 
-// nudgeFor is the prompt the PR's thread should get, and its kind of event: once per new comment
-// or review, once per commit whose checks fail, and once per commit that conflicts with the base.
-// Comments a PR had when first seen are not news, nor are those on a draft unless the project sets
-// pr_review_drafts. A project that sets no command for an event gets no prompt, but the event still
-// counts as seen.
+// nudgeFor is the prompt the PR's thread should get, and its kinds of event: one message that lists
+// each new comment or review, each commit whose checks fail and each commit that conflicts with the
+// base. Comments a PR had when first seen are not news, nor are those on a draft.
 // It needs mu.
-func (l *Lifecycle) nudgeFor(proj project.Project, pr *PR) (prompt, kind string) {
+func (l *Lifecycle) nudgeFor(proj project.Project, pr *PR) (prompt string, kinds []string) {
 	key := proj.Key()
 	nudged := l.prs(key).Nudged
 	n := strconv.Itoa(pr.Number)
@@ -757,28 +758,36 @@ func (l *Lifecycle) nudgeFor(proj project.Project, pr *PR) (prompt, kind string)
 	if !known {
 		seen = nudge{Comments: pr.Comments}
 	}
-	draftComments := pr.State == "draft" && !proj.ReviewDrafts && pr.Comments > seen.Comments
+	draftComments := pr.State == "draft" && pr.Comments > seen.Comments
 	fewer := pr.Comments < seen.Comments // a deleted comment must not hide the next one
 	if draftComments || fewer {
 		seen.Comments = pr.Comments
 	}
 	head := cmp.Or(pr.HeadOid, "unknown")
-	switch {
-	case pr.Comments > seen.Comments:
+	news := prompts.PRNews{Head: head[:min(7, len(head))]}
+	if pr.Comments > seen.Comments {
+		news.Comments = pr.Comments - seen.Comments
 		seen.Comments = pr.Comments
-		prompt, kind = proj.ReviewCommand(pr.Number), activity.Review
-	case pr.Checks == "failing" && seen.Head != head:
-		seen.Head = head
-		prompt, kind = proj.ChecksCommand(pr.Number), activity.Checks
-	case pr.Conflicting && seen.Conflict != head:
-		seen.Conflict = head
-		prompt, kind = proj.ConflictCommand(pr.Number), activity.Conflict
+		kinds = append(kinds, activity.Review)
 	}
-	if !known || draftComments || fewer || prompt != "" {
+	if pr.Checks == "failing" && seen.Head != head {
+		seen.Head = head
+		news.FailedChecks = pr.FailedChecks
+		kinds = append(kinds, activity.Checks)
+	}
+	if pr.Conflicting && seen.Conflict != head {
+		seen.Conflict = head
+		news.Conflict = true
+		kinds = append(kinds, activity.Conflict)
+	}
+	if len(kinds) > 0 {
+		prompt = prompts.PRUpdate(pr.Number, pr.URL, news)
+	}
+	if !known || draftComments || fewer || len(kinds) > 0 {
 		nudged[n] = seen
 		l.savePRs(key)
 	}
-	return prompt, kind
+	return prompt, kinds
 }
 
 // Ack marks the thread's PR comments and failing checks as seen.

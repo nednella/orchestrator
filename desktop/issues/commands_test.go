@@ -64,7 +64,7 @@ func TestIssueCommandHandsThePromptOver(t *testing.T) {
 
 func TestWokenThreadGetsTheHandoverAgain(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	h := apptest.New(t)
 	gitRepo(t, h)
 	if resp := h.AskTool(t, ctl.Request{Cmd: "issue", Args: []string{"7"}, Opts: map[string]string{"prompt": "the patch is in /tmp/x"}}); !resp.OK {
 		t.Fatalf("issue 7 = %+v", resp)

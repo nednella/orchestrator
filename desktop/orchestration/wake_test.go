@@ -610,9 +610,9 @@ func openPR(comments int) string {
 	return `[{"number":12,"url":"https://github.com/acme/widgets/pull/12","state":"OPEN","isDraft":false,"statusCheckRollup":[],"comments":` + list + `,"reviews":[],"updatedAt":"2026-10-01T12:00:00Z"}]`
 }
 
-func TestSleepingWorktreeChildGetsItsPRsReviewCommand(t *testing.T) {
+func TestSleepingWorktreeChildGetsItsPRsUpdate(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	parent := newThread(t, h, "Plan the release")
 	c := mustDelegate(t, h, parent.ID, `{"task":"slow","title":"Count files","where":"worktree"}`)
@@ -636,7 +636,7 @@ func TestSleepingWorktreeChildGetsItsPRsReviewCommand(t *testing.T) {
 
 	h.GH.SetPRFor(c.Branch, openPR(1))
 	h.RefreshPRs()
-	apptest.Eventually(t, "the review command on the child's stdin", func() bool { return stdinHas(t, h, c.ID, "/address-review 12") })
+	apptest.Eventually(t, "the PR update on the child's stdin", func() bool { return stdinHas(t, h, c.ID, "Update on PR #12") })
 	if !slices.Contains(claudeArgs(t, h, c.ID), "--resume") {
 		t.Errorf("the child woke with %q, want its conversation resumed", claudeArgs(t, h, c.ID))
 	}
@@ -650,7 +650,7 @@ func TestSleepingWorktreeChildGetsItsPRsReviewCommand(t *testing.T) {
 	}
 	quiet(t, h, c.ID)
 	noMoreResults(t, h, parent.ID, c.ID, 2)
-	if stdinHas(t, h, parent.ID, "/address-review") {
-		t.Error("the parent got the review command of its child's PR")
+	if stdinHas(t, h, parent.ID, "Update on PR #12") {
+		t.Error("the parent got the update of its child's PR")
 	}
 }

@@ -331,7 +331,7 @@ func TestTypeIntoIsADraft(t *testing.T) {
 
 func TestWakeOfAnEndedHostedThread(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	s, err := h.Threads().Create(h.Threads().Current(), "#12 work", "", 12, thread.Supervised)
 	if err != nil {
@@ -355,14 +355,14 @@ func TestWakeOfAnEndedHostedThread(t *testing.T) {
 		return false
 	})
 	eventually(t, "the prompt on stdin", func() bool { return len(userLines(t, h, fresh)) == 1 })
-	if chatLogHas(h, fresh, "draft", "/address-review 12") {
+	if chatLogHas(h, fresh, "draft", "new comment") {
 		t.Error("the wake was left as a draft")
 	}
 }
 
 func TestPRCommandIsSentToALiveThread(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	s, err := h.Threads().Create(h.Threads().Current(), "#12 work", "", 12, thread.Supervised)
 	if err != nil {
@@ -374,9 +374,9 @@ func TestPRCommandIsSentToALiveThread(t *testing.T) {
 	h.RefreshPRs()
 	eventually(t, "the command on stdin", func() bool {
 		users := userLines(t, h, s.ID)
-		return len(users) == 1 && strings.Contains(users[0], "/address-review 12")
+		return len(users) == 1 && strings.Contains(users[0], "new comment")
 	})
-	if chatLogHas(h, s.ID, "draft", "/address-review 12") {
+	if chatLogHas(h, s.ID, "draft", "new comment") {
 		t.Error("the command was left as a draft")
 	}
 }
