@@ -21,7 +21,7 @@ import type { ThreadTree } from './threads'
 import { overlayAtStart } from './whatsNew'
 import { savedFirstPaint } from './firstPaint'
 import { addToast, staleWaiting } from './toastPile'
-import { forgettable } from './deleting'
+import { forgettable, holdForget } from './deleting'
 import type { Deleting } from './deleting'
 import { cleanupToast, threadName, warningToast } from './toastText'
 import type { Toast, ToastInput } from './toastPile'
@@ -331,6 +331,13 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
   const waitingToasts = useRef(new Map<string, number>())
   // The threads whose delete runs, with the ids of their families.
   const deleting = useRef<Deleting>(new Map())
+  // The projects whose forget runs, by key, with the threads the forget holds in deleting.
+  const forgetting = useRef(new Map<string, string[]>())
+  // endForget lets go of what the forget of the project holds: a thread it did not delete is the app's to keep again.
+  const endForget = useCallback((key: string) => {
+    forgetting.current.get(key)?.forEach((id) => deleting.current.delete(id))
+    forgetting.current.delete(key)
+  }, [])
   const warningToasts = useRef(new Map<Warning['source'], { message: string; key: number }>())
   const failedBrowserIds = useRef(new Set<string>())
   const detached = useRef(false)
@@ -619,10 +626,18 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
   useEffect(
     () =>
       on('forget:refused', ({ project, error }) => {
+        endForget(project)
         const name = projectsRef.current.find((p) => p.key === project)?.name
         pushToast({ tone: 'error', text: name ? `${name}: ${error}` : error })
       }),
-    [pushToast],
+    [pushToast, endForget],
+  )
+  useEffect(
+    () =>
+      on('forget:done', ({ project }) => {
+        endForget(project)
+      }),
+    [endForget],
   )
   useEffect(
     () =>
@@ -984,8 +999,16 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
       async addProject(dir, create = false) {
         await enterFrom(api.addProjectDir(dir, create))
       },
+      // The rows leave with the threads event; what the app keeps of each goes with its delete:done, and stays if the
+      // forget is refused.
       async forgetProject(key) {
-        await enterFrom(api.forgetProject(key))
+        forgetting.current.set(key, holdForget(deleting.current, key, [...threadsRef.current, ...sideChatsRef.current]))
+        try {
+          await enterFrom(api.forgetProject(key))
+        } catch (err) {
+          endForget(key)
+          throw err
+        }
       },
       async createProject(name, publish) {
         let created: NewProject
@@ -1177,7 +1200,7 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
       pushToast,
       dismissToast,
     }),
-    [selectId, selectThread, remember, moveHistory, goThrough, inSidebarOrder, detach, addThread, selectAmong, enterProject, enterFrom, loadIssues, loadDigest, loadBrowserState, markDigestSeen, answerFailed, focus, report, pushToast, dismissToast, publishNewProject],
+    [selectId, selectThread, remember, moveHistory, goThrough, inSidebarOrder, detach, addThread, selectAmong, enterProject, enterFrom, endForget, loadIssues, loadDigest, loadBrowserState, markDigestSeen, answerFailed, focus, report, pushToast, dismissToast, publishNewProject],
   )
 
   const live = shownIn(threads, projects)
