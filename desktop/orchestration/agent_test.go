@@ -508,8 +508,8 @@ func TestMCPServerServesTheAgentToolsAsTheThread(t *testing.T) {
 	var list struct {
 		Tools []struct{ Name string }
 	}
-	if err := json.Unmarshal(answers[1], &list); err != nil || len(list.Tools) != 13 {
-		t.Errorf("tools/list = %s, %v; want the thirteen tools", answers[1], err)
+	if err := json.Unmarshal(answers[1], &list); err != nil || len(list.Tools) != 14 {
+		t.Errorf("tools/list = %s, %v; want the fourteen tools", answers[1], err)
 	}
 	var call struct {
 		Content []struct{ Text string }

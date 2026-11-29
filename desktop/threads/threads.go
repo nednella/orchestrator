@@ -2812,7 +2812,7 @@ func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name
 	if parent != "" {
 		parentTitle = s.titleOf(parent)
 	}
-	l := launchFor(model, conversation, brief, handover, access, browser, fork, parentTitle, issue)
+	l := launchFor(model, conversation, brief, handover, access, browser, fork, parentTitle, issue, isTempBranch(name, branch))
 	l.TmpDir, l.ForkAt, l.MCPConfig = tmp, fork.at, s.mcpConfigPath(name)
 	if err := p.Prepare(l); err != nil {
 		return err
@@ -4967,15 +4967,18 @@ func (s *Threads) hasBrowser(proj project.Project, brief string) bool {
 
 // launchFor is what the thread's agent starts with. The agent learns when to use the app's tools, what plan mode asks of a Read thread,
 // and about the browser when it has one; a thread with a brief learns only the brief. A child learns the title
-// of its parent, the thread it works for. A thread for an issue learns the issue's number. A thread started by another
+// of its parent, the thread it works for. A thread for an issue learns the issue's number. A thread on a temporary branch learns to name it. A thread started by another
 // thread gets that thread's handover last.
-func launchFor(model project.Model, conversation, brief, handover string, access thread.Access, browser bool, fork forkStart, parent string, issue int) agent.Launch {
+func launchFor(model project.Model, conversation, brief, handover string, access thread.Access, browser bool, fork forkStart, parent string, issue int, tempBranch bool) agent.Launch {
 	l := agent.Launch{Model: model.Model, Effort: model.Effort, Fast: model.Fast, Resume: conversation, Access: access}
 	if brief != "" {
 		l.Prompt = brief
 		return l
 	}
 	l.Prompt = prompts.Base()
+	if tempBranch {
+		l.Prompt += "\n\n" + prompts.TempBranch()
+	}
 	if access == thread.Read {
 		l.Prompt += "\n\n" + prompts.Read()
 	}

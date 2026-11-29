@@ -27,7 +27,7 @@ func (f fakeBrowsers) AgentDaemon(string) (int, time.Time)       { return 0, tim
 
 // commandFor is the argv claude starts with.
 func (s *Threads) commandFor(proj project.Project, model project.Model, conversation, brief, handover string, access thread.Access) []string {
-	return agent.Claude{}.Command(launchFor(model, conversation, brief, handover, access, s.hasBrowser(proj, brief), forkStart{}, "", 0))
+	return agent.Claude{}.Command(launchFor(model, conversation, brief, handover, access, s.hasBrowser(proj, brief), forkStart{}, "", 0, false))
 }
 
 // allowedTools is the --allowedTools value in argv, "" when there is none.
@@ -160,5 +160,19 @@ func TestCommandStartsAReadThreadInPlanModeWithTheBrowser(t *testing.T) {
 	write := s.commandFor(project.Project{Name: "p", Dir: "/work/p"}, project.Model{}, "", "", "", thread.Supervised)
 	if i := slices.Index(write, "--permission-mode"); i < 0 || write[i+1] != "default" || allowedTools(write) != tools {
 		t.Errorf("a Supervised thread: %q", write)
+	}
+}
+
+func TestLaunchForTellsAThreadOnATemporaryBranch(t *testing.T) {
+	t.Parallel()
+	for _, tempBranch := range []bool{true, false} {
+		argv := agent.Claude{}.Command(launchFor(project.Model{}, "", "", "", thread.Supervised, false, forkStart{}, "", 0, tempBranch))
+		i := slices.Index(argv, "--append-system-prompt")
+		if i < 0 {
+			t.Fatalf("argv = %q", argv)
+		}
+		if got := strings.Contains(argv[i+1], prompts.TempBranch()); got != tempBranch {
+			t.Errorf("tempBranch %v: the prompt holds the temporary branch text = %v", tempBranch, got)
+		}
 	}
 }

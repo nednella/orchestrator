@@ -90,6 +90,10 @@ var (
 	toolShow string
 	//go:embed tool-track.md
 	toolTrack string
+	//go:embed tool-branch.md
+	toolBranch string
+	//go:embed temp-branch.md
+	tempBranch string
 	//go:embed tool-refresh.md
 	toolRefresh string
 	//go:embed tool-browser.md
@@ -106,6 +110,9 @@ func Browser() string { return body(browser) }
 
 // Base starts the system prompt of every Claude thread: where it runs, when to use the orchestrator tools, and the rules every thread keeps.
 func Base() string { return body(base) }
+
+// TempBranch follows Base in the system prompt of a thread on a temporary branch: it names the branch before its first commit.
+func TempBranch() string { return body(tempBranch) }
 
 // Read follows Base in the system prompt of a thread that starts in plan mode: what it may do and how it hands work on.
 func Read() string { return body(read) }
@@ -216,6 +223,8 @@ func Tool(name string) string {
 		return body(toolShow)
 	case "track":
 		return body(toolTrack)
+	case "branch":
+		return body(toolBranch)
 	case "refresh":
 		return body(toolRefresh)
 	case "browser":

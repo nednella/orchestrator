@@ -21,7 +21,7 @@ const (
 
 // agentTools are the agent tools, each with the control command it sends: the one its orchestrator command sent.
 func agentTools() map[string]string {
-	return map[string]string{"note": "note", "issue": "issue", "new_thread": "new", "show": "show", "track": "track", "refresh": "refresh", "browser": "browser"}
+	return map[string]string{"note": "note", "issue": "issue", "new_thread": "new", "show": "show", "track": "track", "branch": "branch", "refresh": "refresh", "browser": "browser"}
 }
 
 // agentTool runs the agent tool name as the caller, through the handler its orchestrator command reached.
@@ -156,6 +156,18 @@ func agentArgs(tool, input string) ([]string, map[string]string, error) {
 			return nil, nil, errors.New("track needs a branch")
 		}
 		return nil, map[string]string{"branch": branch}, nil
+	case "branch":
+		var in struct {
+			Name string `json:"name"`
+		}
+		if err := decode(input, &in); err != nil {
+			return nil, nil, err
+		}
+		name := strings.TrimSpace(in.Name)
+		if name == "" {
+			return nil, nil, errors.New("branch needs a name")
+		}
+		return nil, map[string]string{"name": name}, nil
 	case "refresh":
 		return nil, map[string]string{}, decode(input, &struct{}{})
 	case "browser":
