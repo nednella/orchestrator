@@ -78,6 +78,7 @@ type ApprovalItem = Extract<TimelineItem, { kind: 'approval' }>
 type AskItem = Extract<TimelineItem, { kind: 'question' | 'plan' }>
 type Reply = { kind: 'reply'; key: string; at: number; id: string; uuid: string; blocks: string[] }
 type ReplyItem = Extract<TimelineItem, { kind: 'reply' }>
+type MessageItem = Extract<TimelineItem, { kind: 'user' | 'childResult' }>
 type Thought = { kind: 'thought'; key: string; id: string; text: string }
 // A part is one thing a turn holds, in the order it came.
 type Part = Reply | Thought | { kind: 'call'; call: ToolCall } | AskItem | ApprovalItem | AgentItem | ChildItem
@@ -179,6 +180,10 @@ export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
   const approvals = new Map<string, Approval>()
   const requested = new Set<ToolCall>()
   const queued = new Map<string, QueuedMessage>()
+  // A Send now interrupts the turn so that Claude takes in the messages queued at the interrupt. From the end of that
+  // turn until Claude echoes each one, logs it unsent or ends its run, it shows as sent and keeps the turn open.
+  let sendNow: string[] | null = null
+  const sending = new Map<string, MessageItem>()
   const agents = new Map<string, AgentItem>()
   const delegations = new Map<string, Delegation>()
   // The calls each subagent makes, by call, to the Agent call of the subagent.
@@ -212,6 +217,7 @@ export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
 
   const unsent = (id: string, text: string, at: number, error = false): Notice => {
     queued.delete(id)
+    sending.delete(id)
     return { kind: 'notice', key: `unsent-${id}`, at, text: `Not sent: ${firstLine(text)}`, error }
   }
 
@@ -316,12 +322,10 @@ export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
         const running = turn !== null && held === null
         const left = close(held ?? e.at)
         if (e.id) queued.delete(e.id)
+        if (e.id) sending.delete(e.id)
         const forkAt = items.findLast((i): i is ReplyItem => i.kind === 'reply')?.uuid ?? ''
         const uuid = e.parent || i <= compacted ? '' : (e.id ?? '')
-        const from = e.from ?? ''
-        const text = shownText(e)
-        if (from && e.result) items.push({ kind: 'childResult', key: `result-${e.id || e.seq}`, at: e.at, child: from, text })
-        else items.push({ kind: 'user', key: `user-${e.id || e.seq}`, at: e.at, id: e.id ?? '', uuid, text, files: e.files ?? noFiles, forkAt, ...(from ? { from } : {}) })
+        items.push(messageItem(e, uuid, forkAt))
         if (!e.agent || running) open(e).approvals.push(...left)
         return
       }
@@ -334,8 +338,9 @@ export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
         return
       // An unsent error is a message a Claude that failed at its start never read, sent or queued.
       case 'unsent': {
-        if (!e.id || (!queued.has(e.id) && !e.error)) return
-        const notice = unsent(e.id, queued.get(e.id)?.text ?? shownText(e), e.at, e.error)
+        const text = queued.get(e.id ?? '')?.text ?? sending.get(e.id ?? '')?.text
+        if (!e.id || (text === undefined && !e.error)) return
+        const notice = unsent(e.id, text ?? shownText(e), e.at, e.error)
         if (turn) turn.unsent.push(notice)
         else items.push(notice)
         return
@@ -469,17 +474,29 @@ export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
         return
       }
       case 'interrupt':
-        if (turn) interrupted = true
+        if (!turn) return
+        interrupted = true
+        sendNow = e.id ? [...queued.keys()] : null
         return
-      case 'turn_end':
+      case 'turn_end': {
         expireDelegations()
         if (!e.error && turn && working()) {
           held = e.at
           return
         }
-        close(e.at, e.error ? noticeOf(e, interrupted ? 'Stopped' : turnError(e.text) || 'The turn ended with an error', !interrupted) : null, e.error ? (interrupted ? 'stopped' : 'failed') : undefined)
+        const sent = e.error && interrupted ? (sendNow ?? []).filter((id) => queued.has(id)) : []
+        const notice = e.error && sent.length === 0 ? noticeOf(e, interrupted ? 'Stopped' : turnError(e.text) || 'The turn ended with an error', !interrupted) : null
+        close(e.at, notice, e.error ? (interrupted ? 'stopped' : 'failed') : undefined)
+        const forkAt = items.findLast((i): i is ReplyItem => i.kind === 'reply')?.uuid ?? ''
+        for (const id of sent) {
+          queued.delete(id)
+          const q = events.findLast((l) => l.kind === 'queued' && l.id === id) as ChatEvent
+          sending.set(id, messageItem({ ...q, at: e.at }, '', forkAt))
+        }
         interrupted = false
+        sendNow = null
         return
+      }
       case 'exit':
         interrupted = false
         tasks.length = 0
@@ -487,7 +504,7 @@ export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
         expireDelegations()
         close(e.at, exitItem(e), e.error ? 'failed' : 'stopped')
         // Claude is gone, so a queued message it did not take in will not be sent.
-        for (const q of queued.values()) items.push(unsent(q.id, q.text, e.at))
+        for (const [id, q] of [...sending, ...queued]) items.push(unsent(id, q.text, e.at))
         return
       // A run whose host was killed logged no exit: its turn and what it waits on end where the next run starts. A start
       // with text is the same run's Claude started again without a flag it did not know, before it read anything.
@@ -498,6 +515,7 @@ export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
         stopAgents(e.at)
         expireDelegations()
         close(e.at, null, 'stopped')
+        for (const [id, q] of sending) items.push(unsent(id, q.text, e.at))
         return
       case 'commands':
         commands = Array.isArray(e.input) ? e.input.filter((c): c is Command => typeof c?.name === 'string') : []
@@ -518,10 +536,11 @@ export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
     if (a.result && last?.kind === 'note' && last.text.trim() === a.result.trim()) a.steps.pop()
   }
 
-  const running = turn as Turn | null
+  const [first] = sending
+  const running = (turn as Turn | null) ?? (first ? { key: first[0], startedAt: first[1].at, steppedAt: first[1].at, parts: [], approvals: [], unsent: [] } : null)
   const unanswered = (a: Approval) => !a.answered && !a.ask?.expired && !a.item?.expired
   return {
-    items,
+    items: sending.size > 0 ? [...items, ...sending.values()] : items,
     running,
     agentAsks: asked.flatMap((a) => (a.agent && !a.answered && a.item ? [{ agent: a.agent, item: a.item }] : [])),
     waiting: asked.find(unanswered) ?? null,
@@ -564,6 +583,15 @@ export function liveTimeline(log: LoggedTimeline, live: Record<string, string>, 
 }
 
 const waitingOn = (subagents: number) => (subagents === 1 ? 'Waiting on a subagent' : `Waiting on ${subagents} subagents`)
+
+// messageItem is a message as the chat shows it: a child's result, as the app marks it, or a message of the owner's or
+// a thread's.
+function messageItem(e: ChatEvent, uuid: string, forkAt: string): MessageItem {
+  const from = e.from ?? ''
+  const text = shownText(e)
+  if (from && e.result) return { kind: 'childResult', key: `result-${e.id || e.seq}`, at: e.at, child: from, text }
+  return { kind: 'user', key: `user-${e.id || e.seq}`, at: e.at, id: e.id ?? '', uuid, text, files: e.files ?? noFiles, forkAt, ...(from ? { from } : {}) }
+}
 
 function noticeOf(e: ChatEvent, text: string, error: boolean): Notice {
   return { kind: 'notice', key: `notice-${e.seq}`, at: e.at, text, error }
