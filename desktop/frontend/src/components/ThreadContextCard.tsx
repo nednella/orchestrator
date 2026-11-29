@@ -29,7 +29,7 @@ type ThreadContextCardProps = { id: string; className: string }
 // ThreadContextCard is what the thread works with, at a glance: where it runs, its branch, PR and issue, its servers
 // and the threads and subagents around it, and its side chats.
 export function ThreadContextCard({ id, className }: ThreadContextCardProps) {
-  const a = useOrchestrator('select', 'report', 'openInEditor', 'openAgent')
+  const a = useOrchestrator('select', 'report', 'openInEditor', 'openAgent', 'openPR')
   const { showPanelView, focusPanel } = useLayout()
   const sideChat = useSideChat()
   const { thread, sections, refreshServers } = useCardFacts(id)
@@ -38,6 +38,10 @@ export function ThreadContextCard({ id, className }: ThreadContextCardProps) {
   const show = (view: PanelViewId) => {
     closeCardPopover()
     showPanelView(view)
+  }
+  const openPR = () => {
+    closeCardPopover()
+    a.report(() => a.openPR(thread))
   }
   const copy = (e: MouseEvent) => {
     e.preventDefault()
@@ -91,7 +95,7 @@ export function ThreadContextCard({ id, className }: ThreadContextCardProps) {
             )}
           </>
         )
-        return <ContextCardRow icon={<PRIcon size={16} color={`var(--pr-${r.pr.state})`} aria-hidden="true" />} label={`#${r.pr.number}: ${r.pr.title}`} wrap meta={meta} onClick={() => show('pulls')} />
+        return <ContextCardRow icon={<PRIcon size={16} color={`var(--pr-${r.pr.state})`} aria-hidden="true" />} label={`#${r.pr.number}: ${r.pr.title}`} wrap meta={meta} onClick={openPR} />
       }
       case 'issue':
         return (
