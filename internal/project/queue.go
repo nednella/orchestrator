@@ -189,21 +189,6 @@ func (p Project) validateQueue() error {
 	return nil
 }
 
-// ReviewCommand is what a thread whose PR got a review or a comment is sent, or "".
-func (p Project) ReviewCommand(pr int) string {
-	return strings.ReplaceAll(p.OnReview, "{n}", strconv.Itoa(pr))
-}
-
-// ChecksCommand is what a thread whose PR has failing checks is sent, or "".
-func (p Project) ChecksCommand(pr int) string {
-	return strings.ReplaceAll(p.OnChecks, "{n}", strconv.Itoa(pr))
-}
-
-// ConflictCommand is what a thread whose PR conflicts with its base branch is sent, or "".
-func (p Project) ConflictCommand(pr int) string {
-	return strings.ReplaceAll(p.OnConflict, "{n}", strconv.Itoa(pr))
-}
-
 // BranchFor is the branch orchestrator makes for an issue thread: issue_branch, else issue-<n>.
 func (p Project) BranchFor(number int) string {
 	return strings.ReplaceAll(cmp.Or(p.Branch, "issue-{n}"), "{n}", strconv.Itoa(number))

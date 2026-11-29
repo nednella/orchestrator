@@ -10,6 +10,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
 	"github.com/nednella/orchestrator/desktop/internal/warn"
 	"github.com/nednella/orchestrator/desktop/threads"
+	"github.com/nednella/orchestrator/internal/activity"
 	"github.com/nednella/orchestrator/internal/thread"
 )
 
@@ -80,7 +81,7 @@ func TestQueueIsReadAgainWhenAPRMergesOrCloses(t *testing.T) {
 
 func TestReviewWakesTheThread(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n    pr_checks_command: \"/fix-checks {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	s := startIssueThread(h, t, 12)
 	h.Observe(t, s.ID, "UserPromptSubmit", `{"prompt":"go"}`)
@@ -88,19 +89,19 @@ func TestReviewWakesTheThread(t *testing.T) {
 	h.GH.SetPR(prJSON("OPEN", false, "[]", 2, 0))
 	h.RefreshPRs()
 	time.Sleep(500 * time.Millisecond)
-	if strings.Contains(sentTo(t, h, s.ID), "/address-review") {
+	if strings.Contains(sentTo(t, h, s.ID), "new comment") {
 		t.Fatal("the comments a PR had when first seen woke the thread")
 	}
 
 	h.GH.SetPR(prJSON("OPEN", false, "[]", 2, 1))
 	h.RefreshPRs()
-	eventually(t, "the review prompt in the thread", func() bool { return strings.Contains(sentTo(t, h, s.ID), "/address-review 12") })
-	if strings.Contains(sentTo(t, h, s.ID), "APPLICATION_PROMPT") {
-		t.Error("a slash command got the app's prefix, so Claude Code would not run it")
+	eventually(t, "the review prompt in the thread", func() bool { return strings.Contains(sentTo(t, h, s.ID), "new comment") })
+	if !strings.Contains(sentTo(t, h, s.ID), "APPLICATION_PROMPT: Update on PR #12") {
+		t.Error("the update does not carry the app's prefix")
 	}
 	h.RefreshPRs()
 	time.Sleep(500 * time.Millisecond)
-	if n := strings.Count(sentTo(t, h, s.ID), "/address-review 12"); n != 1 {
+	if n := strings.Count(sentTo(t, h, s.ID), "new comment"); n != 1 {
 		t.Errorf("the prompt appears %d times, want once", n)
 	}
 
@@ -108,7 +109,7 @@ func TestReviewWakesTheThread(t *testing.T) {
 		fresh := h.Restart(t)
 		fresh.RefreshPRs()
 		time.Sleep(500 * time.Millisecond)
-		if n := strings.Count(sentTo(t, h, s.ID), "/address-review 12"); n != 1 {
+		if n := strings.Count(sentTo(t, h, s.ID), "new comment"); n != 1 {
 			t.Errorf("the prompt appears %d times after a restart, want once", n)
 		}
 	})
@@ -116,106 +117,120 @@ func TestReviewWakesTheThread(t *testing.T) {
 
 func TestDraftCommentsAreSeenButSendNoReviewPrompt(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n    pr_checks_command: \"/fix-checks {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	s := startIssueThread(h, t, 12)
 	h.GH.SetPR(prJSON("OPEN", true, "[]", 0, 0))
 	h.RefreshPRs()
 	h.GH.SetPR(prJSON("OPEN", true, `[{"status":"COMPLETED","conclusion":"FAILURE"}]`, 1, 0))
 	h.RefreshPRs()
-	eventually(t, "the checks prompt on the draft", func() bool { return strings.Contains(sentTo(t, h, s.ID), "/fix-checks 12") })
-	if strings.Contains(sentTo(t, h, s.ID), "/address-review") {
+	eventually(t, "the checks prompt on the draft", func() bool { return strings.Contains(sentTo(t, h, s.ID), "Checks failed") })
+	if strings.Contains(sentTo(t, h, s.ID), "new comment") {
 		t.Fatal("a comment on a draft woke the thread")
 	}
 
 	h.GH.SetPR(prJSON("OPEN", false, "[]", 1, 0))
 	h.RefreshPRs()
 	time.Sleep(500 * time.Millisecond)
-	if strings.Contains(sentTo(t, h, s.ID), "/address-review") {
+	if strings.Contains(sentTo(t, h, s.ID), "new comment") {
 		t.Fatal("a comment made while the PR was a draft woke the thread once it was ready")
 	}
 	h.GH.SetPR(prJSON("OPEN", false, "[]", 1, 1))
 	h.RefreshPRs()
-	eventually(t, "the review prompt once the PR is ready", func() bool { return strings.Contains(sentTo(t, h, s.ID), "/address-review 12") })
-}
-
-func TestReviewDraftsWakesTheThreadOnADraft(t *testing.T) {
-	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n    pr_review_drafts: true\n"})
-	repoFixture(t, h)
-	s := startIssueThread(h, t, 12)
-	h.GH.SetPR(prJSON("OPEN", true, "[]", 0, 0))
-	h.RefreshPRs()
-	h.GH.SetPR(prJSON("OPEN", true, "[]", 1, 0))
-	h.RefreshPRs()
-	eventually(t, "the review prompt on the draft", func() bool { return strings.Contains(sentTo(t, h, s.ID), "/address-review 12") })
+	eventually(t, "the review prompt once the PR is ready", func() bool { return strings.Contains(sentTo(t, h, s.ID), "new comment") })
 }
 
 func TestPlainReviewPromptIsMarkedFromTheApp(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"Read PR {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	s := startIssueThread(h, t, 12)
 	h.GH.SetPR(prJSON("OPEN", false, "[]", 2, 0))
 	h.RefreshPRs()
 	h.GH.SetPR(prJSON("OPEN", false, "[]", 2, 1))
 	h.RefreshPRs()
-	eventually(t, "the marked review prompt", func() bool { return strings.Contains(sentTo(t, h, s.ID), "APPLICATION_PROMPT: Read PR 12") })
+	eventually(t, "the marked review prompt", func() bool {
+		return strings.Contains(sentTo(t, h, s.ID), `APPLICATION_PROMPT: Update on PR #12 (https://github.com/acme/widgets/pull/12):\n- 1 new comment or review\n\nRead each item`)
+	})
+}
+
+func TestOneFetchWithSeveralEventsSendsOneUpdate(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	repoFixture(t, h)
+	s := startIssueThread(h, t, 12)
+	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
+	h.RefreshPRs()
+	named := `[{"name":"lint","status":"COMPLETED","conclusion":"FAILURE"},{"name":"ci/test","status":"COMPLETED","conclusion":"FAILURE"}]`
+	h.GH.SetPR(apptest.WithMergeable(apptest.WithHead(prJSON("OPEN", false, named, 2, 0), "0123456789abcdef"), "CONFLICTING"))
+	h.RefreshPRs()
+	eventually(t, "the update", func() bool { return len(userLines(t, h, s.ID)) > 0 })
+	time.Sleep(500 * time.Millisecond)
+	users := userLines(t, h, s.ID)
+	want := `APPLICATION_PROMPT: Update on PR #12 (https://github.com/acme/widgets/pull/12):\n- 2 new comments or reviews\n- Checks failed on 0123456: lint, ci/test\n- The branch conflicts with its base branch\n\nRead each item`
+	if len(users) != 1 || !strings.Contains(users[0], want) {
+		t.Errorf("user lines = %q, want one holding %q", users, want)
+	}
+	for _, kind := range []string{activity.Review, activity.Checks, activity.Conflict} {
+		if got := h.Events(t, kind); len(got) != 1 {
+			t.Errorf("%s events = %+v, want one", kind, got)
+		}
+	}
 }
 
 func TestFailingChecksWakeOncePerCommit(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n    pr_checks_command: \"/fix-checks {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	s := startIssueThread(h, t, 12)
 	failing := `[{"status":"COMPLETED","conclusion":"FAILURE"}]`
 	h.GH.SetPR(apptest.WithHead(prJSON("OPEN", false, failing, 0, 0), "aaa"))
 	h.RefreshPRs()
-	eventually(t, "the checks prompt", func() bool { return strings.Contains(sentTo(t, h, s.ID), "/fix-checks 12") })
+	eventually(t, "the checks prompt", func() bool { return strings.Contains(sentTo(t, h, s.ID), "Checks failed") })
 	h.RefreshPRs()
 	h.RefreshPRs()
 	time.Sleep(500 * time.Millisecond)
-	if n := strings.Count(sentTo(t, h, s.ID), "/fix-checks 12"); n != 1 {
+	if n := strings.Count(sentTo(t, h, s.ID), "Checks failed"); n != 1 {
 		t.Fatalf("the same failure woke the thread %d times, want once", n)
 	}
 	h.GH.SetPR(apptest.WithHead(prJSON("OPEN", false, failing, 0, 0), "bbb"))
 	h.RefreshPRs()
 	eventually(t, "a second checks prompt for the new commit", func() bool {
-		return strings.Count(sentTo(t, h, s.ID), "/fix-checks 12") == 2
+		return strings.Count(sentTo(t, h, s.ID), "Checks failed") == 2
 	})
 }
 
 func TestConflictWakesOncePerCommit(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_conflict_command: \"/rebase {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	s := startIssueThread(h, t, 12)
 	h.GH.SetPR(apptest.WithMergeable(apptest.WithHead(prJSON("OPEN", false, "[]", 0, 0), "aaa"), "UNKNOWN"))
 	h.RefreshPRs()
 	time.Sleep(500 * time.Millisecond)
-	if strings.Contains(sentTo(t, h, s.ID), "/rebase") {
+	if strings.Contains(sentTo(t, h, s.ID), "conflicts with its base branch") {
 		t.Fatal("a PR whose mergeability GitHub has not worked out woke the thread")
 	}
 
 	h.GH.SetPR(apptest.WithMergeable(apptest.WithHead(prJSON("OPEN", false, "[]", 0, 0), "aaa"), "CONFLICTING"))
 	h.RefreshPRs()
-	eventually(t, "the conflict prompt", func() bool { return strings.Contains(sentTo(t, h, s.ID), "/rebase 12") })
+	eventually(t, "the conflict prompt", func() bool { return strings.Contains(sentTo(t, h, s.ID), "conflicts with its base branch") })
 	h.RefreshPRs()
 	h.RefreshPRs()
 	time.Sleep(500 * time.Millisecond)
-	if n := strings.Count(sentTo(t, h, s.ID), "/rebase 12"); n != 1 {
+	if n := strings.Count(sentTo(t, h, s.ID), "conflicts with its base branch"); n != 1 {
 		t.Fatalf("the same conflict woke the thread %d times, want once", n)
 	}
 	h.GH.SetPR(apptest.WithMergeable(apptest.WithHead(prJSON("OPEN", false, "[]", 0, 0), "bbb"), "CONFLICTING"))
 	h.RefreshPRs()
 	eventually(t, "a second conflict prompt for the new commit", func() bool {
-		return strings.Count(sentTo(t, h, s.ID), "/rebase 12") == 2
+		return strings.Count(sentTo(t, h, s.ID), "conflicts with its base branch") == 2
 	})
 }
 
 func TestWakeWaitsUntilTheTurnEnds(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n    pr_checks_command: \"/fix-checks {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	s := startIssueThread(h, t, 12)
 	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
@@ -226,17 +241,17 @@ func TestWakeWaitsUntilTheTurnEnds(t *testing.T) {
 	h.GH.SetPR(prJSON("OPEN", false, "[]", 1, 0))
 	h.RefreshPRs()
 	time.Sleep(500 * time.Millisecond)
-	if strings.Contains(sentTo(t, h, s.ID), "/address-review") {
+	if strings.Contains(sentTo(t, h, s.ID), "new comment") {
 		t.Fatal("the prompt was typed into a thread waiting on the user")
 	}
 	h.Observe(t, s.ID, "UserPromptSubmit", `{"prompt":"yes"}`)
 	eventually(t, "working", func() bool { return stateOf(h, s.ID) == "working" })
 	time.Sleep(500 * time.Millisecond)
-	if strings.Contains(sentTo(t, h, s.ID), "/address-review") {
+	if strings.Contains(sentTo(t, h, s.ID), "new comment") {
 		t.Fatal("the prompt was typed into a thread in the middle of its turn")
 	}
 	h.Observe(t, s.ID, "Stop", `{}`)
-	eventually(t, "the held prompt once the turn ends", func() bool { return strings.Contains(sentTo(t, h, s.ID), "/address-review 12") })
+	eventually(t, "the held prompt once the turn ends", func() bool { return strings.Contains(sentTo(t, h, s.ID), "new comment") })
 }
 
 // withReviews puts the reviews in place of the none PRJSON printed.
@@ -250,7 +265,7 @@ func reviewBy(login, state string) string {
 
 func TestOneReviewAndItsRepliesWakeTheThreadOnce(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	s := startIssueThread(h, t, 12)
 	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
@@ -266,20 +281,20 @@ func TestOneReviewAndItsRepliesWakeTheThreadOnce(t *testing.T) {
 		h.RefreshPRs()
 	}
 	time.Sleep(500 * time.Millisecond)
-	if strings.Contains(sentTo(t, h, s.ID), "/address-review") {
+	if strings.Contains(sentTo(t, h, s.ID), "new comment") {
 		t.Fatal("the prompt was typed into a thread in the middle of its turn")
 	}
 	h.Observe(t, s.ID, "Stop", `{}`)
-	eventually(t, "the review prompt once the turn ends", func() bool { return strings.Contains(sentTo(t, h, s.ID), "/address-review 12") })
+	eventually(t, "the review prompt once the turn ends", func() bool { return strings.Contains(sentTo(t, h, s.ID), "new comment") })
 	time.Sleep(500 * time.Millisecond)
-	if n := strings.Count(sentTo(t, h, s.ID), "/address-review 12"); n != 1 {
+	if n := strings.Count(sentTo(t, h, s.ID), "new comment"); n != 1 {
 		t.Errorf("the prompt appears %d times, want once", n)
 	}
 
 	h.GH.SetPR(withReviews(prJSON("OPEN", false, "[]", 0, 0), review, mine, mine, answer, answer, mine))
 	h.RefreshPRs()
 	time.Sleep(500 * time.Millisecond)
-	if n := strings.Count(sentTo(t, h, s.ID), "/address-review 12"); n != 1 {
+	if n := strings.Count(sentTo(t, h, s.ID), "new comment"); n != 1 {
 		t.Errorf("a reply by the gh user woke the idle thread: the prompt appears %d times, want once", n)
 	}
 }
@@ -299,22 +314,22 @@ func waitingWithHeldReview(t *testing.T, h *apptest.Harness) threads.Thread {
 
 func TestEveryHeldPromptIsSent(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n    pr_checks_command: \"/fix-checks {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	s := waitingWithHeldReview(t, h)
 	h.GH.SetPR(prJSON("OPEN", false, `[{"status":"COMPLETED","conclusion":"FAILURE"}]`, 1, 0))
 	h.RefreshPRs()
 	time.Sleep(500 * time.Millisecond)
-	if pane := sentTo(t, h, s.ID); strings.Contains(pane, "/address-review") || strings.Contains(pane, "/fix-checks") {
+	if pane := sentTo(t, h, s.ID); strings.Contains(pane, "new comment") || strings.Contains(pane, "Checks failed") {
 		t.Fatal("a prompt was typed into a thread waiting on the user")
 	}
 	h.Observe(t, s.ID, "UserPromptSubmit", `{"prompt":"yes"}`)
 	h.Observe(t, s.ID, "Stop", `{}`)
 	eventually(t, "both held prompts", func() bool {
 		pane := sentTo(t, h, s.ID)
-		return strings.Contains(pane, "/address-review 12") && strings.Contains(pane, "/fix-checks 12")
+		return strings.Contains(pane, "new comment") && strings.Contains(pane, "Checks failed")
 	})
-	if pane := sentTo(t, h, s.ID); strings.Index(pane, "/address-review 12") > strings.Index(pane, "/fix-checks 12") {
+	if pane := sentTo(t, h, s.ID); strings.Index(pane, "new comment") > strings.Index(pane, "Checks failed") {
 		t.Errorf("the held prompts came out of order:\n%s", pane)
 	}
 }
@@ -329,7 +344,7 @@ func TestEndingAThreadDropsItsHeldPrompts(t *testing.T) {
 		{"cleaned up", func(h *apptest.Harness, id string) error { return h.Cleanup(id, true) }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+			h := apptest.New(t)
 			repoFixture(t, h)
 			s := waitingWithHeldReview(t, h)
 			if err := tt.end(h, s.ID); err != nil {
@@ -347,7 +362,7 @@ func TestEndingAThreadDropsItsHeldPrompts(t *testing.T) {
 
 func TestWokenThreadIsCleanedUpOnMerge(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	s := issueThread(h, t, 7)
 	wt := s.Worktree
@@ -372,7 +387,7 @@ func TestWokenThreadIsCleanedUpOnMerge(t *testing.T) {
 
 func TestReviewOnASettledThreadLeavesTheIssuesLiveThread(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	h := apptest.New(t)
 	h.GH.SetPRFor("issue-12", "[]")
 	h.GH.SetPRFor("side", prJSON("OPEN", false, "[]", 0, 0))
 	s := startIssueThread(h, t, 12)
@@ -513,34 +528,17 @@ func TestWebhookThatDoesNotWorkLeavesThePoll(t *testing.T) {
 	}
 }
 
-func TestNoWakeWithoutACommand(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t)
-	repoFixture(t, h)
-	s := startIssueThread(h, t, 12)
-	failing := `[{"status":"COMPLETED","conclusion":"FAILURE"}]`
-	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
-	h.RefreshPRs()
-	h.GH.SetPR(apptest.WithHead(prJSON("OPEN", false, failing, 1, 1), "aaa"))
-	h.RefreshPRs()
-	eventually(t, "the row flagged", func() bool { got, _ := h.Thread(s.ID); return got.PRAttention != "" })
-	time.Sleep(500 * time.Millisecond)
-	if users := userLines(t, h, s.ID); len(users) != 0 || chatLogHas(h, s.ID, "draft", "") {
-		t.Errorf("a project with no wake settings gave the thread %q or a draft", users)
-	}
-}
-
-// hostedIssueThread is a Claude thread of issue 12 under its host, in a project with the yaml lines extra.
-func hostedIssueThread(t *testing.T, extra string) (h *apptest.Harness, s threads.Thread) {
+// hostedIssueThread is a Claude thread of issue 12 under its host.
+func hostedIssueThread(t *testing.T) (h *apptest.Harness, s threads.Thread) {
 	t.Helper()
-	h = apptest.NewWith(t, apptest.Options{ProjectExtra: extra})
+	h = apptest.New(t)
 	repoFixture(t, h)
 	return h, startIssueThread(h, t, 12)
 }
 
 func TestWakeSendsThroughTheHost(t *testing.T) {
 	t.Parallel()
-	h, s := hostedIssueThread(t, "    pr_review_command: \"/address-review {n}\"\n")
+	h, s := hostedIssueThread(t)
 	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
 	h.RefreshPRs()
 	h.Observe(t, s.ID, "UserPromptSubmit", `{"prompt":"go"}`)
@@ -551,14 +549,14 @@ func TestWakeSendsThroughTheHost(t *testing.T) {
 	h.RefreshPRs()
 	eventually(t, "the review prompt on claude's stdin", func() bool { return len(userLines(t, h, s.ID)) > 0 })
 	time.Sleep(300 * time.Millisecond)
-	if users := userLines(t, h, s.ID); len(users) != 1 || !strings.Contains(users[0], `"text":"/address-review 12"`) {
+	if users := userLines(t, h, s.ID); len(users) != 1 || !strings.Contains(users[0], "- 1 new comment or review") {
 		t.Errorf("user lines = %q, want one with the review prompt", users)
 	}
 }
 
 func TestHeldWakesGoInOrder(t *testing.T) {
 	t.Parallel()
-	h, s := hostedIssueThread(t, "    pr_review_command: \"/address-review {n}\"\n    pr_checks_command: \"Fix the checks of {n}\"\n")
+	h, s := hostedIssueThread(t)
 	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
 	h.RefreshPRs()
 	h.Observe(t, s.ID, "Notification", `{"message":"needs permission","notification_type":"permission_prompt"}`)
@@ -577,14 +575,14 @@ func TestHeldWakesGoInOrder(t *testing.T) {
 	eventually(t, "both held prompts on claude's stdin", func() bool { return len(userLines(t, h, s.ID)) >= 2 })
 	time.Sleep(300 * time.Millisecond)
 	users := userLines(t, h, s.ID)
-	if len(users) != 2 || !strings.Contains(users[0], `"text":"/address-review 12"`) || !strings.Contains(users[1], `"text":"APPLICATION_PROMPT: Fix the checks of 12"`) {
-		t.Errorf("user lines = %q, want the review prompt, then the marked checks prompt", users)
+	if len(users) != 2 || !strings.Contains(users[0], "- 1 new comment or review") || !strings.Contains(users[1], "- Checks failed") {
+		t.Errorf("user lines = %q, want the comments update, then the checks update", users)
 	}
 }
 
 func TestCleanedUpThreadIsLeftOutOfTheWebhook(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	h := apptest.New(t)
 	h.GH.WebhookWorks()
 	repoFixture(t, h)
 	s := issueThread(h, t, 7)

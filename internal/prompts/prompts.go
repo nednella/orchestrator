@@ -18,12 +18,16 @@ var (
 	setupBrief string
 	//go:embed setup-start.md
 	setupStart string
-	//go:embed setup-review.md
-	setupReview string
-	//go:embed setup-checks.md
-	setupChecks string
-	//go:embed setup-conflict.md
-	setupConflict string
+	//go:embed pr-update.md
+	prUpdate string
+	//go:embed pr-comment.md
+	prComment string
+	//go:embed pr-comments.md
+	prComments string
+	//go:embed pr-checks.md
+	prChecks string
+	//go:embed pr-conflict.md
+	prConflict string
 	//go:embed start-issue-branch.md
 	startIssueBranch string
 	//go:embed base.md
@@ -226,14 +230,32 @@ func SetupBrief() string { return body(setupBrief) }
 // SetupStart is what the thread that sets up a project's repository starts with.
 func SetupStart() string { return body(setupStart) }
 
-// SetupReview is the pr_review_command that setting up a project writes; {n} is the PR number.
-func SetupReview() string { return body(setupReview) }
+// PRNews is what is new on a PR since its thread was last told: comments and reviews, the checks that fail on the
+// commit Head (none when FailedChecks is empty) and a conflict with the base branch.
+type PRNews struct {
+	Comments     int
+	Head         string
+	FailedChecks []string
+	Conflict     bool
+}
 
-// SetupChecks is the pr_checks_command that setting up a project writes; {n} is the PR number.
-func SetupChecks() string { return body(setupChecks) }
-
-// SetupConflict is the pr_conflict_command that setting up a project writes; {n} is the PR number.
-func SetupConflict() string { return body(setupConflict) }
+// PRUpdate is what a thread is sent when its PR, number n at url, has news.
+func PRUpdate(n int, url string, news PRNews) string {
+	var events []string
+	switch {
+	case news.Comments == 1:
+		events = append(events, body(prComment))
+	case news.Comments > 1:
+		events = append(events, strings.Replace(body(prComments), "{count}", strconv.Itoa(news.Comments), 1))
+	}
+	if len(news.FailedChecks) > 0 {
+		events = append(events, strings.NewReplacer("{head}", news.Head, "{names}", strings.Join(news.FailedChecks, ", ")).Replace(body(prChecks)))
+	}
+	if news.Conflict {
+		events = append(events, body(prConflict))
+	}
+	return strings.NewReplacer("{n}", strconv.Itoa(n), "{url}", url, "{events}", strings.Join(events, "\n")).Replace(body(prUpdate))
+}
 
 // StartIssue is what a thread for an issue is started with when the project defines no action for it.
 // {n} is the issue number, {title} its title and {branch} the branch orchestrator makes for it.

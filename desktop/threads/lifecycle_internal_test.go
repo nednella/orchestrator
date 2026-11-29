@@ -152,28 +152,28 @@ func TestPollResultForAForgottenThreadIsDropped(t *testing.T) {
 func TestThreadGetsItsPRsCommandsAndOpenedAlert(t *testing.T) {
 	t.Parallel()
 	l := newLifecycle(nil, nil, t.TempDir(), t.TempDir(), nil, noActivity{}, func(string, any) {})
-	proj := project.Project{Name: "p", OnReview: "/address-review {n}"}
+	proj := project.Project{Name: "p"}
 	tg := target{id: "p/a", proj: proj, branch: "x"}
 	l.update(tg, "", &PR{Number: 7, State: "open"})
 	if !l.opened(tg.id) {
 		t.Error("the thread did not hear of its new PR")
 	}
-	if o := l.update(tg, "", &PR{Number: 7, State: "open", Comments: 1}); o.wake != "/address-review 7" {
-		t.Errorf("the thread got %q, want the review command", o.wake)
+	if o := l.update(tg, "", &PR{Number: 7, State: "open", Comments: 1}); !strings.Contains(o.wake, "- 1 new comment or review") {
+		t.Errorf("the thread got %q, want the comments update", o.wake)
 	}
 }
 
 func TestReviewAfterACommentIsDeletedWakesTheThread(t *testing.T) {
 	t.Parallel()
 	l := newLifecycle(nil, nil, t.TempDir(), t.TempDir(), nil, noActivity{}, func(string, any) {})
-	proj := project.Project{Name: "p", OnReview: "/address-review {n}"}
+	proj := project.Project{Name: "p"}
 	tg := target{id: "p/a", proj: proj, branch: "x"}
 	for i, tt := range []struct {
 		comments int
-		want     string
-	}{{3, ""}, {2, ""}, {3, "/address-review 7"}, {3, ""}} {
-		if o := l.update(tg, "", &PR{Number: 7, State: "open", Comments: tt.comments}); o.wake != tt.want {
-			t.Errorf("fetch %d with %d comments woke with %q, want %q", i, tt.comments, o.wake, tt.want)
+		want     bool
+	}{{3, false}, {2, false}, {3, true}, {3, false}} {
+		if o := l.update(tg, "", &PR{Number: 7, State: "open", Comments: tt.comments}); (o.wake != "") != tt.want {
+			t.Errorf("fetch %d with %d comments woke with %q, want a wake %v", i, tt.comments, o.wake, tt.want)
 		}
 	}
 }
@@ -460,5 +460,54 @@ func TestNoSweepRunsWhenItIsOff(t *testing.T) {
 	s.life.cleanups.Wait()
 	if f := s.life.fields(name.String()); f.cleanup != "blocked" || len(s.life.Cleanups("p")) != 0 {
 		t.Errorf("cleanup %q, log %+v; want the kept clean-up left as it was", f.cleanup, s.life.Cleanups("p"))
+	}
+}
+
+func TestNudgeListsEveryNewEventInOneUpdate(t *testing.T) {
+	t.Parallel()
+	const url = "https://github.com/acme/widgets/pull/7"
+	update := func(events ...string) string {
+		return "Update on PR #7 (" + url + "):\n" + strings.Join(events, "\n") + "\n\nRead each item with gh"
+	}
+	tests := []struct {
+		name  string
+		first PR
+		next  PR
+		want  string
+		kinds []string
+	}{
+		{"one comment", PR{}, PR{Comments: 1}, update("- 1 new comment or review"), []string{activity.Review}},
+		{"several comments", PR{}, PR{Comments: 3}, update("- 3 new comments or reviews"), []string{activity.Review}},
+		{"failing checks name the commit and the checks", PR{}, PR{Checks: "failing", HeadOid: "0123456789abcdef", FailedChecks: []string{"lint", "ci/test"}},
+			update("- Checks failed on 0123456: lint, ci/test"), []string{activity.Checks}},
+		{"failing checks of an unknown commit", PR{}, PR{Checks: "failing", FailedChecks: []string{"lint"}}, update("- Checks failed on unknown: lint"), []string{activity.Checks}},
+		{"a conflict", PR{}, PR{Conflicting: true, HeadOid: "abc"}, update("- The branch conflicts with its base branch"), []string{activity.Conflict}},
+		{"all three at once", PR{}, PR{Comments: 2, Checks: "failing", HeadOid: "abc", FailedChecks: []string{"lint"}, Conflicting: true},
+			update("- 2 new comments or reviews", "- Checks failed on abc: lint", "- The branch conflicts with its base branch"),
+			[]string{activity.Review, activity.Checks, activity.Conflict}},
+		{"comments on a draft are seen and not sent", PR{State: "draft"}, PR{State: "draft", Comments: 2}, "", nil},
+		{"checks on a draft are sent", PR{State: "draft"}, PR{State: "draft", Checks: "failing", HeadOid: "abc", FailedChecks: []string{"lint"}}, update("- Checks failed on abc: lint"), []string{activity.Checks}},
+		{"nothing new", PR{Comments: 2}, PR{Comments: 2}, "", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			l := newLifecycle(nil, nil, t.TempDir(), t.TempDir(), nil, noActivity{}, func(string, any) {})
+			proj := project.Project{Name: "p"}
+			tt.first.Number, tt.first.URL, tt.next.Number, tt.next.URL = 7, url, 7, url
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			l.nudgeFor(proj, &tt.first)
+			got, kinds := l.nudgeFor(proj, &tt.next)
+			if tt.want == "" && got != "" || tt.want != "" && !strings.HasPrefix(got, tt.want) {
+				t.Errorf("update = %q, want it to start with %q", got, tt.want)
+			}
+			if !slices.Equal(kinds, tt.kinds) {
+				t.Errorf("kinds = %v, want %v", kinds, tt.kinds)
+			}
+			if again, kinds := l.nudgeFor(proj, &tt.next); again != "" || kinds != nil {
+				t.Errorf("the same news came again: %q, %v", again, kinds)
+			}
+		})
 	}
 }

@@ -9,15 +9,15 @@ import (
 )
 
 func TestSetUpFillsOnlyEmptyKeys(t *testing.T) {
-	p := Project{Name: "a", Dir: "/srv/a", Branch: "feat/{n}", OnChecks: "/fix {n}"}
+	p := Project{Name: "a", Dir: "/srv/a", Branch: "feat/{n}"}
 	if !p.NeedsSetup() {
 		t.Fatal("a project with no queue sections does not need setting up")
 	}
 	p.SetUp()
-	if p.NeedsSetup() || p.Branch != "feat/{n}" || p.OnChecks != "/fix {n}" {
+	if p.NeedsSetup() || p.Branch != "feat/{n}" {
 		t.Errorf("SetUp changed what the project set: %+v", p)
 	}
-	if p.CleanupCommand != "" || !strings.Contains(p.OnReview, "PR #{n}") || !strings.Contains(p.OnConflict, "PR #{n}") {
+	if p.CleanupCommand != "" {
 		t.Errorf("SetUp left keys empty: %+v", p)
 	}
 	inbox := Section{Name: "Inbox", Labels: []string{"*"}, Actions: []Action{{Name: "Work", Command: "/work {n}"}}}

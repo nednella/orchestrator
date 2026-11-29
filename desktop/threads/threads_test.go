@@ -567,7 +567,7 @@ func TestAnInterruptedTurnEndsWhenTheHostSaysSo(t *testing.T) {
 		{"waiting", "waiting", [][2]string{{"PreToolUse", `{"tool_name":"Bash"}`}, {"Notification", `{"message":"needs permission","notification_type":"permission_prompt"}`}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+			h := apptest.New(t)
 			repoFixture(t, h)
 			s, err := h.Threads().Create(h.Threads().Current(), "#12 work", "", 12, thread.Supervised)
 			if err != nil {
@@ -595,7 +595,7 @@ func TestAnInterruptedTurnEndsWhenTheHostSaysSo(t *testing.T) {
 			eventually(t, "idle after the interrupt", func() bool { return stateOf(h, s.ID) == "idle" })
 			eventually(t, "the held prompt once the turn ends", func() bool {
 				users := userLines(t, h, s.ID)
-				return len(users) == 1 && strings.Contains(users[0], "/address-review 12")
+				return len(users) == 1 && strings.Contains(users[0], "new comment")
 			})
 			eventually(t, "the turn's usage in the event log", func() bool {
 				events := h.Events(t, "usage")

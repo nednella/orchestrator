@@ -12,9 +12,9 @@ const (
 	PROpened    = "pr_opened"
 	PRMerged    = "pr_merged" // ms is the time from first seen open
 	PRClosed    = "pr_closed" // ms is the time from first seen open
-	Review      = "review"    // a review command was typed into the thread
-	Checks      = "checks"    // a checks command was typed into the thread
-	Conflict    = "conflict"  // a conflict command was typed into the thread
+	Review      = "review"    // the thread was told of new comments or reviews
+	Checks      = "checks"    // the thread was told of failing checks
+	Conflict    = "conflict"  // the thread was told of a conflict
 	IssueFiled  = "issue_filed"
 	Cleanup     = "cleanup" // label done or blocked
 	Evidence    = "evidence"

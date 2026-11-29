@@ -250,7 +250,7 @@ func TestWakeWithoutAConversationStartsAfresh(t *testing.T) {
 
 func TestPRReviewWakesASettledThread(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	s := startIssueThread(h, t, 12)
 	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
@@ -266,9 +266,9 @@ func TestPRReviewWakesASettledThread(t *testing.T) {
 	}
 	eventually(t, "the prompt on stdin", func() bool {
 		users := userLines(t, h, s.ID)
-		return len(users) == 1 && strings.Contains(users[0], "/address-review 12")
+		return len(users) == 1 && strings.Contains(users[0], "new comment")
 	})
-	if chatLogHas(h, s.ID, "draft", "/address-review 12") {
+	if chatLogHas(h, s.ID, "draft", "new comment") {
 		t.Error("the wake was left as a draft")
 	}
 }
@@ -477,7 +477,7 @@ func TestTwoMessagesAtOnceWakeTheThreadOnce(t *testing.T) {
 
 func TestPRReviewWakesASettledThreadWithNoIssue(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	s, err := h.NewThreadIn("my work", "", "supervised", "worktree")
 	if err != nil {
@@ -497,6 +497,6 @@ func TestPRReviewWakesASettledThreadWithNoIssue(t *testing.T) {
 	eventually(t, "the thread woken", func() bool { return stateOf(h, s.ID) == "idle" })
 	eventually(t, "the prompt on stdin", func() bool {
 		users := userLines(t, h, s.ID)
-		return len(users) == 1 && strings.Contains(users[0], "/address-review 12")
+		return len(users) == 1 && strings.Contains(users[0], "new comment")
 	})
 }
