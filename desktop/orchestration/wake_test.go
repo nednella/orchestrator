@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
+	"github.com/nednella/orchestrator/desktop/threads"
 	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/bus"
 	"github.com/nednella/orchestrator/internal/chat"
@@ -622,6 +623,11 @@ func TestSleepingWorktreeChildGetsItsPRsReviewCommand(t *testing.T) {
 	h.GH.SetPRFor(c.Branch, openPR(0))
 	apptest.Eventually(t, "the first result", func() bool { return len(resultLines(t, h, parent.ID, c.ID)) == 1 })
 	quiet(t, h, c.ID)
+	// A wake is refused while the clean-up at the child's sleep runs, and the comment would be lost.
+	apptest.Eventually(t, "the child's worktree removed at its sleep", func() bool {
+		removed := slices.ContainsFunc(h.Cleanups(), func(e threads.Cleanup) bool { return e.ThreadTitle == c.Title && len(e.Removed) > 0 })
+		return removed && row(t, h, c.ID).Cleanup != "pending"
+	})
 	h.RefreshPRs()
 	apptest.Eventually(t, "the PR on the sleeping child", func() bool { return row(t, h, c.ID).PR != nil })
 	if err := os.Remove(filepath.Join(h.ClaudeDir(), strings.ReplaceAll(c.ID, "/", "_")+".args")); err != nil {
@@ -633,6 +639,9 @@ func TestSleepingWorktreeChildGetsItsPRsReviewCommand(t *testing.T) {
 	apptest.Eventually(t, "the review command on the child's stdin", func() bool { return stdinHas(t, h, c.ID, "/address-review 12") })
 	if !slices.Contains(claudeArgs(t, h, c.ID), "--resume") {
 		t.Errorf("the child woke with %q, want its conversation resumed", claudeArgs(t, h, c.ID))
+	}
+	if panePath(t, h, c.ID) != realDir(t, c.Dir) {
+		t.Errorf("the child woke in %s, want its worktree %s back", panePath(t, h, c.ID), c.Dir)
 	}
 	want := resultText("Count files", c.ID, "completed", "done", true)
 	apptest.Eventually(t, "the later result", func() bool { return len(resultLines(t, h, parent.ID, c.ID)) == 2 })
