@@ -169,7 +169,7 @@ func (l *Lifecycle) makeWorktree(ctx context.Context, proj project.Project, name
 			state, reason := l.madeState(ctx, proj, own)
 			switch state {
 			case madeWhole:
-				return l.adoptWorktree(ctx, proj, name, own, branch, base)
+				return l.adoptWorktree(ctx, proj, name, own, branch, base, fresh)
 			case madeInterrupted:
 				// Git's own lock proves it never finished, so nothing in it is anyone's work: it is made again.
 				if err := l.removeInterrupted(ctx, proj, own); err != nil {
@@ -198,11 +198,12 @@ func (l *Lifecycle) makeWorktree(ctx context.Context, proj project.Project, name
 	if err != nil {
 		return workPlace{}, err
 	}
-	note := ""
+	note, newBranch := "", false
 	if unreachable {
 		note = fmt.Sprintf("Could not reach origin; started from %s as last fetched", l.mainBranch(ctx, proj.Dir))
 	}
 	if !branchFound {
+		newBranch = true
 		try.began(dir)
 		if _, err := l.git(context.WithoutCancel(ctx), proj.Dir, "worktree", "add", "--quiet", "-b", branch, dir, base); err != nil {
 			try.abandoned(dir)
@@ -212,7 +213,7 @@ func (l *Lifecycle) makeWorktree(ctx context.Context, proj project.Project, name
 	ctx = context.WithoutCancel(ctx)
 	// As git lists it, with every link resolved: the folder a thread is known by, wherever the project sits.
 	dir = folder.Canonical(dir)
-	w := Made{Path: dir, Branch: branch, Base: base, BaseOid: baseOid, Thread: name.String(), Created: time.Now().UnixMilli()}
+	w := Made{Path: dir, Branch: branch, Base: base, BaseOid: baseOid, Thread: name.String(), Created: time.Now().UnixMilli(), NewBranch: newBranch}
 	if err := l.threads.made.Add(proj.Key(), w); err != nil {
 		l.removeUnstarted(ctx, proj, dir)
 		return workPlace{}, err
@@ -321,12 +322,12 @@ func (l *Lifecycle) unclaimed(ctx context.Context, key, dir, thread string) bool
 
 // adoptWorktree records the worktree at dir, on branch, as the one orchestrator made for the thread, which git made
 // before the record was written.
-func (l *Lifecycle) adoptWorktree(ctx context.Context, proj project.Project, name thread.Name, dir, branch, base string) (workPlace, error) {
+func (l *Lifecycle) adoptWorktree(ctx context.Context, proj project.Project, name thread.Name, dir, branch, base string, fresh bool) (workPlace, error) {
 	base, baseOid, err := l.startOf(ctx, proj.Dir, base)
 	if err != nil {
 		return workPlace{}, err
 	}
-	w := Made{Path: dir, Branch: branch, Base: base, BaseOid: baseOid, Thread: name.String(), Created: time.Now().UnixMilli()}
+	w := Made{Path: dir, Branch: branch, Base: base, BaseOid: baseOid, Thread: name.String(), Created: time.Now().UnixMilli(), NewBranch: fresh}
 	if err := l.threads.made.Add(proj.Key(), w); err != nil {
 		return workPlace{}, err
 	}
@@ -608,7 +609,7 @@ func (l *Lifecycle) dropStartWorktree(ctx context.Context, proj project.Project,
 		if trees, err := l.worktrees(ctx, proj.Dir); err == nil && folder.Canonical(trees.byBranch[branch]) == making && l.unclaimed(ctx, key, making, id) {
 			switch state, reason := l.madeState(ctx, proj, making); state {
 			case madeWhole:
-				if _, err := l.adoptWorktree(ctx, proj, name, making, branch, ""); err != nil {
+				if _, err := l.adoptWorktree(ctx, proj, name, making, branch, "", false); err != nil {
 					return err.Error()
 				}
 			case madeInterrupted:

@@ -1090,3 +1090,30 @@ func TestOnlyARunningSetupIsExemptAndNotFromTheRewindCheck(t *testing.T) {
 		t.Errorf("a delete with a set-up that runs = %v, want it to stop the set-up and go on", err)
 	}
 }
+
+func TestRecordSaysTheStartMadeTheBranch(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	if _, err := h.NewThreadIn("Fix the login button", "", "supervised", ""); err != nil {
+		t.Fatal(err)
+	}
+	if records := madeRecords(t, h); len(records) != 1 || !records[0].NewBranch {
+		t.Errorf("records = %+v, want one with NewBranch", records)
+	}
+}
+
+func TestRecordSaysTheStartTookAnExistingBranch(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	origin := repoFixture(t, h)
+	other := filepath.Join(t.TempDir(), "other")
+	gitIn(t, filepath.Dir(other), "clone", "--quiet", origin, other)
+	gitIn(t, other, "switch", "--quiet", "-c", "issue-7")
+	pushWork(t, other)
+
+	issueThread(h, t, 7)
+	if records := madeRecords(t, h); len(records) != 1 || records[0].NewBranch {
+		t.Errorf("records = %+v, want one without NewBranch", records)
+	}
+}
