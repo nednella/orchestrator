@@ -3,6 +3,7 @@ package projects
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -18,7 +19,7 @@ import (
 
 // NewRegistry keeps cfg, read from path, and saves it to path whenever a project is added or removed.
 func NewRegistry(path string, cfg project.Config) *Registry {
-	return &Registry{path: path, cfg: cfg, stamp: stampOf(path)}
+	return &Registry{path: path, cfg: cfg, stamp: stampOf(path), pick: rand.IntN}
 }
 
 const lastProjectFile = "last-project"
@@ -30,6 +31,7 @@ type Registry struct {
 	mu    sync.Mutex
 	cfg   project.Config
 	stamp stamp // the file as the app last read or wrote it
+	pick  func(n int) int
 }
 
 type stamp struct {
@@ -65,7 +67,24 @@ func (r *Registry) reload() (bool, error) {
 	r.stamp = now
 	changed := !reflect.DeepEqual(cfg, r.cfg)
 	r.cfg = cfg
-	return changed, nil
+	return changed, r.assignColors()
+}
+
+// AssignColors gives each project of this Mac that has no colour one that no other project uses, and saves the config
+// when it gave any, so the colour stays and every Mac that shares the config sees it.
+func (r *Registry) AssignColors() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.assignColors()
+}
+
+// assignColors needs mu.
+func (r *Registry) assignColors() error {
+	next := r.cfg
+	if !next.AssignColors(r.pick) {
+		return nil
+	}
+	return r.save(next)
 }
 
 // List is the configured projects whose folder exists here. The config may be shared with a
@@ -374,8 +393,8 @@ func (r *Registry) Add(dir string) (project.Project, error) {
 	for n := 2; slices.ContainsFunc(r.cfg.Projects, func(p project.Project) bool { return p.Key() == (project.Project{Name: name}).Key() }); n++ {
 		name = fmt.Sprintf("%s-%d", base, n)
 	}
-	added := project.Project{Name: name, Dir: dir}
 	next := r.cfg
+	added := project.Project{Name: name, Dir: dir, Color: next.FreeColor(-1, "", r.pick)}
 	next.Projects = append(slices.Clone(r.cfg.Projects), added)
 	if err := r.save(next); err != nil {
 		return project.Project{}, err

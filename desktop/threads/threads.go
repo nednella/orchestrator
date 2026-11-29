@@ -117,10 +117,11 @@ type Thread struct {
 
 // Project is a project as the front end sees it.
 type Project struct {
-	Key  string `json:"key"` // the project's key, as in the project field of events and in thread ids
-	Name string `json:"name"`
-	Dir  string `json:"dir"`
-	Repo string `json:"repo"`
+	Key   string `json:"key"` // the project's key, as in the project field of events and in thread ids
+	Name  string `json:"name"`
+	Dir   string `json:"dir"`
+	Repo  string `json:"repo"`
+	Color string `json:"color"` // the colour of its tile, one of project.Colors or a hue from 0 to 359; "" for a project the config does not hold
 }
 
 // Threads tracks the agents in the private tmux server and tells the front end when they change.
@@ -1684,7 +1685,7 @@ func (s *Threads) announceIssues(list []Thread) {
 func (s *Threads) projectViews() []Project {
 	var views []Project
 	for _, p := range s.projects() {
-		views = append(views, Project{Key: p.Key(), Name: p.Name, Dir: p.Dir, Repo: s.repoOf(p.Dir)})
+		views = append(views, Project{Key: p.Key(), Name: p.Name, Dir: p.Dir, Repo: s.repoOf(p.Dir), Color: p.TileColor()})
 	}
 	return views
 }
