@@ -37,6 +37,8 @@ const (
 	gitTimeout     = 30 * time.Second
 
 	closedReason = "app closed during clean-up"
+
+	removeCommand = "git worktree remove {force} {worktree}" // removes a worktree and leaves its branch
 )
 
 // PR is a pull request as the front end sees it.
@@ -178,7 +180,8 @@ type Lifecycle struct {
 	// polled closes once Run's first poll has read every thread's PR: until then no track says a clean-up is due.
 	polled chan struct{}
 
-	sweepEvery time.Duration
+	sweepEvery    time.Duration
+	removeCommand string // the shell command that removes a worktree: removeCommand, or a test's
 
 	cleanMu   sync.Mutex // guards stopping against cleanups starting
 	stopping  bool
@@ -192,7 +195,7 @@ func newLifecycle(runner run.Runner, stream run.Streamer, dataDir, stateDir stri
 	return &Lifecycle{
 		run: runner, stream: stream, dataDir: dataDir, stateDir: stateDir, threads: s, activity: activity, emit: emit, warn: warn.New(emit), repos: noRepos{},
 		tracks: map[string]*track{}, gone: map[string]bool{}, files: map[string]*prsFile{}, etags: map[string]string{}, watchers: map[string]*watcher{}, lists: map[string]openPulls{}, polling: map[string]bool{}, now: time.Now, logins: map[string]string{},
-		fetchSlots: map[string]chan struct{}{}, polled: make(chan struct{}), sweepEvery: cleanupSweep, stopped: stopped, stopClean: stop,
+		fetchSlots: map[string]chan struct{}{}, polled: make(chan struct{}), sweepEvery: cleanupSweep, removeCommand: removeCommand, stopped: stopped, stopClean: stop,
 	}
 }
 
@@ -1433,13 +1436,13 @@ func shellsUnlisted(err error) string {
 	return fmt.Sprintf("tmux could not list the open shells: %v", err)
 }
 
-// removeWorktree removes the worktree orchestrator made for the thread with the project's cleanup_command, and
-// records it removed. Forced or not, it never runs the command on the project folder, git's main worktree, a folder
-// that holds either, or a worktree that is not the one orchestrator made for the thread, as one a human made again at a path
-// orchestrator used, and it keeps everything when the thread woke since the clean-up settled it. Once nothing keeps the
-// worktree, it closes the shells in the worktree, so none is left in a folder that is gone: those idle, and with force
-// those that run a command too; without force a command that runs keeps the worktree. Shells in other folders stay. A
-// worktree whose folder is gone already counts as removed.
+// removeWorktree removes the worktree orchestrator made for the thread with git worktree remove, run through sh -c in
+// the project folder, and records it removed. Forced or not, it never runs the command on the project folder, git's
+// main worktree, a folder that holds either, or a worktree that is not the one orchestrator made for the thread, as
+// one a human made again at a path orchestrator used, and it keeps everything when the thread woke since the clean-up
+// settled it. Once nothing keeps the worktree, it closes the shells in the worktree, so none is left in a folder that
+// is gone: those idle, and with force those that run a command too; without force a command that runs keeps the
+// worktree. Shells in other folders stay. A worktree whose folder is gone already counts as removed.
 func (l *Lifecycle) removeWorktree(ctx context.Context, t target, p *cleanupPlan) (removed []string, reason string) {
 	if !p.made {
 		return nil, ""
@@ -1469,7 +1472,10 @@ func (l *Lifecycle) removeWorktree(ctx context.Context, t target, p *cleanupPlan
 		if p.force {
 			force = "--force"
 		}
-		_, err := l.projectCommand(ctx, t.proj, t.proj.RemoveWorktree(), "{branch}", util.ShellQuote(p.branch), "{worktree}", util.ShellQuote(path), "{force}", force)
+		cmd := strings.NewReplacer("{worktree}", util.ShellQuote(path), "{force}", force).Replace(l.removeCommand)
+		rctx, cancel := context.WithTimeout(ctx, 2*gitTimeout)
+		_, err := l.run(rctx, dir, "sh", "-c", cmd)
+		cancel()
 		left := l.worktreeLeft(ctx, dir, path)
 		switch {
 		case left && err != nil:
@@ -1807,16 +1813,6 @@ func (l *Lifecycle) restatus(ctx context.Context, id string, proj project.Projec
 	tr.reading = false
 	l.mu.Unlock()
 	l.threads.changed()
-}
-
-// projectCommand runs one of the project's commands through sh -c in the project folder, with {dir} filled in and
-// each placeholder of fill, given as pairs of a placeholder and the text that takes its place. It returns what the
-// command printed.
-func (l *Lifecycle) projectCommand(ctx context.Context, proj project.Project, command string, fill ...string) ([]byte, error) {
-	cmd := strings.NewReplacer(append([]string{"{dir}", util.ShellQuote(proj.Dir)}, fill...)...).Replace(command)
-	ctx, cancel := context.WithTimeout(ctx, 2*gitTimeout)
-	defer cancel()
-	return l.run(ctx, proj.Dir, "sh", "-c", cmd)
 }
 
 func (l *Lifecycle) cleanupPath(key string) string {

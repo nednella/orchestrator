@@ -113,45 +113,18 @@ func TestRender(t *testing.T) {
 	}
 }
 
-func TestNoteCommand(t *testing.T) {
-	if got := (Project{}).NoteCommand("buy milk"); got != "buy milk" {
-		t.Errorf("default = %q", got)
-	}
-	if got := (Project{OnNote: "/plan {text}"}).NoteCommand("x"); got != "/plan x" {
-		t.Errorf("template = %q", got)
-	}
-}
-
-func TestIssueBranchDefault(t *testing.T) {
-	for _, tt := range []struct {
-		name, branch, want string
-	}{
-		{"unset", "", "issue-7"},
-		{"a pattern", "feat/{n}", "feat/7"},
-		{"a fixed name", "sam/{n}-fix", "sam/7-fix"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := (Project{Branch: tt.branch}).BranchFor(7); got != tt.want {
-				t.Errorf("BranchFor(7) = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestKeepsAwake(t *testing.T) {
 	off, on := false, true
 	for _, tt := range []struct {
 		name string
 		c    Config
-		p    Project
 		want bool
 	}{
-		{"default", Config{}, Project{}, true},
-		{"config off", Config{KeepAwake: &off}, Project{}, false},
-		{"project off", Config{}, Project{KeepAwake: &off}, false},
-		{"project on beats config off", Config{KeepAwake: &off}, Project{KeepAwake: &on}, true},
+		{"default", Config{}, true},
+		{"config off", Config{KeepAwake: &off}, false},
+		{"config on", Config{KeepAwake: &on}, true},
 	} {
-		if got := tt.c.KeepsAwake(tt.p); got != tt.want {
+		if got := tt.c.KeepsAwake(); got != tt.want {
 			t.Errorf("%s: KeepsAwake = %v, want %v", tt.name, got, tt.want)
 		}
 	}

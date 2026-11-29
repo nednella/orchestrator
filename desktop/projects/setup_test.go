@@ -30,7 +30,7 @@ func TestSetUpProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	fresh := cfg.Projects[len(cfg.Projects)-1]
-	if fresh.Name != "fresh" || len(fresh.QueueSections) != 1 || fresh.QueueSections[0].Name != "Inbox" || fresh.Branch != "issue-{n}" {
+	if fresh.Name != "fresh" || len(fresh.QueueSections) != 1 || fresh.QueueSections[0].Name != "Inbox" {
 		t.Errorf("saved project = %+v", fresh)
 	}
 	if main := cfg.Projects[0]; len(main.QueueSections) != 3 {
@@ -78,7 +78,7 @@ func TestSetUpLeavesAnotherMachinesProjectAlone(t *testing.T) {
 				t.Fatalf("saved config = %+v, %v", cfg, err)
 			}
 			other, here := cfg.Projects[0], cfg.Projects[1]
-			if other.Dir != "/nonexistent/api" || !other.NeedsSetup() || other.SetupDismissed || other.Branch != "" {
+			if other.Dir != "/nonexistent/api" || !other.NeedsSetup() {
 				t.Errorf("the other machine's project changed: %+v", other)
 			}
 			if here.Name != "api-2" || here.Dir != h.Dir {

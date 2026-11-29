@@ -312,7 +312,7 @@ func TestEventsNameTheirProject(t *testing.T) {
 
 func TestCleanupStopsWhenTheAppCloses(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{CleanupCommand: "sleep 30; : {worktree} {branch}"})
+	h := apptest.NewWith(t, apptest.Options{CleanupCommand: "sleep 30; : {worktree}"})
 	repoFixture(t, h)
 	s := issueThread(h, t, 7)
 	pushWork(t, s.Worktree)

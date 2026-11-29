@@ -90,7 +90,6 @@ type Browsers struct {
 	headless     bool
 	emit         func(event string, payload any)
 	dialogWait   time.Duration
-	urlFor       func(id string) string // the page a new tab opens first
 	labelFor     func(id string) string // names the thread in its window's title
 	onTabs       func()                 // a tab opened or closed
 	launchMu     sync.Mutex
@@ -107,7 +106,7 @@ func New(dataDir string, emit func(string, any), env []string) *Browsers {
 	return &Browsers{
 		dataDir: dataDir, binary: findBrowser(env), agentBrowser: findAgentBrowser(env), env: env, headless: environ.Get(env, "ORCHESTRATOR_BROWSER_HEADLESS") == "1",
 		emit: emit, dialogWait: dialogWait,
-		urlFor: func(string) string { return "" }, labelFor: func(string) string { return "" }, onTabs: func() {},
+		labelFor: func(string) string { return "" }, onTabs: func() {},
 		procs: map[string]*browserProc{}, tabs: map[string]*tab{}, opening: map[string]*sync.Mutex{},
 	}
 }
@@ -626,9 +625,6 @@ func (b *Browsers) Open(ctx context.Context, id, url string) (BrowserState, erro
 		log.Printf("orchestrator: %v", err)
 	}
 	go t.watch()
-	if url == "" {
-		url = b.urlFor(id)
-	}
 	if url != "" {
 		if err := b.Goto(ctx, id, url); err != nil {
 			t.publish()
@@ -920,10 +916,10 @@ func (b *Browsers) StopStrays() {
 	}
 }
 
-// Hook sets what the browsers ask of the app: the page a new tab opens first, the label that names a thread in
-// its window's title, and a nudge when a tab opens or closes.
-func (b *Browsers) Hook(urlFor, labelFor func(id string) string, onTabs func()) {
-	b.urlFor, b.labelFor, b.onTabs = urlFor, labelFor, onTabs
+// Hook sets what the browsers ask of the app: the label that names a thread in its window's title, and a nudge when
+// a tab opens or closes.
+func (b *Browsers) Hook(labelFor func(id string) string, onTabs func()) {
+	b.labelFor, b.onTabs = labelFor, onTabs
 }
 
 // Eval runs JavaScript in the thread's page and returns its JSON result.

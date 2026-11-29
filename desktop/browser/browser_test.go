@@ -67,7 +67,7 @@ func TestStartReclaimsARunningBrowserAndItsWindows(t *testing.T) {
 	if !first.Available() {
 		t.Skip("no Chrome for Testing installed")
 	}
-	first.Hook(func(string) string { return "" }, label, func() {})
+	first.Hook(label, func() {})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<title>Tab</title>")) }))
 	defer srv.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
@@ -88,7 +88,7 @@ func TestStartReclaimsARunningBrowserAndItsWindows(t *testing.T) {
 	first.exited(old)
 	waitLabelled(t, ctx, first, old, "p/1", 2)
 	second := New(dir, func(string, any) {}, testEnv())
-	second.Hook(func(string) string { return "" }, label, func() {})
+	second.Hook(label, func() {})
 	defer second.CloseAll()
 	st, err := second.Open(ctx, "p/1", "")
 	if err != nil {
@@ -550,7 +550,7 @@ func TestBrowserListensOnTheNewPortWhenTheSavedOneIsTaken(t *testing.T) {
 func TestAgentOpenPrintsThePageWithoutTheLabel(t *testing.T) {
 	t.Parallel()
 	b, ctx := newTestBrowsers(t)
-	b.Hook(func(string) string { return "" }, func(string) string { return "demo · 2 fix login" }, func() {})
+	b.Hook(func(string) string { return "demo · 2 fix login" }, func() {})
 	if _, err := b.Open(ctx, "p/1", "about:blank"); err != nil {
 		t.Fatal(err)
 	}
@@ -633,7 +633,7 @@ func TestDialogAnsweredInTimeIsLeftAlone(t *testing.T) {
 func TestTitleScriptLabelsTheCurrentDocument(t *testing.T) {
 	t.Parallel()
 	b, ctx := newTestBrowsers(t)
-	b.Hook(func(string) string { return "" }, func(string) string { return "demo · 2 fix" }, func() {})
+	b.Hook(func(string) string { return "demo · 2 fix" }, func() {})
 	if _, err := b.Open(ctx, "p/1", "data:text/html,<title>Hi</title>"); err != nil {
 		t.Fatal(err)
 	}
@@ -702,7 +702,7 @@ func TestThreadClosesWithItsLastPage(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	closed := make(chan struct{}, 4)
-	b.Hook(func(string) string { return "" }, func(string) string { return "" }, func() { closed <- struct{}{} })
+	b.Hook(func(string) string { return "" }, func() { closed <- struct{}{} })
 
 	if _, err := b.Open(ctx, "p/1", srv.URL); err != nil {
 		t.Fatal(err)

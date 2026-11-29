@@ -169,7 +169,7 @@ func TestLoadDataDir(t *testing.T) {
 func TestSaveRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "new", "config.yaml")
 	want := Config{AccentDark: "#f47db9", AccentLight: "#145ec1", Projects: []Project{
-		{Name: "a", Dir: "/srv/a", OnNote: "/plan {text}", QueueSections: []Section{{Name: "Go", Labels: []string{"go"}, Actions: []Action{{Name: "Work", Command: "/x {n}"}}}}},
+		{Name: "a", Dir: "/srv/a", SetupCommand: "make setup", QueueSections: []Section{{Name: "Go", Labels: []string{"go"}, Actions: []Action{{Name: "Work", Command: "/x {n}"}}}}},
 		{Name: "b", Dir: "/srv/b"},
 	}}
 	if err := Save(path, want); err != nil {
@@ -196,7 +196,7 @@ projects:
   # the main one
   - name: api
     directory: ~/code/api   # work
-    note_command: "/plan {text}"
+    setup_command: "make setup"
   - {name: web, directory: ~/code/web}
 `
 	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
@@ -254,9 +254,9 @@ projects:
 	})
 }
 
-func TestSaveDropsRetiredModelKeys(t *testing.T) {
+func TestSaveDropsRetiredKeys(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	original := "session_model: haiku\nsession_effort: low\n# keep\nprojects:\n  - name: api\n    directory: /srv/api\n    session_model: opus\n    session_effort: high\n    pr_review_command: /a {n}\n    pr_review_drafts: true\n    pr_checks_command: /b {n}\n    pr_conflict_command: /c {n}\n    note_command: x\n"
+	original := "session_model: haiku\nsession_effort: low\nkeep_mac_awake: false\n# keep\nprojects:\n  - name: api\n    directory: /srv/api\n    session_model: opus\n    session_effort: high\n    pr_review_command: /a {n}\n    pr_review_drafts: true\n    pr_checks_command: /b {n}\n    pr_conflict_command: /c {n}\n    note_command: /plan {text}\n    issue_branch: feat/{n}\n    cleanup_command: rm -rf {worktree}\n    browser_start_url: http://localhost:3000\n    keep_mac_awake: true\n    setup_dismissed: true\n    setup_command: x\n"
 	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -268,12 +268,15 @@ func TestSaveDropsRetiredModelKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(path)
-	for _, key := range []string{"session_model", "session_effort", "pr_review_command", "pr_review_drafts", "pr_checks_command", "pr_conflict_command"} {
+	for _, key := range []string{"session_model", "session_effort", "pr_review_command", "pr_review_drafts", "pr_checks_command", "pr_conflict_command", "note_command", "issue_branch", "cleanup_command", "browser_start_url", "setup_dismissed"} {
 		if strings.Contains(string(got), key) {
 			t.Errorf("the saved file kept the retired key %s:\n%s", key, got)
 		}
 	}
-	if !strings.Contains(string(got), "# keep") || !strings.Contains(string(got), "note_command: x") {
+	if strings.Count(string(got), "keep_mac_awake") != 1 || !strings.HasPrefix(string(got), "keep_mac_awake: false\n") {
+		t.Errorf("the saved file kept the project's keep_mac_awake or lost the top-level one:\n%s", got)
+	}
+	if !strings.Contains(string(got), "# keep") || !strings.Contains(string(got), "setup_command: x") {
 		t.Errorf("the saved file lost other settings:\n%s", got)
 	}
 }
@@ -524,19 +527,6 @@ func TestConfigReadsNewThreadDefaults(t *testing.T) {
 	}
 }
 
-func TestCleanupCommandDefault(t *testing.T) {
-	for _, tt := range []struct{ name, set, want string }{
-		{"unset", "", DefaultCleanupCommand},
-		{"set", "git worktree remove {worktree}", "git worktree remove {worktree}"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := (Project{CleanupCommand: tt.set}).RemoveWorktree(); got != tt.want {
-				t.Errorf("RemoveWorktree() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestSetupCommandIsKeptOnSave(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	original := "projects:\n  - name: api\n    directory: /srv/api\n    setup_command: \"git worktree add {worktree} {branch}\" # mine\n"
@@ -547,7 +537,7 @@ func TestSetupCommandIsKeptOnSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Projects[0].Branch = "feat/{n}"
+	cfg.Projects[0].Digest = DigestOff
 	if err := Save(path, cfg); err != nil {
 		t.Fatal(err)
 	}

@@ -605,8 +605,7 @@ const queueSections = `    queue_sections:
 type Options struct {
 	ProjectExtra   string        // yaml lines added under the project "main"
 	Queue          string        // the project's queue_sections block, in place of the usual one
-	NoBranch       bool          // leave out the project's `issue_branch`, so the default `issue-{n}` applies
-	CleanupCommand string        // the project's cleanup_command; none by default; {socket} is the harness's tmux socket
+	CleanupCommand string        // the shell command a clean-up removes a worktree with, in place of the app's own; {worktree} and {force} are filled in
 	SetupCommand   string        // the project's setup_command, the set-up of a new worktree; none by default
 	TopExtra       string        // yaml lines added at the top of the config
 	DigestFirst    time.Duration // wait before the first automatic digest check; an hour by default
@@ -681,23 +680,16 @@ func NewWith(t *testing.T, o Options) *Harness {
 		}
 	}
 	confPath := filepath.Join(state, "config.yaml")
-	branch := "    issue_branch: \"issue-{n}\"\n"
-	if o.NoBranch {
-		branch = ""
-	}
 	socket := fmt.Sprintf("orctest-%d-%d", os.Getpid(), harnesses.Add(1))
-	cleanup := ""
-	if o.CleanupCommand != "" {
-		cleanup = fmt.Sprintf("    cleanup_command: %q\n", o.CleanupCommand)
-	}
+	setup := ""
 	if o.SetupCommand != "" {
-		cleanup += fmt.Sprintf("    setup_command: %q\n", strings.ReplaceAll(o.SetupCommand, "{socket}", socket))
+		setup = fmt.Sprintf("    setup_command: %q\n", strings.ReplaceAll(o.SetupCommand, "{socket}", socket))
 	}
 	top := o.TopExtra
 	if o.DataDirConfig {
 		top += "data_dir: " + filepath.Join(state, "data") + "\n"
 	}
-	conf := fmt.Sprintf("%sprojects:\n  - name: main\n    directory: %s\n%s%s%s%s", top, dir, branch, cleanup, cmp.Or(o.Queue, queueSections), o.ProjectExtra)
+	conf := fmt.Sprintf("%sprojects:\n  - name: main\n    directory: %s\n%s%s%s", top, dir, setup, cmp.Or(o.Queue, queueSections), o.ProjectExtra)
 	if o.NoProject {
 		conf = fmt.Sprintf("%sprojects: []\n", top)
 		if o.AbsentProject != "" {
@@ -755,7 +747,7 @@ func NewWith(t *testing.T, o Options) *Harness {
 		h.App.Threads().SetCleanupSweep(o.CleanupSweep)
 	}
 	h.opts = o
-	h.shortenWaits()
+	h.applyOptions()
 	ctx, cancel := context.WithCancel(context.Background())
 	h.cancel = cancel
 	if err := h.App.Start(ctx); err != nil {
@@ -770,8 +762,11 @@ func NewWith(t *testing.T, o Options) *Harness {
 	return h
 }
 
-// shortenWaits applies the waits the options shorten to the app.
-func (h *Harness) shortenWaits() {
+// applyOptions applies the waits the options shorten, and the clean-up command, to the app.
+func (h *Harness) applyOptions() {
+	if h.opts.CleanupCommand != "" {
+		h.App.Threads().SetCleanupCommand(h.opts.CleanupCommand)
+	}
 	if h.opts.PollEvery != 0 {
 		h.App.Threads().SetPollEvery(h.opts.PollEvery)
 	}
@@ -841,7 +836,7 @@ func (h *Harness) Restart(t *testing.T, env ...string) *Harness {
 	}
 	second := &Harness{Rec: &Recorder{}, GH: h.GH, Claude: h.Claude, Socket: h.Socket, Dir: h.Dir, State: h.State, Conf: h.Conf, Env: next, claudeDir: h.claudeDir, opts: h.opts}
 	second.App = second.build(t)
-	second.shortenWaits()
+	second.applyOptions()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	t.Cleanup(second.App.Stop)

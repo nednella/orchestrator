@@ -1,8 +1,6 @@
 package threads
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -11,7 +9,6 @@ import (
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/prompts"
 	"github.com/nednella/orchestrator/internal/thread"
-	"github.com/nednella/orchestrator/internal/util"
 )
 
 func systemPrompt(t *testing.T, access thread.Access) string {
@@ -71,18 +68,5 @@ func TestPlaceFor(t *testing.T) {
 		if got := placeFor(tt.setting, tt.issue, tt.picked); got != tt.want {
 			t.Errorf("placeFor(%q, %d, %q) = %q, want %q", tt.setting, tt.issue, tt.picked, got, tt.want)
 		}
-	}
-}
-
-func TestProjectCommandQuotesItsPlaceholders(t *testing.T) {
-	t.Parallel()
-	l, _, _ := madeRepo(t)
-	dir := filepath.Join(t.TempDir(), "my 'project'")
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	out, err := l.projectCommand(t.Context(), project.Project{Dir: dir}, `printf '%s\n' {dir} {branch}`, "{branch}", util.ShellQuote("a $b"))
-	if want := dir + "\na $b\n"; err != nil || string(out) != want {
-		t.Errorf("output = %q, %v; want %q", out, err, want)
 	}
 }

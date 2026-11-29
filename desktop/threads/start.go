@@ -103,7 +103,7 @@ func (st *starting) placeholder() term.Info {
 	}
 	if st.o.Place == InWorktree {
 		if st.issue > 0 {
-			in.Branch = st.proj.BranchFor(st.issue)
+			in.Branch = project.IssueBranch(st.issue)
 		}
 	} else {
 		in.Path = cmp.Or(st.o.dir, st.proj.Dir)
@@ -237,7 +237,7 @@ func (s *Threads) dropWorktreeOf(ctx context.Context, st *starting) string {
 	branch, making := st.branch, st.making
 	s.mu.Unlock()
 	if st.issue > 0 {
-		branch = st.proj.BranchFor(st.issue)
+		branch = project.IssueBranch(st.issue)
 	}
 	return s.life.dropStartWorktree(ctx, st.proj, st.name, st.title, branch, making)
 }
@@ -452,7 +452,7 @@ func (s *Threads) place(ctx context.Context, st *starting) error {
 	}
 	work := workPlace{dir: cmp.Or(st.o.dir, st.proj.Dir)}
 	if st.o.Place == InWorktree {
-		branch, base := st.proj.BranchFor(st.issue), ""
+		branch, base := project.IssueBranch(st.issue), ""
 		if st.issue == 0 {
 			// A retry keeps the branch the first try picked, which a worktree that was undone leaves behind.
 			if st.branch == "" {

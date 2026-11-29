@@ -15,7 +15,6 @@ import (
 	"github.com/nednella/orchestrator/desktop/threads"
 	"github.com/nednella/orchestrator/internal/activity"
 	"github.com/nednella/orchestrator/internal/chat"
-	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/thread"
 )
 
@@ -929,7 +928,7 @@ func TestWakeWaitsForAChildsSleepCleanup(t *testing.T) {
 	t.Parallel()
 	hold := t.TempDir()
 	reached, released := filepath.Join(hold, "reached"), filepath.Join(hold, "release")
-	h := apptest.NewWith(t, apptest.Options{CleanupCommand: fmt.Sprintf("touch %s; while [ ! -e %s ]; do sleep 0.05; done; %s", reached, released, project.DefaultCleanupCommand)})
+	h := apptest.NewWith(t, apptest.Options{CleanupCommand: fmt.Sprintf("touch %s; while [ ! -e %s ]; do sleep 0.05; done; %s", reached, released, threads.RemoveCommand)})
 	repoFixture(t, h)
 	parent := issueThread(h, t, 7)
 	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
@@ -1144,7 +1143,7 @@ func TestFamilyDeleteThatFailsAfterTheStopSaysTheThreadIsAsleep(t *testing.T) {
 	// The clean-up command, which runs once the delete has put the parent to sleep, turns the child's state file into a
 	// folder that holds a file, so the child's removal after it fails.
 	broken := filepath.Join(t.TempDir(), "break")
-	h := apptest.NewWith(t, apptest.Options{CleanupCommand: fmt.Sprintf(`f=$(cat %q); rm -f "$f"; mkdir -p "$f/x"; %s`, broken, project.DefaultCleanupCommand)})
+	h := apptest.NewWith(t, apptest.Options{CleanupCommand: fmt.Sprintf(`f=$(cat %q); rm -f "$f"; mkdir -p "$f/x"; %s`, broken, threads.RemoveCommand)})
 	repoFixture(t, h)
 	parent := issueThread(h, t, 7)
 	pushWork(t, parent.Worktree)

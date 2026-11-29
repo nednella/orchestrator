@@ -269,18 +269,6 @@ func TestIssueOfNoSectionSendsTheStartLine(t *testing.T) {
 	})
 }
 
-func TestStartLineNamesTheDefaultBranchWhenProjectNamesNone(t *testing.T) {
-	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{NoBranch: true})
-	s, err := h.StartIssue(10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	eventually(t, "start line sent", func() bool {
-		return sent(t, h, s.ID, "APPLICATION_PROMPT: Work on issue #10 on branch `issue-10`: Maybe")
-	})
-}
-
 func TestRepoFailureIsWarnedAboutAndNotRemembered(t *testing.T) {
 	t.Parallel()
 	gh := &apptest.FakeGH{Repo: errors.New("gh repo view: exit status 1: error connecting to api.github.com\nsecond line")}

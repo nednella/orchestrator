@@ -129,12 +129,6 @@ func (a Action) Render(number int, title, branch string) string {
 	return strings.NewReplacer("{n}", strconv.Itoa(number), "{title}", title, "{branch}", branch).Replace(a.Command)
 }
 
-// NoteCommand is what a thread for a note types into the agent; the note itself unless the project sets
-// note_command.
-func (p Project) NoteCommand(text string) string {
-	return strings.ReplaceAll(cmp.Or(p.OnNote, "{text}"), "{text}", text)
-}
-
 // validateQueue checks the queue settings. An action's model and effort are checked by claude.
 func (p Project) validateQueue() error {
 	var sections []string
@@ -189,10 +183,8 @@ func (p Project) validateQueue() error {
 	return nil
 }
 
-// BranchFor is the branch orchestrator makes for an issue thread: issue_branch, else issue-<n>.
-func (p Project) BranchFor(number int) string {
-	return strings.ReplaceAll(cmp.Or(p.Branch, "issue-{n}"), "{n}", strconv.Itoa(number))
-}
+// IssueBranch is the branch orchestrator makes for an issue thread.
+func IssueBranch(number int) string { return "issue-" + strconv.Itoa(number) }
 
 // Cleanup says, per event, whether the app cleans up after a thread by itself. An empty
 // field takes the default: auto after a merge, manual after a close.
@@ -242,17 +234,8 @@ func (c *Cleanup) Set(event, mode string) error {
 // BrowserOn says whether threads get the browser and evidence commands.
 func (p Project) BrowserOn() bool { return p.Browser == nil || *p.Browser }
 
-// KeepsAwake says whether a working thread of the project holds off idle sleep: the project's own
-// setting, else the config's, else on.
-func (c Config) KeepsAwake(p Project) bool {
-	switch {
-	case p.KeepAwake != nil:
-		return *p.KeepAwake
-	case c.KeepAwake != nil:
-		return *c.KeepAwake
-	}
-	return true
-}
+// KeepsAwake says whether a working thread holds off idle sleep; on unless the config says no.
+func (c Config) KeepsAwake() bool { return c.KeepAwake == nil || *c.KeepAwake }
 
 // DigestOn says whether the weekly digest runs by itself.
 func (p Project) DigestOn() bool { return p.Digest != DigestOff }

@@ -18,7 +18,6 @@ import (
 	"github.com/nednella/orchestrator/internal/bus"
 	ctl "github.com/nednella/orchestrator/internal/control"
 	"github.com/nednella/orchestrator/internal/gittest"
-	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/thread"
 )
 
@@ -707,76 +706,36 @@ func TestBranchStatusAfterARebaseMerge(t *testing.T) {
 	}
 }
 
-func TestCleanupCustomCommand(t *testing.T) {
+func TestCleanupKeepsAChangedWorktreeUnlessForced(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{CleanupCommand: "git worktree remove {force} {worktree} && touch {dir}/cleaned-{branch}"})
+	h := newHarness(t)
 	repoFixture(t, h)
 	s := issueThread(h, t, 7)
 	wt := s.Worktree
 	pushWork(t, wt)
-
-	openThenMerge(h)
-	eventually(t, "clean-up", cleanedUp(h, s.ID))
-	if exists(wt) || !exists(filepath.Join(h.Dir, "cleaned-issue-7")) {
-		t.Errorf("custom command: worktree exists %v, marker exists %v", exists(wt), exists(filepath.Join(h.Dir, "cleaned-issue-7")))
-	}
-	if branches(t, h.Dir) == "" {
-		t.Error("the branch is gone")
-	}
-}
-
-func TestCleanupCommandGetsForceOnlyWhenForced(t *testing.T) {
-	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{CleanupCommand: "printf '[%s]' {force} > {dir}/force-{branch}; git worktree remove {force} {worktree}"})
-	repoFixture(t, h)
-	s := issueThread(h, t, 7)
-	wt := s.Worktree
-	pushWork(t, wt)
-	marker := filepath.Join(h.Dir, "force-issue-7")
-
-	openThenMerge(h)
-	eventually(t, "clean-up", cleanedUp(h, s.ID))
-	if got, _ := os.ReadFile(marker); string(got) != "[]" {
-		t.Errorf("unforced {force} = %q, want empty", got)
-	}
-
-	s8 := issueThread(h, t, 8)
-	dirty := s8.Worktree
-	if err := os.WriteFile(filepath.Join(dirty, "new.txt"), []byte("x\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(wt, "work.txt"), []byte("changed\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Cleanup(s8.ID, true); err != nil {
+	if err := os.WriteFile(filepath.Join(wt, "new.txt"), []byte("x\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := os.ReadFile(filepath.Join(h.Dir, "force-issue-8")); string(got) != "[--force]" || exists(dirty) {
-		t.Errorf("forced {force} = %q, worktree exists %v", got, exists(dirty))
+
+	if err := h.Cleanup(s.ID, false); err != nil {
+		t.Fatal(err)
 	}
-	if gitIn(t, h.Dir, "branch", "--list", "issue-8") == "" {
+	keptFor(t, h, s.ID, wt, "the worktree of issue-7 has uncommitted changes")
+	if !exists(filepath.Join(wt, "new.txt")) {
+		t.Error("the unforced clean-up removed the new file")
+	}
+
+	if err := h.Cleanup(s.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if exists(wt) || strings.Contains(gitIn(t, h.Dir, "worktree", "list", "--porcelain"), wt) {
+		t.Errorf("the forced clean-up left the worktree: on disk %v, git lists %s", exists(wt), gitIn(t, h.Dir, "worktree", "list", "--porcelain"))
+	}
+	if gitIn(t, h.Dir, "branch", "--list", "issue-7") == "" {
 		t.Error("the forced clean-up deleted the branch")
-	}
-}
-
-func TestSetupCleanupCommand(t *testing.T) {
-	t.Parallel()
-	var set project.Project
-	set.SetUp()
-	if set.CleanupCommand != "" || set.RemoveWorktree() != project.DefaultCleanupCommand {
-		t.Fatalf("a set-up project cleans up with %q, want the default %q", set.RemoveWorktree(), project.DefaultCleanupCommand)
-	}
-	h := apptest.New(t) // no cleanup_command, as SetUp writes none
-	repoFixture(t, h)
-	s := issueThread(h, t, 7)
-	wt := s.Worktree
-	pushWork(t, wt)
-	head := gitIn(t, wt, "rev-parse", "HEAD")
-
-	openThenMerge(h)
-	eventually(t, "clean-up", cleanedUp(h, s.ID))
-	if exists(wt) {
-		t.Error("the default command left the worktree")
-	}
-	if got := gitIn(t, h.Dir, "rev-parse", "refs/heads/issue-7"); got != head {
-		t.Errorf("issue-7 is at %q, want %s", got, head)
 	}
 }
 
@@ -1485,7 +1444,7 @@ func TestForkInTheWorktreeKeepsIt(t *testing.T) {
 	if err := h.Cleanup(src.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	if !cleanedUp(h, src.ID)() || exists(wt) || !slices.Equal(cleanupRuns(ran), []string{"issue-7"}) {
+	if !cleanedUp(h, src.ID)() || exists(wt) || !slices.Equal(cleanupRuns(ran), []string{wt}) {
 		t.Errorf("the clean-up after the fork settled: cleaned up %v, worktree there %v, runs %q", cleanedUp(h, src.ID)(), exists(wt), cleanupRuns(ran))
 	}
 }

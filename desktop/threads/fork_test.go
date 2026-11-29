@@ -380,11 +380,11 @@ func TestForkRemembersWhereItForked(t *testing.T) {
 }
 
 // forkHarness is a project whose issue 7 has a pushed worktree, worked on by a thread with a fork. Its clean-up
-// command notes each branch it is run for in the file ran names.
+// command notes each worktree it is run for in the file ran names.
 func forkHarness(t *testing.T) (h *apptest.Harness, wt, ran string, src, fork threads.Thread) {
 	t.Helper()
 	ran = filepath.Join(t.TempDir(), "cleanups")
-	h = apptest.NewWith(t, apptest.Options{CleanupCommand: fmt.Sprintf("echo {branch} >> %q && ", ran) + project.DefaultCleanupCommand})
+	h = apptest.NewWith(t, apptest.Options{CleanupCommand: noteCleanups(ran)})
 	repoFixture(t, h)
 	src, err := h.Threads().Create(h.Threads().Current(), "#7 work", "", 7, thread.Supervised)
 	if err != nil {
@@ -400,7 +400,7 @@ func forkHarness(t *testing.T) (h *apptest.Harness, wt, ran string, src, fork th
 	return h, wt, ran, src, fork
 }
 
-// cleanupRuns are the branches the clean-up command ran for.
+// cleanupRuns are the worktrees the clean-up command ran for.
 func cleanupRuns(ran string) []string {
 	data, _ := os.ReadFile(ran)
 	return strings.Fields(string(data))
@@ -466,7 +466,7 @@ func TestEndedForkInTheWorktreeDoesNotBlock(t *testing.T) {
 
 	openThenMerge(h)
 	eventually(t, "the source cleaned up", cleanedUp(h, src.ID))
-	if runs := cleanupRuns(ran); !slices.Equal(runs, []string{"issue-7"}) || exists(wt) {
+	if runs := cleanupRuns(ran); !slices.Equal(runs, []string{wt}) || exists(wt) {
 		t.Errorf("the clean-up command ran for %q; worktree there: %v", runs, exists(wt))
 	}
 }
