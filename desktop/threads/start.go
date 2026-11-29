@@ -42,7 +42,6 @@ type starting struct {
 	title           string
 	text            string
 	files           []string // the paths of the images saved in the thread's chat folder, which go with the first message
-	send            bool
 	issue           int
 	brief, handover string
 	action          string
@@ -84,18 +83,14 @@ type starting struct {
 	queue  []host.Message // what the owner sent while it started, oldest first
 }
 
-// shownText is the first message as the thread shows it while it starts: what the owner sent, and nothing when it is
-// only left as a draft.
+// shownText is the first message as the thread shows it while it starts.
 func (st *starting) shownText() string {
-	if !st.send {
-		return ""
-	}
 	return strings.TrimPrefix(st.text, AppPrompt)
 }
 
-// shownFiles is the images of the first message as the thread shows them while it starts, with the text's rule.
+// shownFiles is the images of the first message as the thread shows them while it starts.
 func (st *starting) shownFiles() []string {
-	if !st.send || st.files == nil {
+	if st.files == nil {
 		return []string{}
 	}
 	return st.files
@@ -117,7 +112,7 @@ func (st *starting) placeholder() term.Info {
 }
 
 // begin makes the record of a thread to start: its title, its model and its name.
-func (s *Threads) begin(proj project.Project, title, text string, send bool, issue int, brief, handover, action string, fork forkStart, o StartOptions) (*starting, error) {
+func (s *Threads) begin(proj project.Project, title, text string, issue int, brief, handover, action string, fork forkStart, o StartOptions) (*starting, error) {
 	p := s.Provider()
 	if err := s.agents.CheckInstalled(p); err != nil {
 		return nil, err
@@ -128,7 +123,7 @@ func (s *Threads) begin(proj project.Project, title, text string, send bool, iss
 		return nil, err
 	}
 	return &starting{
-		proj: proj, name: name, rawTitle: title, title: cmp.Or(strings.TrimSpace(title), defaultTitle), text: text, files: files, send: send, issue: issue,
+		proj: proj, name: name, rawTitle: title, title: cmp.Or(strings.TrimSpace(title), defaultTitle), text: text, files: files, issue: issue,
 		brief: brief, handover: handover, action: action, fork: fork, o: o, p: p, model: fill(p, proj.Dir, o.Model), created: time.Now(), app: app,
 		restore: func() {},
 	}, nil
@@ -305,18 +300,17 @@ func (s *Threads) execute(ctx context.Context, st *starting) error {
 	}
 	if (st.text != "" || len(st.files) > 0) && !st.delivered {
 		if !st.o.Later {
-			go s.giveHost(st.app, st.name, st.text, st.send)
+			go s.giveHost(st.app, st.name, st.text)
 			return nil
 		}
 		first := host.Message{Text: st.text, Files: st.files}
-		// A reply the app did not get may have come after the host took the message: it is sent once, ever. A draft
-		// replaces the draft it left, so it may go again.
-		if st.send && s.hostTook(st, sendingFirst, first) {
+		// A reply the app did not get may have come after the host took the message: it is sent once, ever.
+		if s.hostTook(st, sendingFirst, first) {
 			s.progress(st, func() { st.delivered, st.sending = true, "" })
 		} else {
 			before := s.hostHolds(st.name, first)
 			s.progress(st, func() { st.sending, st.sentBefore = sendingFirst, before })
-			if err := toHost(ctx, s.hostSocket(st.name), first, st.send, hostWait); err != nil {
+			if err := toHost(ctx, s.hostSocket(st.name), first, hostWait); err != nil {
 				log.Printf("orchestrator: thread %s did not get its first prompt: %v", st.name, err)
 				if refused := (*host.Refused)(nil); errors.As(err, &refused) {
 					s.progress(st, func() { st.sending = "" })

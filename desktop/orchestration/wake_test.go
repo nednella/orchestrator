@@ -324,20 +324,6 @@ func TestChildTurnRaisesNoRepliedToast(t *testing.T) {
 	apptest.Eventually(t, "the child's waiting alert", func() bool { return h.Rec.CountAttentionFor(c, "waiting") > 0 })
 }
 
-func TestChildResultIgnoresManualSend(t *testing.T) {
-	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    prompt_send: manual\n"})
-	parent := newThread(t, h, "Plan the release").ID
-	c := mustDelegate(t, h, parent, `{"task":"Count the files","title":"Count files","access":"read"}`).ID
-	apptest.Eventually(t, "the result on the parent's stdin", func() bool { return len(resultLines(t, h, parent, c)) > 0 })
-	if slices.ContainsFunc(logOf(t, h, parent), func(e chat.Event) bool { return e.Kind == chat.KindDraft }) {
-		t.Error("the result was left as a draft")
-	}
-	if got := results(t, h, parent, c); len(got) != 1 {
-		t.Errorf("the parent's log has %d results, want 1 sent", len(got))
-	}
-}
-
 func TestChildResultWaitsForTheParentsSubagentApproval(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)

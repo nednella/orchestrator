@@ -35,7 +35,7 @@ func ended(t *testing.T, h *apptest.Harness, s threads.Thread) threads.Thread {
 // settled.
 func talkedThenSettled(t *testing.T, h *apptest.Harness) threads.Thread {
 	t.Helper()
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestThreadThatSettledWhileTheAppWasClosedWakesAsItself(t *testing.T) {
 	}{
 		{"read", func(h *apptest.Harness) (threads.Thread, error) { return h.NewThread("ask", "", "", "", "read") }},
 		{"issue thread", func(h *apptest.Harness) (threads.Thread, error) {
-			return h.Threads().Create(h.Threads().Current(), "#12 work", "", false, 12, thread.Supervised)
+			return h.Threads().Create(h.Threads().Current(), "#12 work", "", 12, thread.Supervised)
 		}},
 		{"renamed thread", func(h *apptest.Harness) (threads.Thread, error) {
 			s, err := h.StartThread("work", "")
@@ -250,44 +250,26 @@ func TestWakeWithoutAConversationStartsAfresh(t *testing.T) {
 
 func TestPRReviewWakesASettledThread(t *testing.T) {
 	t.Parallel()
-	for _, tt := range []struct {
-		name, extra string
-		draft       bool
-	}{
-		{"auto sends", "", false},
-		{"manual drafts", "    prompt_send: manual\n", true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n" + tt.extra})
-			repoFixture(t, h)
-			s := startIssueThread(h, t, 12)
-			h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
-			h.RefreshPRs()
-			if err := h.SettleThread(s.ID); err != nil {
-				t.Fatal(err)
-			}
-			h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 1))
-			h.RefreshPRs()
-			eventually(t, "the thread woken", func() bool { return stateOf(h, s.ID) == "idle" })
-			if list := h.Threads().List(); len(list) != 1 {
-				t.Errorf("rows = %+v, want the one thread", list)
-			}
-			if tt.draft {
-				eventually(t, "the draft", func() bool { return chatLogHas(h, s.ID, "draft", "/address-review 12") })
-				time.Sleep(300 * time.Millisecond)
-				if users := userLines(t, h, s.ID); len(users) != 0 {
-					t.Errorf("user lines on stdin = %v, want none", users)
-				}
-				return
-			}
-			eventually(t, "the prompt on stdin", func() bool {
-				users := userLines(t, h, s.ID)
-				return len(users) == 1 && strings.Contains(users[0], "/address-review 12")
-			})
-			if chatLogHas(h, s.ID, "draft", "/address-review 12") {
-				t.Error("an auto wake was left as a draft")
-			}
-		})
+	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	repoFixture(t, h)
+	s := startIssueThread(h, t, 12)
+	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
+	h.RefreshPRs()
+	if err := h.SettleThread(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 1))
+	h.RefreshPRs()
+	eventually(t, "the thread woken", func() bool { return stateOf(h, s.ID) == "idle" })
+	if list := h.Threads().List(); len(list) != 1 {
+		t.Errorf("rows = %+v, want the one thread", list)
+	}
+	eventually(t, "the prompt on stdin", func() bool {
+		users := userLines(t, h, s.ID)
+		return len(users) == 1 && strings.Contains(users[0], "/address-review 12")
+	})
+	if chatLogHas(h, s.ID, "draft", "/address-review 12") {
+		t.Error("the wake was left as a draft")
 	}
 }
 
@@ -373,7 +355,7 @@ func TestWokenThreadIsCleanedUpAgain(t *testing.T) {
 func TestWokenThreadKeepsItsCost(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "#4 work", "", false, 4, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "#4 work", "", 4, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -428,7 +410,7 @@ func TestWokenThreadShowsItsPRAtOnce(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
 	repoFixture(t, h)
-	s, err := h.Threads().Create(h.Threads().Current(), "#12 work", "", false, 12, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "#12 work", "", 12, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

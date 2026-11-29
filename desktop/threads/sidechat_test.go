@@ -14,7 +14,7 @@ import (
 // talkedThread is a live thread in the project folder whose chat has one finished reply, oneReply's.
 func talkedThread(t *testing.T, h *apptest.Harness) threads.Thread {
 	t.Helper()
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestSideChatForksTheParentAtItsLatestFinishedReply(t *testing.T) {
 func TestSideChatIsRefused(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	fresh, err := h.Threads().Create(h.Threads().Current(), "fresh", "", false, 0, thread.Supervised)
+	fresh, err := h.Threads().Create(h.Threads().Current(), "fresh", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestSideChatIsRefused(t *testing.T) {
 		t.Errorf("a thread with no reply: %v", err)
 	}
 
-	compacted, err := h.Threads().Create(h.Threads().Current(), "compacted", "", false, 0, thread.Supervised)
+	compacted, err := h.Threads().Create(h.Threads().Current(), "compacted", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -138,7 +138,7 @@ func TestALiveChangeIsRecordedBeforeClaudeReportsIt(t *testing.T) {
 func TestSetAccessToFullRestarts(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +317,7 @@ func TestSetAccessAfterAReplyThatAsks(t *testing.T) {
 func TestSetAccessKeepsTheAccessWhenTheWakeFails(t *testing.T) {
 	t.Parallel()
 	h := apptest.NewWith(t, apptest.Options{PathWithout: []string{"claude"}})
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

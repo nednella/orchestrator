@@ -345,35 +345,6 @@ func TestEndingAThreadDropsItsHeldPrompts(t *testing.T) {
 	}
 }
 
-func TestResumeDraftsItsPromptWhenSendIsManual(t *testing.T) {
-	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n    prompt_send: manual\n"})
-	repoFixture(t, h)
-	s := startIssueThread(h, t, 12)
-	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
-	h.RefreshPRs()
-	if err := h.SettleThread(s.ID); err != nil {
-		t.Fatal(err)
-	}
-	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 1))
-	h.RefreshPRs()
-	var fresh string
-	eventually(t, "a new thread for the issue", func() bool {
-		for _, v := range h.Threads().List() {
-			if v.Issue == 12 && v.State != "settled" {
-				fresh = v.ID
-				return true
-			}
-		}
-		return false
-	})
-	eventually(t, "the prompt drafted", func() bool { return chatLogHas(h, fresh, "draft", "/address-review 12") })
-	time.Sleep(600 * time.Millisecond)
-	if users := userLines(t, h, fresh); len(users) != 0 {
-		t.Errorf("the prompt was sent: %q", users)
-	}
-}
-
 func TestWokenThreadIsCleanedUpOnMerge(t *testing.T) {
 	t.Parallel()
 	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
@@ -412,7 +383,7 @@ func TestReviewOnASettledThreadLeavesTheIssuesLiveThread(t *testing.T) {
 	if err := h.SettleThread(s.ID); err != nil {
 		t.Fatal(err)
 	}
-	live, err := h.Threads().Create(h.Threads().Current(), "#12 again", "", false, 12, thread.Supervised)
+	live, err := h.Threads().Create(h.Threads().Current(), "#12 again", "", 12, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

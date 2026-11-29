@@ -284,20 +284,6 @@ func (r *Registry) SetDigestSchedule(key, schedule string) error {
 	})
 }
 
-// PromptSend is the project's prompt send mode, the default filled in. A project that is not configured has the default.
-func (r *Registry) PromptSend(key string) string { return r.project(key).PromptSend() }
-
-// SetPromptSend saves whether the project sends the text a thread starts with at once, "auto", or waits for Enter, "manual".
-func (r *Registry) SetPromptSend(key, mode string) error {
-	if mode != project.PromptAuto && mode != project.PromptManual {
-		return fmt.Errorf("prompt send must be %s or %s, not %q", project.PromptAuto, project.PromptManual, mode)
-	}
-	return r.editProject(key, func(p *project.Project) error {
-		p.Send = mode
-		return nil
-	})
-}
-
 // SetColor saves the colour of the project's tile, one of project.Colors or a hue from 0 to 359; "" picks one of the
 // colours at random that no other project uses and that is not the one it has.
 func (r *Registry) SetColor(key, color string) error {

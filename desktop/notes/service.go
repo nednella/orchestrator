@@ -26,7 +26,7 @@ type Projects interface{ Current() project.Project }
 
 // Threads starts threads.
 type Threads interface {
-	Create(proj project.Project, title, text string, send bool, issue int, access thread.Access) (threads.Thread, error)
+	Create(proj project.Project, title, text string, issue int, access thread.Access) (threads.Thread, error)
 }
 
 // Issues knows a folder's GitHub repo and can reload a project's issues.
@@ -191,7 +191,7 @@ func (s *Service) NoteToThread(id string) (threads.Thread, error) {
 	if err != nil {
 		return threads.Thread{}, err
 	}
-	return s.threads.Create(cur, n.title(), cur.NoteCommand(n.Text), cur.SendsPrompt(), 0, thread.Supervised)
+	return s.threads.Create(cur, n.title(), cur.NoteCommand(n.Text), 0, thread.Supervised)
 }
 
 // issueBody is the issue template filled with the note's text; gh appends the pictures.

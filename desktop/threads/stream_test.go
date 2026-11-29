@@ -69,7 +69,7 @@ func TestPRIsLookedUpWhenATurnEnds(t *testing.T) {
 func TestPromptIsRecordedInTheActivity(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "#4 work", "", false, 4, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "#4 work", "", 4, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestPromptIsRecordedInTheActivity(t *testing.T) {
 func TestRestartObservesNoEventTwice(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func observe(h *apptest.Harness, id string, evs ...thread.Event) { h.Threads().O
 func TestAnEventOlderThanTheRecordChangesNothing(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestAnEventOlderThanTheRecordChangesNothing(t *testing.T) {
 func TestAnEventWithNoSeqIsTakenInAndTakesNoneBack(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestAnEventWithNoSeqIsTakenInAndTakesNoneBack(t *testing.T) {
 func TestABatchOfEventsReadsUsageOnce(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

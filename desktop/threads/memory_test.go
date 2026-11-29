@@ -11,7 +11,7 @@ import (
 // Not parallel: it compares two samples of the test process's own memory, which other tests change.
 func TestThreadsShowTheMemoryTheirProcessesHold(t *testing.T) {
 	h := newHarness(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestThreadsShowTheMemoryTheirProcessesHold(t *testing.T) {
 		t.Errorf("ended row memory = %d, want 0", row.Memory)
 	}
 
-	next, err := h.Threads().Create(h.Threads().Current(), "more work", "", false, 0, thread.Supervised)
+	next, err := h.Threads().Create(h.Threads().Current(), "more work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

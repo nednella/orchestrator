@@ -37,7 +37,7 @@ func TestTheHarnessNeverUsesADefaultSocket(t *testing.T) {
 			if got != h.Socket || got == "" || strings.Contains(strings.Join(defaultSockets, " "), got) {
 				t.Errorf("the app's socket = %q, the harness's = %q; want one private name", got, h.Socket)
 			}
-			s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+			s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -76,7 +76,7 @@ func logChat(t *testing.T, s *Threads, name thread.Name, events ...chat.Event) {
 func TestRetryDoesNotSendTheFirstMessageTheHostTook(t *testing.T) {
 	t.Parallel()
 	s, st := startedAt(t)
-	st.text, st.send, st.sending, st.sentBefore = "fix the login", true, sendingFirst, 0
+	st.text, st.sending, st.sentBefore = "fix the login", sendingFirst, 0
 	// The host logged the message and its reply was lost.
 	logChat(t, s, st.name, chat.Event{Kind: chat.KindUser, ID: "u1", Text: "fix the login"})
 	if err := s.execute(t.Context(), st); err != nil {

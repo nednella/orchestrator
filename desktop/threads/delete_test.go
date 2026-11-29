@@ -48,7 +48,7 @@ func hasState(t *testing.T, h *apptest.Harness, id string) bool {
 // talked is a thread whose chat log has the message hello.
 func talked(t *testing.T, h *apptest.Harness) threads.Thread {
 	t.Helper()
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "hello", true, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "hello", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

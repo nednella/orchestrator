@@ -18,7 +18,6 @@ import (
 	"github.com/nednella/orchestrator/desktop/notes"
 	"github.com/nednella/orchestrator/desktop/stats"
 	"github.com/nednella/orchestrator/internal/activity"
-	chatlog "github.com/nednella/orchestrator/internal/chat"
 )
 
 func TestNotes(t *testing.T) {
@@ -168,22 +167,19 @@ func TestNoteToThread(t *testing.T) {
 	})
 }
 
-func TestNoteToThreadKeepsLineBreaksUnsent(t *testing.T) {
+func TestNoteToThreadKeepsLineBreaks(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    prompt_send: manual\n"})
+	h := newHarness(t)
 	n, _ := h.AddNote("first line\nsecond line")
 	s, err := h.NoteToThread(n.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "both lines in a draft", func() bool {
-		events, _ := h.ChatHistory(s.ID, 0)
-		return slices.ContainsFunc(events, func(e chatlog.Event) bool { return e.Kind == chatlog.KindDraft && e.Text == "first line\nsecond line" })
+	eventually(t, "both lines sent", func() bool {
+		return slices.ContainsFunc(h.Stdin(t, s.ID), func(line string) bool {
+			return strings.HasPrefix(line, `{"type":"user"`) && strings.Contains(line, `first line\nsecond line`)
+		})
 	})
-	time.Sleep(300 * time.Millisecond)
-	if stdin := h.Stdin(t, s.ID); slices.ContainsFunc(stdin, func(line string) bool { return strings.HasPrefix(line, `{"type":"user"`) }) {
-		t.Errorf("the note was submitted: %q", stdin)
-	}
 }
 
 func TestNoteOrderAndFlags(t *testing.T) {

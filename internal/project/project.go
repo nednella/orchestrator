@@ -31,7 +31,6 @@ type Project struct {
 	Color          string    `yaml:"color,omitempty"`               // the colour of the project's tile, one of Colors; the app picks a free one when unset
 	QueueSections  []Section `yaml:"queue_sections,omitempty"`      // the groups of the queue, each with the actions that start a thread
 	OnNote         string    `yaml:"note_command,omitempty"`        // typed into a thread started from a note; {text} is the note, the note itself when unset
-	Send           string    `yaml:"prompt_send,omitempty"`         // auto (the default) sends what a thread starts with at once; manual waits for Enter
 	Branch         string    `yaml:"issue_branch,omitempty"`        // branch of an issue's work when the thread reports none; {n} is the number
 	CleanupCommand string    `yaml:"cleanup_command,omitempty"`     // shell command that removes the worktree orchestrator made; {worktree}, {branch}, {dir} and {force}
 	SetupCommand   string    `yaml:"setup_command,omitempty"`       // shell command that sets up a new worktree, run in a terminal in it while the agent already works; {branch}, {worktree}, {dir} and {base}
@@ -453,7 +452,6 @@ func editInPlace(seq *yaml.Node, p Project) int {
 	keys := len(entry.Content)
 	syncCleanup(entry, p.CleanupMode)
 	syncScalar(entry, "color", p.Color, nil)
-	syncScalar(entry, "prompt_send", p.Send, nil)
 	syncScalar(entry, "browser_enabled", formatBool(p.Browser), nil)
 	syncScalar(entry, "digest_schedule", p.Digest, nil)
 	syncScalar(entry, "issue_branch", p.Branch, nil)

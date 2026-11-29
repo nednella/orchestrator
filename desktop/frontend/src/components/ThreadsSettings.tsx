@@ -2,7 +2,7 @@ import { useOrchestrator } from '../OrchestratorContext'
 import { ACCESSES, ACCESS_HINT, ACCESS_NAME, newThreadAccess } from '../access'
 import { PLACE_LABEL, placeFor } from '../place'
 import { SETTING_DEFAULTS } from '../settingsDefaults'
-import type { Access, Place, PromptSend } from '../types'
+import type { Access, Place } from '../types'
 import { AccessIcon } from './AccessIcon'
 import { SelectMenu } from './SelectMenu'
 import type { SelectOption } from './SelectMenu'
@@ -18,13 +18,8 @@ const PLACES: SelectOption<Place>[] = [
 
 const ACCESS_OPTIONS: SelectOption<Access>[] = ACCESSES.map((value) => ({ value, label: ACCESS_NAME[value], icon: <AccessIcon access={value} />, description: `${ACCESS_HINT[value]}.` }))
 
-const PROMPT_SEND: SelectOption<PromptSend>[] = [
-  { value: 'auto', label: 'Auto' },
-  { value: 'manual', label: 'Manual' },
-]
-
 export function ThreadsSettings() {
-  const { project, settings, setProjectsDir, setThreadPlace, setThreadAccess, setPromptSend, report } = useOrchestrator('project', 'settings', 'setProjectsDir', 'setThreadPlace', 'setThreadAccess', 'setPromptSend', 'report')
+  const { settings, setProjectsDir, setThreadPlace, setThreadAccess, report } = useOrchestrator('settings', 'setProjectsDir', 'setThreadPlace', 'setThreadAccess', 'report')
   const place = placeFor(settings.threadPlace, false)
   const access = newThreadAccess(settings.threadAccess)
   return (
@@ -50,13 +45,6 @@ export function ThreadsSettings() {
           control={<SelectMenu label="Default permissions" options={ACCESS_OPTIONS} value={access} onChange={(value) => report(() => setThreadAccess(value))} />}
           onReset={access !== SETTING_DEFAULTS.threadAccess ? () => report(() => setThreadAccess(SETTING_DEFAULTS.threadAccess)) : undefined}
         />
-        {project && (
-          <SettingsRow
-            title="Send the first prompt"
-            description={`Auto sends what a new thread starts with at once. Manual leaves it as a draft in the chat. Applies to ${project.name}.`}
-            control={<SelectMenu label="Send the first prompt" options={PROMPT_SEND} value={settings.promptSend} onChange={(value) => report(() => setPromptSend(value))} />}
-          />
-        )}
       </SettingsSection>
     </SettingsPage>
   )

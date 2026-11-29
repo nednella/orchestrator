@@ -135,28 +135,8 @@ func (p Project) NoteCommand(text string) string {
 	return strings.ReplaceAll(cmp.Or(p.OnNote, "{text}"), "{text}", text)
 }
 
-// The values of Project.Send.
-const (
-	PromptAuto   = "auto"
-	PromptManual = "manual"
-)
-
-// SendsPrompt says whether the text a thread is started with is sent at once, or waits for Enter.
-func (p Project) SendsPrompt() bool { return p.Send != PromptManual }
-
-// PromptSend is the project's prompt send mode, the default filled in.
-func (p Project) PromptSend() string {
-	if p.SendsPrompt() {
-		return PromptAuto
-	}
-	return PromptManual
-}
-
 // validateQueue checks the queue settings. An action's model and effort are checked by claude.
 func (p Project) validateQueue() error {
-	if p.Send != "" && p.Send != PromptAuto && p.Send != PromptManual {
-		return fmt.Errorf("prompt_send must be %s or %s, not %q", PromptAuto, PromptManual, p.Send)
-	}
 	var sections []string
 	for i, s := range p.QueueSections {
 		if s.Name == "" {

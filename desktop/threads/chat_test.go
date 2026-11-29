@@ -279,36 +279,42 @@ func chatLogHas(h *apptest.Harness, id, kind, text string) bool {
 	return false
 }
 
-func TestUnsentPromptIsADraft(t *testing.T) {
+func TestCreateSendsThePrompt(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "write the queue", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "write the queue", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "the draft in the chat log", func() bool { return chatLogHas(h, s.ID, "draft", "write the queue") })
-	if users := userLines(t, h, s.ID); len(users) != 0 {
-		t.Errorf("user lines on stdin = %v, want none", users)
+	eventually(t, "the prompt on stdin", func() bool {
+		users := userLines(t, h, s.ID)
+		return len(users) == 1 && strings.Contains(users[0], "write the queue")
+	})
+	if chatLogHas(h, s.ID, "draft", "write the queue") {
+		t.Error("the prompt was left as a draft")
 	}
 }
 
-func TestManualPromptIsADraftOnAHostedThread(t *testing.T) {
+func TestBriefedThreadSendsItsPrompt(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    prompt_send: manual\n"})
+	h := apptest.New(t)
 	if _, err := h.Threads().CreateBriefed("set up", "write the queue", "brief"); err != nil {
 		t.Fatal(err)
 	}
 	id := h.Threads().List()[0].ID
-	eventually(t, "the draft in the chat log", func() bool { return chatLogHas(h, id, "draft", "write the queue") })
-	if users := userLines(t, h, id); len(users) != 0 {
-		t.Errorf("user lines on stdin = %v, want none", users)
+	eventually(t, "the prompt on stdin", func() bool {
+		users := userLines(t, h, id)
+		return len(users) == 1 && strings.Contains(users[0], "write the queue")
+	})
+	if chatLogHas(h, id, "draft", "write the queue") {
+		t.Error("the prompt was left as a draft")
 	}
 }
 
 func TestTypeIntoIsADraft(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,80 +331,53 @@ func TestTypeIntoIsADraft(t *testing.T) {
 
 func TestWakeOfAnEndedHostedThread(t *testing.T) {
 	t.Parallel()
-	for _, tt := range []struct {
-		name, extra string
-		draft       bool
-	}{
-		{"auto sends", "", false},
-		{"manual drafts", "    prompt_send: manual\n", true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n" + tt.extra})
-			repoFixture(t, h)
-			s, err := h.Threads().Create(h.Threads().Current(), "#12 work", "", false, 12, thread.Supervised)
-			if err != nil {
-				t.Fatal(err)
+	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	repoFixture(t, h)
+	s, err := h.Threads().Create(h.Threads().Current(), "#12 work", "", 12, thread.Supervised)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
+	h.RefreshPRs()
+	if err := h.SettleThread(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 1))
+	h.RefreshPRs()
+	var fresh string
+	eventually(t, "a new thread for the issue", func() bool {
+		for _, v := range h.Threads().List() {
+			if v.Issue == 12 && v.State != "settled" {
+				fresh = v.ID
+				return true
 			}
-			h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
-			h.RefreshPRs()
-			if err := h.SettleThread(s.ID); err != nil {
-				t.Fatal(err)
-			}
-			h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 1))
-			h.RefreshPRs()
-			var fresh string
-			eventually(t, "a new thread for the issue", func() bool {
-				for _, v := range h.Threads().List() {
-					if v.Issue == 12 && v.State != "settled" {
-						fresh = v.ID
-						return true
-					}
-				}
-				return false
-			})
-			if tt.draft {
-				eventually(t, "the draft", func() bool { return chatLogHas(h, fresh, "draft", "/address-review 12") })
-				time.Sleep(300 * time.Millisecond)
-				if users := userLines(t, h, fresh); len(users) != 0 {
-					t.Errorf("user lines on stdin = %v, want none", users)
-				}
-				return
-			}
-			eventually(t, "the prompt on stdin", func() bool { return len(userLines(t, h, fresh)) == 1 })
-			if chatLogHas(h, fresh, "draft", "/address-review 12") {
-				t.Error("an auto wake was left as a draft")
-			}
-		})
+		}
+		return false
+	})
+	eventually(t, "the prompt on stdin", func() bool { return len(userLines(t, h, fresh)) == 1 })
+	if chatLogHas(h, fresh, "draft", "/address-review 12") {
+		t.Error("the wake was left as a draft")
 	}
 }
 
-func TestManualWakeIsADraft(t *testing.T) {
+func TestPRCommandIsSentToALiveThread(t *testing.T) {
 	t.Parallel()
-	for _, tt := range []struct {
-		name string
-		work bool
-	}{{"live", false}, {"held while working", true}} {
-		t.Run(tt.name, func(t *testing.T) {
-			h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n    prompt_send: manual\n"})
-			repoFixture(t, h)
-			s, err := h.Threads().Create(h.Threads().Current(), "#12 work", "", false, 12, thread.Supervised)
-			if err != nil {
-				t.Fatal(err)
-			}
-			h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
-			h.RefreshPRs()
-			if tt.work {
-				h.Observe(t, s.ID, "UserPromptSubmit", `{"prompt":"go"}`)
-				eventually(t, "working", func() bool { return stateOf(h, s.ID) == "working" })
-			}
-			h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 1))
-			h.RefreshPRs()
-			eventually(t, "the draft", func() bool { return chatLogHas(h, s.ID, "draft", "/address-review 12") })
-			time.Sleep(300 * time.Millisecond)
-			if users := userLines(t, h, s.ID); len(users) != 0 {
-				t.Errorf("user lines on stdin = %v, want none", users)
-			}
-		})
+	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	repoFixture(t, h)
+	s, err := h.Threads().Create(h.Threads().Current(), "#12 work", "", 12, thread.Supervised)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
+	h.RefreshPRs()
+	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 1))
+	h.RefreshPRs()
+	eventually(t, "the command on stdin", func() bool {
+		users := userLines(t, h, s.ID)
+		return len(users) == 1 && strings.Contains(users[0], "/address-review 12")
+	})
+	if chatLogHas(h, s.ID, "draft", "/address-review 12") {
+		t.Error("the command was left as a draft")
 	}
 }
 
@@ -440,7 +419,7 @@ func TestEveryStartKeepsFileCheckpoints(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
 	const setting = "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING"
-	src, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	src, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

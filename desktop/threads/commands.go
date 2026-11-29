@@ -40,7 +40,7 @@ func (c *Commands) New(_ context.Context, req ctl.Request) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("no project %q", req.Project)
 	}
-	s, err := c.s.Create(proj, strings.Join(req.Args, " "), prompt, proj.SendsPrompt(), 0, access)
+	s, err := c.s.Create(proj, strings.Join(req.Args, " "), prompt, 0, access)
 	if err != nil {
 		return "", err
 	}

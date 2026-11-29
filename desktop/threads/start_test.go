@@ -568,7 +568,7 @@ func TestQuitDuringTheStartBringsTheThreadBackAsAFailedStart(t *testing.T) {
 func TestRestartOfAnAgentThatNeverGotItsFirstMessageOffersTheRetry(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1069,7 +1069,7 @@ func TestRetryAndDeleteLeaveAWorktreeNoStartSaidItWasMaking(t *testing.T) {
 func TestRestartOfAnAgentThatTookTheFirstMessageShowsItsRealChat(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1143,7 +1143,7 @@ func TestStopEndsAStartThatWaitsForAnotherStartsWorktree(t *testing.T) {
 // the new app, for a change to the host.
 func restartWithHeldMessages(t *testing.T, h *apptest.Harness, held []string, prepare func(socket string)) (*apptest.Harness, string, string) {
 	t.Helper()
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

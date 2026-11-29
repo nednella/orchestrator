@@ -284,7 +284,7 @@ func TestThreadIsKilledWhenItsIssueCannotBeRecorded(t *testing.T) {
 	h := newHarness(t)
 	fake := newFakeTmux(t)
 	fake.fail(t, "issue", true)
-	if _, err := h.Threads().Create(h.Threads().Current(), "#7 work", "", false, 7, thread.Supervised); err == nil {
+	if _, err := h.Threads().Create(h.Threads().Current(), "#7 work", "", 7, thread.Supervised); err == nil {
 		t.Fatal("Create succeeded although the issue could not be recorded")
 	}
 	if got := h.Threads().List(); len(got) != 0 {

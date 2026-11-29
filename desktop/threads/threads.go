@@ -1964,10 +1964,9 @@ func (s *Threads) ProjectByKey(key string) (project.Project, bool) {
 	return s.projects()[i], true
 }
 
-// Create starts the agent in proj with the access given. A non-empty text is given to the agent through its host: sent
-// when send is set, else left as a draft in its chat.
-func (s *Threads) Create(proj project.Project, title, text string, send bool, issue int, access thread.Access) (Thread, error) {
-	return s.createIn(proj, title, text, send, issue, "", "", "", forkStart{}, StartOptions{Access: access, Place: placeFor(s.placeSetting(), issue, "")})
+// Create starts the agent in proj with the access given. A non-empty text is sent to the agent through its host.
+func (s *Threads) Create(proj project.Project, title, text string, issue int, access thread.Access) (Thread, error) {
+	return s.createIn(proj, title, text, issue, "", "", "", forkStart{}, StartOptions{Access: access, Place: placeFor(s.placeSetting(), issue, "")})
 }
 
 // placeSetting is the config's new_thread_place, "" when it is unset.
@@ -2028,14 +2027,14 @@ func (s *Threads) CreateThread(title string, o StartOptions) (Thread, error) {
 		return Thread{}, err
 	}
 	title = cmp.Or(strings.TrimSpace(title), titleFromPrompt(o.Prompt))
-	return s.createIn(s.Current(), title, strings.TrimSpace(o.Prompt), true, 0, "", "", "", forkStart{}, StartOptions{Model: o.Model, Access: access, Place: placeFor(s.placeSetting(), 0, place), Images: o.Images, Later: true})
+	return s.createIn(s.Current(), title, strings.TrimSpace(o.Prompt), 0, "", "", "", forkStart{}, StartOptions{Model: o.Model, Access: access, Place: placeFor(s.placeSetting(), 0, place), Images: o.Images, Later: true})
 }
 
 // CreateBriefed is Create for a Supervised thread with a job of its own, in the project folder: brief is added to the
 // agent's system prompt, and the project says whether text is sent.
 func (s *Threads) CreateBriefed(title, text, brief string) (Thread, error) {
 	proj := s.Current()
-	return s.createIn(proj, title, FromApp(text), proj.SendsPrompt(), 0, brief, "", "", forkStart{}, StartOptions{Access: thread.Supervised, Place: InProject})
+	return s.createIn(proj, title, FromApp(text), 0, brief, "", "", forkStart{}, StartOptions{Access: thread.Supervised, Place: InProject})
 }
 
 // IssueStart is what a start of an issue did.
@@ -2079,7 +2078,7 @@ func (s *Threads) CreateIssue(proj project.Project, title, text string, issue in
 			access = asker
 		}
 	}
-	view, did, err = s.createForIssue(proj, title, text, proj.SendsPrompt(), issue, model, handover, access, action.Name, o.Asker, place, o.Images, o.Later)
+	view, did, err = s.createForIssue(proj, title, text, issue, model, handover, access, action.Name, o.Asker, place, o.Images, o.Later)
 	if err != nil || did == Created {
 		return view, did, err
 	}
@@ -2258,7 +2257,7 @@ func (s *Threads) CreateChild(ctx context.Context, o ChildOptions) (Thread, erro
 		return Thread{}, err
 	}
 	name, _ := thread.ParseName(view.ID)
-	if err := toHost(s.context(), s.hostSocket(name), host.Message{Text: FromApp(prompts.Delegated(parentTitle, task))}, true, hostWait); err != nil {
+	if err := toHost(s.context(), s.hostSocket(name), host.Message{Text: FromApp(prompts.Delegated(parentTitle, task))}, hostWait); err != nil {
 		log.Printf("orchestrator: child %s did not take its task: %v", view.ID, err)
 		return Thread{}, fmt.Errorf("Thread %s started but did not take its task: send it again", view.ID)
 	}
@@ -2357,7 +2356,7 @@ func (s *Threads) startChild(ctx context.Context, o ChildOptions) (Thread, strin
 			return Thread{}, "", fmt.Errorf("Issue #%d has thread %s: send to it instead", o.Issue, thread)
 		}
 	}
-	view, err := s.createIn(proj, title, "", false, o.Issue, "", "", "", forkStart{}, start)
+	view, err := s.createIn(proj, title, "", o.Issue, "", "", "", forkStart{}, start)
 	if err == nil && !own {
 		// The owner may not have that project on screen, so the log says who started work there.
 		log.Printf("orchestrator: thread %s %q in project %s started child %s %q in project %s", o.Parent, parentTitle, home.Name, view.ID, title, proj.Name)
@@ -2514,7 +2513,7 @@ func (s *Threads) Provider() agent.Provider { return s.agents.Provider() }
 
 // createForIssue starts a thread for the issue, in place or where placeFor says, unless the project has a live one for
 // it, which it names, or a settled one, which it wakes with the handover and gives text to, and names.
-func (s *Threads) createForIssue(proj project.Project, title, text string, send bool, issue int, model project.Model, handover string, access thread.Access, action, asker string, place Place, images []media.Image, later bool) (Thread, IssueStart, error) {
+func (s *Threads) createForIssue(proj project.Project, title, text string, issue int, model project.Model, handover string, access thread.Access, action, asker string, place Place, images []media.Image, later bool) (Thread, IssueStart, error) {
 	s.awaitIssueDelete(proj.Key(), issue)
 	s.issueMu.Lock()
 	defer s.issueMu.Unlock()
@@ -2544,7 +2543,7 @@ func (s *Threads) createForIssue(proj project.Project, title, text string, send 
 			return Thread{}, Kept, err
 		}
 		if text != "" || len(files) > 0 {
-			if err := toHost(s.context(), ch.Socket, host.Message{Text: text, Files: files}, send, hostWait); err != nil {
+			if err := toHost(s.context(), ch.Socket, host.Message{Text: text, Files: files}, hostWait); err != nil {
 				log.Printf("orchestrator: thread %s did not get the issue's command: %v", settled, err)
 				return Thread{}, Woken, fmt.Errorf("Thread %s woke but did not take the issue's command", settled)
 			}
@@ -2554,7 +2553,7 @@ func (s *Threads) createForIssue(proj project.Project, title, text string, send 
 	if err := s.mayGive(asker, access); err != nil {
 		return Thread{}, Kept, err
 	}
-	view, err := s.createIn(proj, title, text, send, issue, "", handover, action, forkStart{}, StartOptions{Model: model, Access: access, Place: placeFor(s.placeSetting(), issue, place), Images: images, Later: later})
+	view, err := s.createIn(proj, title, text, issue, "", handover, action, forkStart{}, StartOptions{Model: model, Access: access, Place: placeFor(s.placeSetting(), issue, place), Images: images, Later: later})
 	return view, Created, err
 }
 
@@ -2589,8 +2588,8 @@ func FromApp(text string) string {
 // of o. A brief or a handover is added to the agent's system prompt. In a worktree the thread works on its issue's
 // branch, or on a new one named from its title that starts at o.Base; else it runs in the project folder, or in the
 // folder o names, on no branch.
-func (s *Threads) createIn(proj project.Project, title, text string, send bool, issue int, brief, handover, action string, fork forkStart, o StartOptions) (Thread, error) {
-	st, err := s.begin(proj, title, text, send, issue, brief, handover, action, fork, o)
+func (s *Threads) createIn(proj project.Project, title, text string, issue int, brief, handover, action string, fork forkStart, o StartOptions) (Thread, error) {
+	st, err := s.begin(proj, title, text, issue, brief, handover, action, fork, o)
 	if err != nil {
 		return Thread{}, err
 	}
@@ -2670,7 +2669,7 @@ func (s *Threads) Fork(id, at string) (Thread, error) {
 	issue, _ := strconv.Atoi(in.Issue)
 	title, model := cmp.Or(in.Title, defaultTitle)+" (fork)", modelOf(in)
 	fork := forkStart{of: id, title: cmp.Or(in.Title, defaultTitle), conversation: conversation, at: at, events: events[:cut+1]}
-	return s.createIn(proj, title, "", false, issue, "", s.handoverOf(id), "", fork, StartOptions{Model: model, Access: in.Access, Place: InProject, dir: in.Path})
+	return s.createIn(proj, title, "", issue, "", s.handoverOf(id), "", fork, StartOptions{Model: model, Access: in.Access, Place: InProject, dir: in.Path})
 }
 
 // copyChat writes the fork's chat log before the fork's host opens it: the source's events, with the turn they stop in
@@ -3001,51 +3000,41 @@ func (s *Threads) start(ctx context.Context, name thread.Name, title, dir, branc
 	return nil
 }
 
-// giveHost gives text to the agent through the thread's host once its socket takes connections: sent when send is set,
-// else left as a draft in the chat.
-func (s *Threads) giveHost(ctx context.Context, name thread.Name, text string, send bool) {
-	if err := toHost(ctx, s.hostSocket(name), host.Message{Text: text}, send, hostWait); err != nil {
+// giveHost sends text to the agent through the thread's host once its socket takes connections.
+func (s *Threads) giveHost(ctx context.Context, name thread.Name, text string) {
+	if err := toHost(ctx, s.hostSocket(name), host.Message{Text: text}, hostWait); err != nil {
 		log.Printf("orchestrator: thread %s did not get its first prompt: %v", name, err)
 	}
 }
 
-// toHost gives m to the agent through the host at socket once its socket takes connections, waiting at most wait. It is
-// sent when submit is set, else its text is left as a draft in the chat.
-func toHost(ctx context.Context, socket string, m host.Message, submit bool, wait time.Duration) error {
+// toHost sends m to the agent through the host at socket once its socket takes connections, waiting at most wait.
+func toHost(ctx context.Context, socket string, m host.Message, wait time.Duration) error {
 	ready, cancel := context.WithTimeout(ctx, wait)
 	err := host.Ready(ready, socket)
 	cancel()
 	if err != nil {
 		return err
 	}
-	if !submit {
-		return host.Draft(ctx, socket, m.Text)
-	}
 	_, err = host.SendMessage(ctx, socket, m)
 	return err
 }
 
-// send gives text to the thread through its host: sent when submit is set, else left as a draft in its chat.
-func (s *Threads) send(ctx context.Context, name thread.Name, text string, submit bool) {
-	if err := toHost(ctx, s.hostSocket(name), host.Message{Text: text}, submit, hostStarting); err != nil {
+// send gives text to the thread through its host.
+func (s *Threads) send(ctx context.Context, name thread.Name, text string) {
+	if err := toHost(ctx, s.hostSocket(name), host.Message{Text: text}, hostStarting); err != nil {
 		log.Printf("orchestrator: thread %s did not get a prompt: %v", name, err)
 	}
 }
 
 // wake sends the prompt to the thread once its turn is over and it is not waiting on the user:
 // sent while an approval waits, the text would deny it. A prompt already held for the thread
-// is not held again; a thread of a project that sends by hand gets it as a draft at once, with no holding. A settled
-// thread is woken for it first.
+// is not held again. A settled thread is woken for it first.
 func (s *Threads) wake(ctx context.Context, t target, prompt string) {
 	if t.ended && !s.wakeFor(t) {
 		return
 	}
 	name, err := thread.ParseName(t.id)
 	if err != nil {
-		return
-	}
-	if !t.proj.SendsPrompt() {
-		s.send(ctx, name, prompt, false)
 		return
 	}
 	s.mu.Lock()
@@ -3057,7 +3046,7 @@ func (s *Threads) wake(ctx context.Context, t target, prompt string) {
 		return
 	}
 	s.mu.Unlock()
-	s.send(ctx, name, prompt, true)
+	s.send(ctx, name, prompt)
 }
 
 // wakeFor wakes the settled thread of t for a pull request's command and says whether it runs. A thread with an issue
@@ -3227,7 +3216,7 @@ func (s *Threads) deliverHeld(ctx context.Context, id string, live bool, now []h
 	}
 	for i, h := range now {
 		if h.command {
-			s.send(ctx, name, h.Text, true)
+			s.send(ctx, name, h.Text)
 			continue
 		}
 		_, err := s.deliverRanked(name, h.Told)
@@ -4205,7 +4194,14 @@ func (s *Threads) TypeInto(id, text string) error {
 	if err := s.refuseSettled(id); err != nil {
 		return err
 	}
-	if err := toHost(s.context(), s.hostSocket(name), host.Message{Text: text}, false, hostStarting); err != nil {
+	socket := s.hostSocket(name)
+	ready, cancel := context.WithTimeout(s.context(), hostStarting)
+	defer cancel()
+	err = host.Ready(ready, socket)
+	if err == nil {
+		err = host.Draft(s.context(), socket, text)
+	}
+	if err != nil {
 		log.Printf("orchestrator: thread %s did not take a message: %v", id, err)
 		return fmt.Errorf("thread %s did not take the text", id)
 	}

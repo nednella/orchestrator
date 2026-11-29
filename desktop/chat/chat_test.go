@@ -31,7 +31,7 @@ var eventually = apptest.Eventually
 func newThread(t *testing.T) (*apptest.Harness, string) {
 	t.Helper()
 	h := apptest.New(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "work", "", false, 0, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "work", "", 0, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -495,7 +495,7 @@ func TestChatFilesListsTheThreadsWorktree(t *testing.T) {
 	}
 	gitIn(t, h.Dir, "add", "README")
 	gitIn(t, h.Dir, "commit", "-q", "-m", "first")
-	s, err := h.Threads().Create(h.Threads().Current(), "#7 work", "", false, 7, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "#7 work", "", 7, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

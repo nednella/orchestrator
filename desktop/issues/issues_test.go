@@ -281,20 +281,6 @@ func TestStartLineNamesTheDefaultBranchWhenProjectNamesNone(t *testing.T) {
 	})
 }
 
-func TestManualPromptSendDraftsWithoutSending(t *testing.T) {
-	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    prompt_send: manual\n"})
-	s, err := h.StartIssue(7)
-	if err != nil {
-		t.Fatal(err)
-	}
-	eventually(t, "/ship drafted", func() bool { return drafted(h, s.ID, "/ship 7") })
-	time.Sleep(600 * time.Millisecond)
-	if sent(t, h, s.ID, "/ship 7") {
-		t.Errorf("the command was sent: %q", h.Stdin(t, s.ID))
-	}
-}
-
 func TestRepoFailureIsWarnedAboutAndNotRemembered(t *testing.T) {
 	t.Parallel()
 	gh := &apptest.FakeGH{Repo: errors.New("gh repo view: exit status 1: error connecting to api.github.com\nsecond line")}

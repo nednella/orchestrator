@@ -36,7 +36,7 @@ func appendLines(t *testing.T, path string, lines ...string) {
 func TestUsageIsCountedOncePerMessage(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "#4 work", "", false, 4, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "#4 work", "", 4, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestUsageIsCountedOncePerMessage(t *testing.T) {
 func TestRowShowsTheModelAndEffortTheAgentUsedLast(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "#4 work", "", false, 4, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "#4 work", "", 4, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestRowShowsTheModelAndEffortTheAgentUsedLast(t *testing.T) {
 func TestUsageIsCountedAtEachHookAndRecordedAtTheEndOfATurn(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "#4 work", "", false, 4, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "#4 work", "", 4, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestUsageIsCountedAtEachHookAndRecordedAtTheEndOfATurn(t *testing.T) {
 func TestRecordedUsageSavesHowFarTheTranscriptWasRead(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	s, err := h.Threads().Create(h.Threads().Current(), "#4 work", "", false, 4, thread.Supervised)
+	s, err := h.Threads().Create(h.Threads().Current(), "#4 work", "", 4, thread.Supervised)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
-	chatlog "github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/gittest"
 )
 
@@ -40,10 +39,4 @@ func sent(t *testing.T, h *apptest.Harness, id, text string) bool {
 	return slices.ContainsFunc(h.Stdin(t, id), func(line string) bool {
 		return strings.HasPrefix(line, `{"type":"user"`) && strings.Contains(line, `"text":`+string(quoted))
 	})
-}
-
-// drafted says whether the thread's chat log holds a draft of the text.
-func drafted(h *apptest.Harness, id, text string) bool {
-	events, _ := h.ChatHistory(id, 0)
-	return slices.ContainsFunc(events, func(e chatlog.Event) bool { return e.Kind == chatlog.KindDraft && e.Text == text })
 }

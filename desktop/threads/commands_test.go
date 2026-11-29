@@ -184,7 +184,7 @@ func twoProjectsEachWithThreadOne(t *testing.T) (h *apptest.Harness, other strin
 func TestIssueThreadsAreOfTheCurrentProject(t *testing.T) {
 	t.Parallel()
 	h, other := twoProjectsEachWithThreadOne(t)
-	if _, err := h.Threads().Create(h.Threads().Current(), "a", "", false, 5, thread.Supervised); err != nil {
+	if _, err := h.Threads().Create(h.Threads().Current(), "a", "", 5, thread.Supervised); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.SwitchProject(other); err != nil {

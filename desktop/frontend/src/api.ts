@@ -2,7 +2,7 @@ import { chatMediaURL } from './chatEvents'
 import type { Command } from './chatTimeline'
 import { createMock } from './mock'
 import { openTermStream } from './termStream'
-import type { Access, BrowserState, ChatEvent, ChatImage, ChatSent, Changes, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, DataDirChoice, Digest, DigestSchedule, EventMap, Evidence, FilesRewind, FolderListing, Issue, IssueDetail, FileChip, FileContent, FileListing, Ledger, LightTheme, Limits, Memory, ModelChoice, NewProject, NewProjectOptions, Note, Pending, Place, Release, RepoPulls, Server, Thread, PromptSend, Settings, Snapshot, ThemeName, ThemeSetting, UpdateState } from './types'
+import type { Access, BrowserState, ChatEvent, ChatImage, ChatSent, Changes, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, DataDirChoice, Digest, DigestSchedule, EventMap, Evidence, FilesRewind, FolderListing, Issue, IssueDetail, FileChip, FileContent, FileListing, Ledger, LightTheme, Limits, Memory, ModelChoice, NewProject, NewProjectOptions, Note, Pending, Place, Release, RepoPulls, Server, Thread, Settings, Snapshot, ThemeName, ThemeSetting, UpdateState } from './types'
 
 type Backend = {
   Snapshot(): Promise<Snapshot>
@@ -123,7 +123,6 @@ type Backend = {
   SetCleanup(event: CleanupEvent, mode: CleanupMode): Promise<Settings>
   SetTextScale(scale: number): Promise<Settings>
   SetKeepAwake(on: boolean): Promise<Settings>
-  SetPromptSend(mode: PromptSend): Promise<Settings>
   SetBrowserEnabled(on: boolean): Promise<Settings>
   SetDigestSchedule(schedule: DigestSchedule): Promise<Settings>
   SetThreadPlace(place: Place | ''): Promise<Settings>
@@ -163,7 +162,7 @@ const namespaces = {
   update: ['UpdateState', 'CheckUpdate', 'DownloadUpdate', 'InstallUpdate', 'NewReleaseNotes', 'ReleaseNotes'],
   limits: ['Limits', 'RefreshLimits'],
   awake: ['Awake'],
-  settings: ['Settings', 'SetTheme', 'SetThemes', 'SetAccents', 'ShowDockIcon', 'SetCleanup', 'SetTextScale', 'SetKeepAwake', 'SetPromptSend', 'SetBrowserEnabled', 'SetDigestSchedule', 'SetThreadPlace', 'SetThreadAccess', 'SetProjectsDir', 'PickDataDir', 'SetDataDir'],
+  settings: ['Settings', 'SetTheme', 'SetThemes', 'SetAccents', 'ShowDockIcon', 'SetCleanup', 'SetTextScale', 'SetKeepAwake', 'SetBrowserEnabled', 'SetDigestSchedule', 'SetThreadPlace', 'SetThreadAccess', 'SetProjectsDir', 'PickDataDir', 'SetDataDir'],
 }
 
 // The Go side has no method for this: the window runtime opens web addresses itself.
@@ -315,7 +314,6 @@ export const api = {
   setCleanup: (event: CleanupEvent, mode: CleanupMode) => backend.SetCleanup(event, mode),
   setTextScale: (scale: number) => backend.SetTextScale(scale),
   setKeepAwake: (on: boolean) => backend.SetKeepAwake(on),
-  setPromptSend: (mode: PromptSend) => backend.SetPromptSend(mode),
   setBrowserEnabled: (on: boolean) => backend.SetBrowserEnabled(on),
   setDigestSchedule: (schedule: DigestSchedule) => backend.SetDigestSchedule(schedule),
   setThreadPlace: (place: Place | '') => backend.SetThreadPlace(place),

@@ -55,7 +55,7 @@ func mustDelegate(t *testing.T, h *apptest.Harness, caller, input string) child 
 // threadWith starts a thread with the access given and no prompt.
 func threadWith(t *testing.T, h *apptest.Harness, title string, access thread.Access) threads.Thread {
 	t.Helper()
-	s, err := h.Threads().Create(h.Threads().Current(), title, "", false, 0, access)
+	s, err := h.Threads().Create(h.Threads().Current(), title, "", 0, access)
 	if err != nil {
 		t.Fatal(err)
 	}
