@@ -74,7 +74,15 @@ func TestBrowserAgentCLI(t *testing.T) {
 	t.Run("screenshot becomes evidence", func(t *testing.T) {
 		mustBrowser(t, h, s.ID, "open", srv.URL)
 		before := h.Rec.Count("attention")
-		path := mustBrowser(t, h, s.ID, "screenshot", "--caption", "the demo page")
+		out := mustBrowser(t, h, s.ID, "screenshot", "--caption", "the demo page")
+		items := h.Evidence(s.ID)
+		if len(items) != 1 {
+			t.Fatalf("evidence = %+v", items)
+		}
+		id, path, ok := strings.Cut(strings.TrimPrefix(out, "filed as evidence "), ": ")
+		if !strings.HasPrefix(out, "filed as evidence ") || !ok || id != items[0].ID {
+			t.Fatalf("screenshot answered %q, want the id %q and the path", out, items[0].ID)
+		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatalf("the printed path %q: %v", path, err)
@@ -83,8 +91,7 @@ func TestBrowserAgentCLI(t *testing.T) {
 		if err != nil || img.Bounds().Dx() == 0 || img.Bounds().Dy() == 0 {
 			t.Errorf("screenshot = %v, %v", img, err)
 		}
-		items := h.Evidence(s.ID)
-		if len(items) != 1 || items[0].Caption != "the demo page" || items[0].Source != "agent" || items[0].Kind != "image" ||
+		if items[0].Caption != "the demo page" || items[0].Source != "agent" || items[0].Kind != "image" ||
 			!strings.HasPrefix(items[0].URL, "/media/main/evidence/") {
 			t.Fatalf("evidence = %+v", items)
 		}
@@ -100,7 +107,7 @@ func TestBrowserAgentCLI(t *testing.T) {
 			t.Error("no attention or evidence event for the agent's screenshot")
 		}
 
-		full := mustBrowser(t, h, s.ID, "screenshot", "--full")
+		_, full, _ := strings.Cut(mustBrowser(t, h, s.ID, "screenshot", "--full"), ": ")
 		data, err = os.ReadFile(full)
 		if err != nil {
 			t.Fatal(err)

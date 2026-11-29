@@ -3,7 +3,7 @@
 Drive your thread's own browser window, which has one tab. `action` is one of:
 
 - `open`: load `url` in your window, wait for it to load and return its title. The first `open` makes the window, behind the owner's windows. With `front` true the window comes to the front. Use that each time the owner should look at the page, such as a design you made or a page to log in to, and never for your own checks.
-- `screenshot`: file a picture of the tab as evidence for this thread, and return its path. `caption` says what it shows. With `full` true it takes the whole page.
+- `screenshot`: file a picture of the tab as evidence for this thread, and return the evidence id and the picture's path. `caption` says what it shows. With `full` true it takes the whole page.
 - `close`: close your window. Call it when you are done with the browser.
 
 Everything else on the page goes through `agent-browser` in Bash:

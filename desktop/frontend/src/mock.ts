@@ -1019,7 +1019,7 @@ export function createMock(params: URLSearchParams) {
   }
 
   function addEvidence(s: Thread, item: Omit<Evidence, 'id' | 'at'>, at = Date.now()): Evidence {
-    const entry: Evidence = { ...item, id: `ev-${++evidenceSeq}`, at }
+    const entry: Evidence = { ...item, id: (++evidenceSeq).toString(16).padStart(16, '0'), at }
     const items = [...(evidence.get(s.id) ?? []), entry]
     evidence.set(s.id, items)
     s.evidence = items.length
@@ -1063,11 +1063,20 @@ export function createMock(params: URLSearchParams) {
     setTimeout(() => {
       setInterval(() => steps[step++ % steps.length](), 4500)
     }, 6000)
-    addEvidence(driven, { kind: 'image', url: capture(driven.id), text: '', caption: 'Before: products list on main', source: 'agent' }, Date.now() - 50 * minute)
+    const before = addEvidence(driven, { kind: 'image', url: capture(driven.id), text: '', caption: 'Before: products list on main', source: 'agent' }, Date.now() - 50 * minute)
     page.submitted = 'tote'
-    addEvidence(driven, { kind: 'image', url: capture(driven.id), text: '', caption: 'After: same page on issue-454', source: 'agent' }, Date.now() - 44 * minute)
+    const after = addEvidence(driven, { kind: 'image', url: capture(driven.id), text: '', caption: 'After: same page on issue-454', source: 'agent' }, Date.now() - 44 * minute)
     page.submitted = ''
-    addEvidence(driven, { kind: 'text', url: '', text: 'tsc --noEmit: 0 errors\nvitest: 214 passed, 0 failed\nThe gallery now loads on the client only.', caption: 'Checks before the PR', source: 'agent' }, Date.now() - 20 * minute)
+    const checks = addEvidence(driven, { kind: 'text', url: '', text: 'tsc --noEmit: 0 errors\nvitest: 214 passed, 0 failed\nThe gallery now loads on the client only.', caption: 'Checks before the PR', source: 'agent' }, Date.now() - 20 * minute)
+    const filed = (item: Evidence) => `filed as evidence ${item.id}`
+    chats.filings(driven.id, [
+      { tool: 'mcp__orchestrator__browser', input: { action: 'screenshot', caption: before.caption }, result: `${filed(before)}: ~/.local/share/orchestrator/acme/evidence/${before.id}.png` },
+      { tool: 'mcp__orchestrator__show', input: { file: '/tmp/after.png', caption: after.caption }, result: filed(after) },
+      { tool: 'mcp__orchestrator__show', input: { text: checks.text, caption: checks.caption }, result: filed(checks) },
+      { tool: 'mcp__orchestrator__show', input: { file: '/tmp/deleted.png', caption: 'A screenshot the owner deleted' }, result: 'filed as evidence ffffffffffffffff' },
+      { tool: 'mcp__orchestrator__show', input: { text: 'A note from an older log' }, result: 'filed as evidence' },
+      { tool: 'mcp__orchestrator__show', input: { file: '/etc/hosts' }, result: '/etc/hosts is outside the folders show reads', error: true },
+    ])
   }
   const second = threads.find((s) => s.issue === 326)
   if (second) addEvidence(second, { kind: 'text', url: '', text: 'Totals are summed in cents and formatted once. Rounding each line drifted by a cent on large carts.', caption: 'Why cents', source: 'agent' }, Date.now() - 30 * minute)

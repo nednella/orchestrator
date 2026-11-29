@@ -27,6 +27,10 @@ export type Ask = { key: string; at: number; id: string; input: unknown; request
 // expired one that never got its result: Claude's turn ended, or Claude stopped, while the call ran.
 export type ChildItem = { kind: 'child'; key: string; at: number; call: string; child: string; title: string; error: boolean; expired: boolean }
 
+// MediaItem is a show call or a browser screenshot of the thread's Claude whose result names the evidence it filed. It
+// shows as a card when the thread's evidence holds the item, and as the call's own tool row when it does not.
+export type MediaItem = { kind: 'media'; key: string; at: number; call: ToolCall; id: string }
+
 export type TimelineItem =
   // forkAt is the uuid of the reply before the message, which a fork from the message continues from; '' when none or
   // when the reply is from before the last compaction. uuid is the message's own in Claude's conversation, which an
@@ -59,6 +63,7 @@ export type TimelineItem =
   | { kind: 'restart'; key: string; at: number; access: Access }
   | AgentItem
   | ChildItem
+  | MediaItem
   | { kind: 'forkedFrom'; key: string; source: string }
   | { kind: 'forked'; key: string; fork: string; title: string }
   // lineage heads a delegated child's chat with the thread that started it.
@@ -80,7 +85,7 @@ type Reply = { kind: 'reply'; key: string; at: number; id: string; uuid: string;
 type ReplyItem = Extract<TimelineItem, { kind: 'reply' }>
 type Thought = { kind: 'thought'; key: string; id: string; text: string }
 // A part is one thing a turn holds, in the order it came.
-type Part = Reply | Thought | { kind: 'call'; call: ToolCall } | AskItem | ApprovalItem | AgentItem | ChildItem
+type Part = Reply | Thought | { kind: 'call'; call: ToolCall } | AskItem | ApprovalItem | AgentItem | ChildItem | MediaItem
 // A delegation is a delegate call: its card, the call it turns back into if it fails, and the turn that made it.
 type Delegation = { item: ChildItem; call: ToolCall; turn: Turn }
 // An approval answers an ask, or else shows as an item of its own, next to the call it is for when there is one. agent
@@ -120,6 +125,13 @@ const childTitle = (input: unknown) => {
   if (typeof title === 'string' && title.trim() !== '') return title.trim()
   return (typeof task === 'string' && firstLine(task)) || 'Child thread'
 }
+
+// mediaTools are the orchestrator tools that file evidence: show, and browser, whose screenshot does.
+const mediaTools = new Set(['mcp__orchestrator__show', 'mcp__orchestrator__browser'])
+
+// evidenceOf is the id of the evidence item a call filed, from its result; '' for any other call, a failed one and one
+// of an older log, whose result names none.
+export const evidenceOf = (call: Pick<ToolCall, 'tool' | 'result' | 'error'>): string => (!call.error && mediaTools.has(call.tool) ? /^filed as evidence ([0-9a-f]{16})\b/.exec(call.result ?? '')?.[1] ?? '' : '')
 
 // childOf is the id of the child a delegate call started, from its result; '' when the result holds none.
 const childOf = (result = '') => {
@@ -397,7 +409,12 @@ export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
         if (a?.state === 'running' && e.error) Object.assign(a, { state: 'failed', endedAt: e.at, result: e.text ?? '' })
         if (e.parent) expire((w) => w.call?.id === e.parent || w.ask?.id === e.parent || w.agent === e.parent)
         const call = calls.get(e.parent ?? '')
-        if (call) Object.assign(call, { result: e.text ?? '', error: e.error ?? false })
+        if (call) {
+          Object.assign(call, { result: e.text ?? '', error: e.error ?? false })
+          const id = evidenceOf(call)
+          const at = id ? (turn?.parts.findIndex((p) => p.kind === 'call' && p.call === call) ?? -1) : -1
+          if (id && turn && at >= 0) turn.parts[at] = { kind: 'media', key: `media-${call.id}`, at: e.at, call, id }
+        }
         if (turn && !e.agent) turn.steppedAt = e.at
         const ask = asks.get(e.parent ?? '')
         if (ask) ask.result = e.text ?? ''
@@ -587,9 +604,9 @@ function folded(turn: Turn, endedAt: number, ended?: TurnEnd): TimelineItem[] {
   const reply = (r: Reply) => replyItem(r, '', r === endedOn ? ended : undefined)
   const work = (steps: WorkStep[]): TimelineItem => ({ kind: 'work', key: `work-${turn.key}`, startedAt: turn.startedAt, endedAt, calls, steps })
   // A turn with nothing to fold keeps its heading in place, so the timeline does not move when it ends.
-  if (!turn.parts.some((p) => p.kind === 'call' || p.kind === 'thought')) return [work([]), ...turn.parts.map((p) => (p.kind === 'reply' ? reply(p) : (p as AskItem | ApprovalItem | AgentItem | ChildItem)))]
+  if (!turn.parts.some((p) => p.kind === 'call' || p.kind === 'thought')) return [work([]), ...turn.parts.map((p) => (p.kind === 'reply' ? reply(p) : (p as AskItem | ApprovalItem | AgentItem | ChildItem | MediaItem)))]
   const replies = turn.parts.filter((p): p is Reply => p.kind === 'reply')
-  const rest = turn.parts.filter((p): p is AskItem | ApprovalItem | AgentItem | ChildItem => p.kind !== 'call' && p.kind !== 'reply' && p.kind !== 'thought')
+  const rest = turn.parts.filter((p): p is AskItem | ApprovalItem | AgentItem | ChildItem | MediaItem => p.kind !== 'call' && p.kind !== 'reply' && p.kind !== 'thought')
   const last = replies.at(-1)
   const steps = turn.parts.flatMap((p): WorkStep[] => {
     if (p.kind === 'call') return [{ kind: 'call', call: p.call }]

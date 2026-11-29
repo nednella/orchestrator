@@ -83,11 +83,12 @@ func (c *Commands) Show(_ context.Context, req ctl.Request) (string, error) {
 	}
 	caption := req.Opts["caption"]
 	if text := req.Opts["text"]; text != "" {
-		if _, err := c.store.AddText(id, text, caption, "agent"); err != nil {
+		item, err := c.store.AddText(id, text, caption, "agent")
+		if err != nil {
 			return "", err
 		}
 		c.changes.Changed(c.store, id, true)
-		return "filed as evidence", nil
+		return Filed(item), nil
 	}
 	if len(req.Args) != 1 {
 		return "", errors.New("show needs a file or text")
@@ -100,20 +101,24 @@ func (c *Commands) Show(_ context.Context, req ctl.Request) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err = c.store.AddImage(id, data, caption, "agent"); err != nil {
+	item, err := c.store.AddImage(id, data, caption, "agent")
+	if err != nil {
 		if len(data) > maxTextCard || !utf8.Valid(data) {
 			return "", fmt.Errorf("%s is neither a picture nor a text file under 64 KB", path)
 		}
 		if caption == "" {
 			caption = filepath.Base(path)
 		}
-		if _, err = c.store.AddText(id, string(data), caption, "agent"); err != nil {
+		if item, err = c.store.AddText(id, string(data), caption, "agent"); err != nil {
 			return "", err
 		}
 	}
 	c.changes.Changed(c.store, id, true)
-	return "filed as evidence", nil
+	return Filed(item), nil
 }
+
+// Filed is the answer of a tool that filed the item: the chat finds the item in the thread's evidence by this id.
+func Filed(item Evidence) string { return "filed as evidence " + item.ID }
 
 // readRegular reads the regular file at path, which allowedFile resolved. It opens the file once, refusing a symlink
 // at its last part, and reads the file it opened only if that is the file checked, so a swap after the check is refused.

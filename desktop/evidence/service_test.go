@@ -32,14 +32,21 @@ func TestShowFilesEvidence(t *testing.T) {
 		return h.AskTool(t, ctl.Request{Cmd: "show", Thread: s.ID, Args: args, Opts: opts})
 	}
 	before := h.Rec.CountAttention("evidence")
+	var answers []string
 	for _, resp := range []ctl.Response{show([]string{img}, map[string]string{"caption": "pixel"}), show([]string{note}, nil), show(nil, map[string]string{"text": "ran 40 tests", "caption": "tests"})} {
 		if !resp.OK {
 			t.Fatalf("response = %+v", resp)
 		}
+		answers = append(answers, resp.Out)
 	}
 	items := h.Evidence(s.ID)
 	if len(items) != 3 {
 		t.Fatalf("evidence = %+v", items)
+	}
+	for i, item := range items {
+		if want := "filed as evidence " + item.ID; strings.TrimSpace(answers[i]) != want {
+			t.Errorf("answer %d = %q, want %q", i, answers[i], want)
+		}
 	}
 	if items[0].Kind != "image" || items[0].Caption != "pixel" || items[0].Source != "agent" || !strings.HasPrefix(items[0].URL, "/media/main/evidence/") {
 		t.Errorf("image = %+v", items[0])
