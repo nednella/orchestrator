@@ -254,6 +254,12 @@ function forgetThread(id: string) {
   forgetScroll(id)
 }
 
+// forgetProjectState drops what the app keeps of a forgotten project under its name, so a project added again by that name
+// starts bare: its composer draft and mode, its issue filter and the digest it saw last.
+function forgetProjectState(name: string) {
+  for (const key of [draftKey(name), composerModeKey(name), filterKey(name), digestKey(name)]) removeStored(key)
+}
+
 // viewOf is the view that shows the thread, or with none the project's home.
 const viewOf = (id: string | null, project: string): View => (id ? { kind: 'thread', id } : { kind: 'home', project })
 
@@ -331,11 +337,11 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
   const waitingToasts = useRef(new Map<string, number>())
   // The threads whose delete runs, with the ids of their families.
   const deleting = useRef<Deleting>(new Map())
-  // The projects whose forget runs, by key, with the threads the forget holds in deleting.
-  const forgetting = useRef(new Map<string, string[]>())
+  // The projects whose forget runs, by key, with their names and the threads the forget holds in deleting.
+  const forgetting = useRef(new Map<string, { name: string; held: string[] }>())
   // endForget lets go of what the forget of the project holds: a thread it did not delete is the app's to keep again.
   const endForget = useCallback((key: string) => {
-    forgetting.current.get(key)?.forEach((id) => deleting.current.delete(id))
+    forgetting.current.get(key)?.held.forEach((id) => deleting.current.delete(id))
     forgetting.current.delete(key)
   }, [])
   const warningToasts = useRef(new Map<Warning['source'], { message: string; key: number }>())
@@ -635,7 +641,9 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
   useEffect(
     () =>
       on('forget:done', ({ project }) => {
+        const name = forgetting.current.get(project)?.name
         endForget(project)
+        if (name) forgetProjectState(name)
       }),
     [endForget],
   )
@@ -1002,7 +1010,8 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
       // The rows leave with the threads event; what the app keeps of each goes with its delete:done, and stays if the
       // forget is refused. A project that stays current is not entered again, so the view stays as it is.
       async forgetProject(key) {
-        forgetting.current.set(key, holdForget(deleting.current, key, [...threadsRef.current, ...sideChatsRef.current]))
+        const name = projectsRef.current.find((p) => p.key === key)?.name ?? ''
+        forgetting.current.set(key, { name, held: holdForget(deleting.current, key, [...threadsRef.current, ...sideChatsRef.current]) })
         let snap: Snapshot
         try {
           snap = await api.forgetProject(key)
