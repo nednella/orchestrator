@@ -126,6 +126,27 @@ func TestForgetKeepsAChildInAnotherProject(t *testing.T) {
 	}
 }
 
+func TestForgetDeletesASideChatBeforeItsThread(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	parent := talkedThread(t, h)
+	side := sideChat(t, h, parent.ID)
+	addProject(t, h)
+
+	if _, err := h.Threads().ForgetAndWait("main"); err != nil {
+		t.Fatal(err)
+	}
+	got := told(h, "delete:done", "id")
+	if i, j := slices.Index(got, side.ID), slices.Index(got, parent.ID); i < 0 || j < 0 || i > j {
+		t.Errorf("delete:done for %q, want the side chat %s before its thread %s", got, side.ID, parent.ID)
+	}
+	for _, id := range []string{side.ID, parent.ID} {
+		if !gone(t, h, id)() {
+			t.Errorf("thread %s is still there", id)
+		}
+	}
+}
+
 func TestForgetMovesTheCurrentProject(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
