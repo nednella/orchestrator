@@ -1336,10 +1336,9 @@ func (l *Lifecycle) planFor(ctx context.Context, t target, pr *PR, force, unchan
 		return p, fmt.Sprintf("git could not list the worktrees: %v", err)
 	case force:
 		return p, ""
-	case !t.made || !samePath(trees.byBranch[t.branch], w.Path):
-		return p, fmt.Sprintf("the worktree %s is not on %s", w.Path, t.branch)
-	case trees.rebasing[t.branch]:
-		return p, fmt.Sprintf("the worktree of %s is in the middle of a rebase", t.branch)
+	}
+	if reason := l.treeKept(t, w.Path, trees); reason != "" {
+		return p, reason
 	}
 	// Checked again after the fetch by unsafe, since a file may appear while it runs; this one lets a refusal that needs no
 	// network return without waiting for the fetch.
@@ -1366,6 +1365,35 @@ func (l *Lifecycle) planFor(ctx context.Context, t target, pr *PR, force, unchan
 		return p, fmt.Sprintf("Thread %s also works in this worktree", user)
 	}
 	return p, l.shellIn(ctx, t.proj.Key(), w.Path)
+}
+
+// treeKept says why the worktree at path is not one a clean-up of t may remove: it is not on the thread's branch, or it
+// is in the middle of a rebase. It is "" when neither.
+func (l *Lifecycle) treeKept(t target, path string, trees worktrees) string {
+	switch {
+	case !t.made || !samePath(trees.byBranch[t.branch], path):
+		return fmt.Sprintf("the worktree %s is not on %s", path, t.branch)
+	case trees.rebasing[t.branch]:
+		return fmt.Sprintf("the worktree of %s is in the middle of a rebase", t.branch)
+	}
+	return ""
+}
+
+// localKept says why the checks of a clean-up that need no network keep the worktree orchestrator made for t, "" when
+// none does or there is no worktree on disk. It fetches nothing, so commits not on origin are not looked for.
+func (l *Lifecycle) localKept(ctx context.Context, t target) string {
+	w, ok := l.threads.made.Of(t.proj.Key(), t.id)
+	if !ok || w.Removed != 0 || gone(w.Path) {
+		return ""
+	}
+	trees, err := l.worktrees(ctx, t.proj.Dir)
+	if err != nil {
+		return fmt.Sprintf("git could not list the worktrees: %v", err)
+	}
+	if reason := l.treeKept(t, w.Path, trees); reason != "" {
+		return reason
+	}
+	return l.uncommitted(ctx, t.proj.Dir, w.Path, t.branch)
 }
 
 // shellIn says why a shell keeps the worktree from a clean-up or a delete: one in it runs a command, or tmux could not

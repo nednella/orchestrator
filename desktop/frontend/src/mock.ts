@@ -956,10 +956,10 @@ export function createMock(params: URLSearchParams) {
 
   const deletePlan = (s: Thread): DeletePlan => {
     const refused = runningRefusal(s)
-    if (refused) return { worktrees: 0, children: [], refused }
+    if (refused) return { worktrees: 0, children: [], kept: '', refused }
     const taken = takenWorktrees(s)
     const children = descendants(s.id).filter((x) => x.state === 'settled').map((x) => x.title)
-    return { worktrees: taken.length, children, refused: '' }
+    return { worktrees: taken.length, children, kept: '', refused: '' }
   }
 
   const merging = threads.find((s) => s.cleanup === 'pending')

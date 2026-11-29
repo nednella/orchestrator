@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { deleteRequest } from './deleteThread.ts'
 
 const asleep = { title: '#7 work', branch: 'issue-7', state: 'settled' as const }
-const none = { worktrees: 0, children: [], refused: '' }
+const none = { worktrees: 0, children: [], kept: '', refused: '' }
 
 test('the body names the branch that stays', () => {
   const r = deleteRequest(asleep, none)
@@ -32,4 +32,9 @@ test('the box shows only when worktrees may go, unticked', () => {
   assert.equal(deleteRequest(asleep, none).checkbox, undefined)
   assert.deepEqual(deleteRequest(asleep, { ...none, worktrees: 1 }).checkbox, { label: 'Also delete its worktree', checked: true })
   assert.deepEqual(deleteRequest(asleep, { ...none, worktrees: 3 }).checkbox, { label: 'Also delete its 3 worktrees', checked: true })
+})
+
+test('a worktree a check keeps starts unticked with the reason under the box', () => {
+  const kept = 'Thread 7 keeps its worktree: the worktree of issue-7 has uncommitted changes'
+  assert.deepEqual(deleteRequest(asleep, { ...none, worktrees: 1, kept }).checkbox, { label: 'Also delete its worktree', hint: kept, checked: false })
 })

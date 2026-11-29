@@ -752,3 +752,29 @@ func TestDeleteKeptForLocalChangesFetchesNothing(t *testing.T) {
 		t.Error("origin was fetched before a refusal that needs no network")
 	}
 }
+
+func TestDeletePlanSaysWhyALocalChangeKeepsTheWorktree(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	s := issueThread(h, t, 7)
+	wt := s.Worktree
+	pushWork(t, wt)
+	putToSleep(t, h, s.ID)
+	if got := h.DeletePlan(s.ID); got.Worktrees != 1 || got.Kept != "" {
+		t.Fatalf("DeletePlan of a clean worktree = %+v, want one worktree and no reason", got)
+	}
+	if err := os.WriteFile(filepath.Join(wt, "notes.txt"), []byte("mine\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fetched := filepath.Join(t.TempDir(), "fetched")
+	gitIn(t, h.Dir, "config", "remote.origin.uploadpack", fmt.Sprintf("touch %s; git-upload-pack", fetched))
+
+	kept := fmt.Sprintf("Thread %d keeps its worktree: the worktree of issue-7 has uncommitted changes", s.N)
+	if got := h.DeletePlan(s.ID); got.Worktrees != 1 || got.Kept != kept {
+		t.Errorf("DeletePlan = %+v, want one worktree kept with %q", got, kept)
+	}
+	if exists(fetched) {
+		t.Error("DeletePlan fetched origin")
+	}
+}

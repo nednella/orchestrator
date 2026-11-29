@@ -1375,6 +1375,7 @@ func (s *Threads) isLive(id string) bool {
 type DeletePlan struct {
 	Worktrees int      `json:"worktrees"` // the worktrees orchestrator made for the thread and its descendants that are on disk and that the box would take, as a Delete counts them
 	Children  []string `json:"children"`  // the titles of the asleep descendants that go with the thread, nearest first
+	Kept      string   `json:"kept"`      // which worktree a check that needs no network keeps from a Delete with the box, and why; "" when none
 	Refused   string   `json:"refused"`   // why a Delete is refused now, as the Delete says it, as while a child runs; "" when it may start
 }
 
@@ -1386,7 +1387,12 @@ func (s *Threads) DeletePlan(id string) DeletePlan {
 	if err != nil {
 		return DeletePlan{Children: []string{}, Refused: err.Error()}
 	}
-	p := DeletePlan{Children: []string{}, Worktrees: s.familyWorktrees(s.context(), family).count()}
+	ctx := s.context()
+	trees := s.familyWorktrees(ctx, family)
+	p := DeletePlan{Children: []string{}, Worktrees: trees.count()}
+	if p.Worktrees > 0 {
+		p.Kept = s.keptNow(ctx, trees)
+	}
 	for _, d := range family[:len(family)-1] {
 		if !s.SideChat(d) {
 			p.Children = append(p.Children, s.titleOf(d))
@@ -1394,6 +1400,25 @@ func (s *Threads) DeletePlan(id string) DeletePlan {
 	}
 	slices.Reverse(p.Children)
 	return p
+}
+
+// keptNow says which worktree of trees a check that needs no network keeps from a Delete with the box, and why, "" when
+// none does. It looks at them in the order the Delete does and fetches nothing, so commits not on origin are left to
+// the Delete.
+func (s *Threads) keptNow(ctx context.Context, trees familyTrees) string {
+	if len(trees.kept) > 0 {
+		return fmt.Sprintf("Thread %d keeps its worktree: %s", s.Number(trees.kept[0].id), trees.kept[0].reason)
+	}
+	for _, id := range trees.own {
+		t, err := s.target(id)
+		if err != nil {
+			continue
+		}
+		if reason := s.life.localKept(ctx, t); reason != "" {
+			return fmt.Sprintf("Thread %d keeps its worktree: %s", s.Number(id), reason)
+		}
+	}
+	return ""
 }
 
 // OwnWorktree is the worktree orchestrator made for the thread id that only it uses, which a Delete may take with it; ""
