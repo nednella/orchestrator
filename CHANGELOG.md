@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.0](https://github.com/nednella/orchestrator/compare/v0.5.0...v0.6.0) (2026-11-29)
+
+
+### Features
+
+* **frontend:** show a thread's cost, tokens and memory as a table in its hover card ([5e0c4d8](https://github.com/nednella/orchestrator/commit/5e0c4d8072cea031a9bb8b05620f59f79990afeb))
+* **frontend:** show each thread's cost in its sidebar row ([eb8fb1e](https://github.com/nednella/orchestrator/commit/eb8fb1ec14235d1776de1687b55a9d6783ce6e4b))
+* **frontend:** show the model above the branch in the hover card ([aac1a89](https://github.com/nednella/orchestrator/commit/aac1a89295fc42a21262e911b12ea2a4008275c1))
+
+
+### Bug Fixes
+
+* **ui:** keep the light on the current project's tile ([b4421b2](https://github.com/nednella/orchestrator/commit/b4421b27b1eaa56a05336ccde75ab02e327ee5aa))
+
 ## [0.5.0](https://github.com/nednella/orchestrator/compare/v0.4.0...v0.5.0) (2026-11-29)
 
 
