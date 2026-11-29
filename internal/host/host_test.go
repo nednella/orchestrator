@@ -340,7 +340,13 @@ func fakeClaude(in io.Reader, out io.Writer, stdinLog string) {
 				held, interrupted := during(time.After(2 * time.Second))
 				if interrupted {
 					result(true)
-					ownTurn(held)
+					// Claude takes a moment to start the turn of the messages it holds, and an interrupt meanwhile
+					// stops that turn before it takes them in.
+					more, again := during(time.After(300 * time.Millisecond))
+					if again {
+						held = nil
+					}
+					ownTurn(append(held, more...))
 					continue
 				}
 				for _, h := range held {
@@ -1897,6 +1903,38 @@ func TestSendNowInterruptsAndDeliversFirst(t *testing.T) {
 	}
 	if err := SendNow(ctxT(t), h.socket, second); err == nil {
 		t.Fatal("SendNow of a delivered message was accepted")
+	}
+}
+
+func TestSendNowAfterTheTurnEndedKeepsTheMessage(t *testing.T) {
+	t.Parallel()
+	h := startHost(t)
+	events := subscribe(t, h.socket, 0)
+	waitKind(t, events, chat.KindInit)
+
+	sendMessage(t, h.socket, "slow")
+	waitKind(t, events, chat.KindMessage)
+	queued := sendMessage(t, h.socket, "next")
+	if err := SendNow(ctxT(t), h.socket, queued); err != nil {
+		t.Fatal(err)
+	}
+	waitKind(t, events, chat.KindTurnEnd)
+	if err := SendNow(ctxT(t), h.socket, queued); err != nil {
+		t.Fatalf("SendNow while Claude starts the queued message's turn = %v, want nil", err)
+	}
+	eventually(t, "the queued message taken in", func() bool { return index(logged(t, h.log), chat.KindUser, queued) >= 0 })
+	log := logged(t, h.log)
+	if index(log, chat.KindUnsent, queued) >= 0 {
+		t.Fatalf("log = %+v, want %s not logged unsent", log, queued)
+	}
+	interrupts := 0
+	for _, e := range log {
+		if e.Kind == chat.KindInterrupt {
+			interrupts++
+		}
+	}
+	if interrupts != 1 {
+		t.Fatalf("%d interrupts logged, want 1: the turn had ended, so Claude runs the message by itself", interrupts)
 	}
 }
 
