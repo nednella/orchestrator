@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
 	"github.com/nednella/orchestrator/desktop/threads"
@@ -316,5 +317,51 @@ func TestForgetRefusesANewThreadInTheProject(t *testing.T) {
 	eventually(t, "the forget to end", func() bool { return h.Rec.Count("forget:done") == 1 })
 	if got := h.Threads().ListOf("main"); len(got) != 0 {
 		t.Errorf("rows of main after the forget: %+v", got)
+	}
+}
+
+// refusedStart says whether err refuses a start in the project main, as a forget that runs does and the end of one
+// does: a start may come in either.
+func refusedStart(err error) bool {
+	return err != nil && (err.Error() == "Project main is being forgotten" || strings.HasPrefix(err.Error(), `No project "main"`))
+}
+
+// Not parallel: it puts a fake tmux on the process PATH.
+func TestForgetRefusesAStartThatArrivesAfterItEnds(t *testing.T) {
+	h := newHarness(t)
+	startIssueThread(h, t, 3)
+	proj := h.Threads().Current()
+	addProject(t, h)
+	tmux := newFakeTmux(t)
+	tmux.fail(t, "held-kill", true)
+	if _, err := h.Threads().Forget("main"); err != nil {
+		t.Fatal(err)
+	}
+	waiting := make(chan error, 1)
+	go func() {
+		_, _, err := h.Threads().CreateIssue(proj, "#3 again", "", 3, project.Action{Name: "Work"}, nil, "", threads.StartOptions{Later: true})
+		waiting <- err
+	}()
+	select {
+	case err := <-waiting:
+		t.Fatalf("the start of the issue did not wait for the delete of its thread: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	tmux.fail(t, "held-kill", false)
+	eventually(t, "the forget to end", func() bool { return h.Rec.Count("forget:done") == 1 })
+	if err := <-waiting; !refusedStart(err) {
+		t.Errorf("the start that waited for the delete = %v, want it refused", err)
+	}
+
+	gone := `No project "main"`
+
+	if _, err := h.Threads().Create(proj, "now", "", 0, thread.Supervised); err == nil || err.Error() != gone {
+		t.Errorf("a start that runs before it returns = %v, want %q", err, gone)
+	}
+	if _, _, err := h.Threads().CreateIssue(proj, "#4 later", "", 4, project.Action{Name: "Work"}, nil, "", threads.StartOptions{Later: true}); err == nil || err.Error() != gone {
+		t.Errorf("a start that is listed first = %v, want %q", err, gone)
+	}
+	if got := h.Threads().ListOf("main"); len(got) != 0 || listsProject(h, "main") {
+		t.Errorf("after the forget: rows of main %+v, main listed %v; want neither", got, listsProject(h, "main"))
 	}
 }
