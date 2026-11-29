@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { GitBranch, X } from 'lucide-react'
+import { GitBranch } from 'lucide-react'
 import { useOrchestrator, useOrchestratorSelector, useLatestOrchestrator } from '../OrchestratorContext'
 import { splitBranch } from '../branchLabel'
 import { approvalLine } from '../chatQuestions'
@@ -141,13 +141,6 @@ function ThreadRowView({ thread, needs, selected, cursor, menuRequest }: ThreadR
               ) : (
                 <span className="thread-age thread-dim justify-self-end text-label text-dim tabular-nums">
                   <LastActive at={thread.lastEventAt} />
-                </span>
-              )}
-              {selected && (
-                <span className="thread-actions relative z-[1] items-center justify-self-end">
-                  <button className="btn btn-ghost h-5 w-6 justify-center px-0" title="Close thread" aria-label="Close thread" onClick={() => a.showHome(thread.project)}>
-                    <X size={14} aria-hidden="true" />
-                  </button>
                 </span>
               )}
             </span>
