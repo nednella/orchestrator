@@ -53,10 +53,15 @@ test('lines keep their order', () => {
   assert.deepEqual(keys(thread(), 'Mac'), ['machine'])
 })
 
-test('the machine line carries the thread\'s memory out of the machine\'s', () => {
+test('the machine line carries the thread\'s cost and tokens before its memory', () => {
   const GB = 2 ** 30
-  const line = threadCardLines(thread({ memory: 0.2 * GB }), 'Mac', '', 36 * GB)[0]
-  assert.deepEqual([line.key, line.text, line.detail], ['machine', 'Mac', '0.2 GB of 36 GB memory'])
-  assert.equal(threadCardLines(thread({ memory: 0.2 * GB }), '', '')[0].text, '0.2 GB memory', 'no machine name: the memory alone')
-  assert.equal(threadCardLines(thread(), 'Mac', '', 36 * GB)[0].detail, undefined, 'no memory sampled: the name alone')
+  const line = threadCardLines(thread({ tokens: 1_200_000, cost: 1.234, memory: 0.2 * GB }), 'Mac', '', 36 * GB)[0]
+  assert.deepEqual(line.stats, [
+    { label: 'Cost', value: '~$1.23' },
+    { label: 'Tokens', value: '1.20M' },
+    { label: 'Memory', value: '0.2 GB', detail: 'of 36 GB' },
+  ])
+  assert.deepEqual(threadCardLines(thread({ memory: 0.2 * GB }), 'Mac', '')[0].stats, [{ label: 'Memory', value: '0.2 GB' }], 'no tokens yet: no cost')
+  assert.deepEqual(threadCardLines(thread({ memory: 0.2 * GB }), '', '')[0].text, '', 'no machine name: the table alone')
+  assert.equal(threadCardLines(thread(), 'Mac', '', 36 * GB)[0].stats, undefined, 'nothing measured: the name alone')
 })

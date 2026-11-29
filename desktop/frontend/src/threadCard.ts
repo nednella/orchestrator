@@ -1,10 +1,14 @@
 import { gigabytes } from './memory.ts'
+import { threadSpend, tokenCount } from './spend.ts'
 import type { PR, Thread } from './types.ts'
 
 export type CardIcon = 'machine' | 'git-branch' | 'git-pull-request' | 'git-pull-request-draft' | 'git-merge' | 'git-pull-request-closed' | 'circle-dot' | 'claude'
 
+// One row of the machine line's table: a figure of the thread's, with what it is out of in detail.
+export type CardStat = { label: 'Cost' | 'Tokens' | 'Memory'; value: string; detail?: string }
+
 // One line of the hover card: the model line carries the agent's own model and effort ids, which the card names.
-export type CardLine = { key: 'machine' | 'branch' | 'pr' | 'issue' | 'model'; icon: CardIcon; color?: string; text: string; detail?: string }
+export type CardLine = { key: 'machine' | 'branch' | 'pr' | 'issue' | 'model'; icon: CardIcon; color?: string; text: string; detail?: string; stats?: CardStat[] }
 
 const BRANCH_MAX = 32
 
@@ -26,11 +30,14 @@ export function middleTruncate(text: string, max: number): string {
 }
 
 // threadCardLines is what the hover card shows besides the title, in this order and each only with a value. The machine
-// line carries the thread's memory, out of the machine's when that is known.
+// line carries the thread's cost, its tokens and its memory, out of the machine's when that is known.
 export function threadCardLines(s: Thread, machine: string, issueTitle: string, machineMemory = 0): CardLine[] {
   const lines: CardLine[] = []
-  const memory = s.memory > 0 ? `${gigabytes(s.memory)}${machineMemory > 0 ? ` of ${gigabytes(machineMemory, 0)}` : ''} memory` : ''
-  if (machine || memory) lines.push({ key: 'machine', icon: 'machine', text: machine || memory, ...(machine && memory ? { detail: memory } : {}) })
+  const stats: CardStat[] = []
+  const spend = threadSpend(s)
+  if (spend) stats.push({ label: 'Cost', value: spend }, { label: 'Tokens', value: tokenCount(s.tokens) })
+  if (s.memory > 0) stats.push({ label: 'Memory', value: gigabytes(s.memory), ...(machineMemory > 0 ? { detail: `of ${gigabytes(machineMemory, 0)}` } : {}) })
+  if (machine || stats.length > 0) lines.push({ key: 'machine', icon: 'machine', text: machine, ...(stats.length > 0 ? { stats } : {}) })
   if (s.branch) lines.push({ key: 'branch', icon: 'git-branch', text: middleTruncate(s.branch, BRANCH_MAX) })
   if (s.pr) {
     const look = PR_LOOK[s.pr.state]

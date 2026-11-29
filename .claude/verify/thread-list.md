@@ -2,7 +2,7 @@
 
 ## What exists
 
-The left sidebar lists the project's threads as rows. A row shows the state icon, the title, the time since its last event (or how long it has worked) and, on a second line, the branch, memory, clean-up mark and goal; a settled row has Wake and Delete there, and a waiting row shows its question with the answer buttons. The row of the open thread is marked selected. A row has no close button: a click on the open row's title closes the thread and shows the project's Home, and the second click of a double-click does not. Pointing at a row for 600 ms shows the thread's hover card beside the sidebar.
+The left sidebar lists the project's threads as rows. A row shows the state icon, the title, the time since its last event (or how long it has worked) and, on a second line, the branch, the cost so far (`~$<cost>`, once the thread has used a token; its title gives the tokens), memory, clean-up mark and goal; a settled row has Wake and Delete there, and a waiting row shows its question with the answer buttons. The row of the open thread is marked selected. A row has no close button: a click on the open row's title closes the thread and shows the project's Home, and the second click of a double-click does not. Pointing at a row for 600 ms shows the thread's hover card beside the sidebar: the machine with a table of Cost, Tokens and Memory under it, then the model, branch, PR and issue.
 
 ## How a user reaches it
 
@@ -15,4 +15,5 @@ The rows are front-end only, so the mock (`npx vite` in `desktop/frontend`) show
 ## What goes wrong
 
 - A click on the open row's title closes it, so a click meant to hover or focus the selected row leaves the thread.
+- Every mock thread has tokens, so the mock never shows a row or a card without a cost.
 - The time and the working timer share the place at the row's right end: a change there must keep both visible on hover, on focus and under the list's keyboard cursor.

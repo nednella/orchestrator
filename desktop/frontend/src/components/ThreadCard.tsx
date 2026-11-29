@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useOrchestrator } from '../OrchestratorContext'
 import { EFFORTS, modelName } from '../model'
 import { threadCardLines } from '../threadCard'
+import type { CardLine, CardStat } from '../threadCard'
 import type { Thread } from '../types'
 import { ThreadCardLine } from './ThreadCardLine'
 
@@ -46,12 +47,41 @@ export function ThreadCard({ id, thread, anchor }: ThreadCardProps) {
       <div className="flex flex-col gap-1.5 text-small text-soft">
         {lines.map((line) => (
           <ThreadCardLine key={line.key} icon={line.icon} iconColor={line.color}>
-            {line.key === 'model' ? <ModelText model={line.text} effort={line.detail ?? ''} /> : <LineText text={line.text} detail={line.detail} />}
+            <LineContent line={line} />
           </ThreadCardLine>
         ))}
       </div>
     </div>,
     document.body,
+  )
+}
+
+type LineContentProps = { line: CardLine }
+
+function LineContent({ line }: LineContentProps) {
+  if (line.key === 'model') return <ModelText model={line.text} effort={line.detail ?? ''} />
+  if (line.stats) return <MachineText name={line.text} stats={line.stats} />
+  return <LineText text={line.text} detail={line.detail} />
+}
+
+type MachineTextProps = { name: string; stats: CardStat[] }
+
+function MachineText({ name, stats }: MachineTextProps) {
+  return (
+    <span className="flex flex-col gap-1">
+      {name && <span>{name}</span>}
+      <span className="grid grid-cols-[4rem_1fr] gap-y-0.5 tabular-nums">
+        {stats.map((stat) => (
+          <Fragment key={stat.label}>
+            <span className="text-dim">{stat.label}</span>
+            <span className={stat.label === 'Cost' ? 'text-ink' : undefined}>
+              {stat.value}
+              {stat.detail && <span className="text-dim"> {stat.detail}</span>}
+            </span>
+          </Fragment>
+        ))}
+      </span>
+    </span>
   )
 }
 
