@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.2.0](https://github.com/nednella/orchestrator/compare/v0.1.0...v0.2.0) (2026-11-29)
+
+
+### Features
+
+* **config:** always send a thread's message at once ([1cf3a40](https://github.com/nednella/orchestrator/commit/1cf3a409c17ad83adef4fdee0603e6b3d6a5ecae))
+* **config:** give each project a stored colour ([9b21830](https://github.com/nednella/orchestrator/commit/9b218308676555b09bd72124417173cbf548dabc))
+* **threads:** send images with a new thread's first message from Home ([3928404](https://github.com/nednella/orchestrator/commit/3928404bc67e126682ef3af3aa32b18c7f62d8bc))
+* **ui:** change a project's colour from its menu ([dc8f662](https://github.com/nednella/orchestrator/commit/dc8f662508e6ae8681d84d825da42cbed842b603))
+* **ui:** colour project tiles from the colour the config stores ([ec7a2f6](https://github.com/nednella/orchestrator/commit/ec7a2f6f052742431b8d3e9e1711fadcf22398b9))
+* **ui:** fold an answered question into one line that opens ([b82ab87](https://github.com/nednella/orchestrator/commit/b82ab8781cd1d7aa90c17d3be659d713a10925b6))
+* **ui:** label project tiles with the first and last letters of the name ([65b3f1f](https://github.com/nednella/orchestrator/commit/65b3f1f15b367359f09de966ac0f918134efd372))
+* **ui:** show a working light on project tiles ([85dddc3](https://github.com/nednella/orchestrator/commit/85dddc33b9b202990e949f6ec1d4a9f6670a2e54))
+* **ui:** show how long the thinking row has run ([b2c7306](https://github.com/nednella/orchestrator/commit/b2c73069e14e59112c54e904acb49beb0066fbd3))
+* **ui:** show the media an agent files as a card in its chat ([41cc2e9](https://github.com/nednella/orchestrator/commit/41cc2e9daa3933529ba3c9e2f8d0cb6604916d0e))
+* **ui:** show thread counts on a project tile's hover card ([61dd031](https://github.com/nednella/orchestrator/commit/61dd031a220682e5d2bbf1132cba5b7a8c92217e))
+
+
+### Bug Fixes
+
+* **host:** keep a queued message when Send now comes after the turn ended ([e6b169f](https://github.com/nednella/orchestrator/commit/e6b169f9165a3f2ce10117af3c018bdab19ef0bc))
+* **threads:** refuse a delete before its confirm while a child runs ([53a91dc](https://github.com/nednella/orchestrator/commit/53a91dc2a5e918e52d4e065d7905b0c254b0f3ee))
+* **ui:** hold the stop while a Send now's messages wait for Claude ([7b6448b](https://github.com/nednella/orchestrator/commit/7b6448bdad107c501685b761f753aac225838c93))
+* **ui:** show a question preview that is bare html as a page ([1a44c08](https://github.com/nednella/orchestrator/commit/1a44c08bf2226a8a9e6e29fd5457e8e53889a676))
+* **ui:** show a Send now's messages as sent until Claude takes them in ([36812f7](https://github.com/nednella/orchestrator/commit/36812f7c8c25e78174b0e0f912f58e9cdd6097ac))
+
 ## 0.1.0 (2026-11-28)
 
 
