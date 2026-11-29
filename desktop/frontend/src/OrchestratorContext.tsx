@@ -8,6 +8,7 @@ import { answeredLate, forgetPicks } from './chatQuestions'
 import { forgetScroll } from './chatScroll'
 import { forgetPick } from './filesView'
 import { forgetSideChatState } from './sideChatStore'
+import { forgetPendingImages } from './pendingImagesStore'
 import { back, current, forward, goneAgent, goneFrom, NO_HISTORY, projectOf, prune, push, stepTo, threadOf } from './navHistory'
 import type { History, Known, View } from './navHistory'
 import { forgetPanel } from './panelStore'
@@ -244,6 +245,7 @@ function forgetThread(id: string) {
   removeStored(draftSeenKey(id))
   forgetPanel(id)
   forgetSideChatState(id)
+  forgetPendingImages(id)
   forgetChat(id)
   forgetOpened(id)
   forgetPicks(id)

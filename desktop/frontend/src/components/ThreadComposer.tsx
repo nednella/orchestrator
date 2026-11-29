@@ -67,7 +67,7 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
   const latestReply = useRef(reply)
   latestReply.current = reply
   const [sending, setSending] = useState(false)
-  const pending = usePendingImages()
+  const pending = usePendingImages(id)
   const [caret, setCaret] = useState({ before: '', after: '' })
   const [cursor, setCursor] = useState(-1)
   const [dismissed, setDismissed] = useState(false)

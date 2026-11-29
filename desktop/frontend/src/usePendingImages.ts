@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useOrchestrator } from './OrchestratorContext'
 import { imageFiles, readImage } from './images'
 import type { PreviewImage } from './images'
+import { pendingImagesOf, setPendingImages, usePendingImagesOf } from './pendingImagesStore'
 
 export type PendingImages = {
   images: PreviewImage[]
@@ -12,23 +13,26 @@ export type PendingImages = {
   restore(images: PreviewImage[]): void
 }
 
-// The images pasted, dropped or picked for a note or a message, held until it is sent.
-export function usePendingImages(): PendingImages {
+// The images pasted, dropped or picked for a note or a message, held until it is sent. A thread's are held for that
+// thread, so they outlive its composer.
+export function usePendingImages(thread?: string): PendingImages {
   const { report } = useOrchestrator('report')
-  const [images, setImages] = useState<PreviewImage[]>([])
+  const [own, setOwn] = useState<PreviewImage[]>([])
+  const held = usePendingImagesOf(thread)
+  const update = (change: (list: PreviewImage[]) => PreviewImage[]) => (thread === undefined ? setOwn(change) : setPendingImages(thread, change(pendingImagesOf(thread))))
   return {
-    images,
+    images: thread === undefined ? own : held,
     attach(data) {
       const files = imageFiles(data)
       if (files.length === 0) return false
       report(async () => {
         const read = await Promise.all(files.map(readImage))
-        setImages((list) => [...list, ...read])
+        update((list) => [...list, ...read])
       })
       return true
     },
-    remove: (preview) => setImages((list) => list.filter((i) => i.preview !== preview)),
-    clear: () => setImages([]),
-    restore: (taken) => setImages((list) => [...taken, ...list]),
+    remove: (preview) => update((list) => list.filter((i) => i.preview !== preview)),
+    clear: () => update(() => []),
+    restore: (taken) => update((list) => [...taken, ...list]),
   }
 }
