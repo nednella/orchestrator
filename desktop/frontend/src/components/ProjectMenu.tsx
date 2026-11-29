@@ -1,6 +1,8 @@
 import { ChevronRight } from 'lucide-react'
 import { useOrchestrator } from '../OrchestratorContext'
 import { api } from '../api'
+import { confirmed } from '../confirm'
+import { forgetRequest } from '../forgetProject'
 import { tileHue, tileStyle } from '../projectTile'
 import type { Project } from '../types'
 import type { Point } from '../useFloatingAt'
@@ -10,7 +12,7 @@ import { ProjectColorMenu } from './ProjectColorMenu'
 type ProjectMenuProps = { project: Project; color: string; at: Point; onPreview(color: string): void; onClose(): void }
 
 export function ProjectMenu({ project, color, at, onPreview, onClose }: ProjectMenuProps) {
-  const { projects, switchProject, setUpProject, report } = useOrchestrator('projects', 'switchProject', 'setUpProject', 'report')
+  const { projects, switchProject, setUpProject, forgetProject, report } = useOrchestrator('projects', 'switchProject', 'setUpProject', 'forgetProject', 'report')
   const used = projects.filter((p) => p.key !== project.key).map((p) => p.color)
 
   const setUp = async () => {
@@ -37,6 +39,7 @@ export function ProjectMenu({ project, color, at, onPreview, onClose }: ProjectM
           ),
           submenu: (props) => <ProjectColorMenu {...props} project={project} used={used} onPreview={onPreview} onPick={(next) => report(() => api.setProjectColor(project.key, next))} />,
         },
+        projects.length > 1 && { label: 'Forget project', separated: true, danger: true, run: () => report(() => confirmed(forgetRequest(project.name, project.key), () => forgetProject(project.key))) },
       ]}
     />
   )

@@ -1449,6 +1449,32 @@ export function createMock(params: URLSearchParams) {
       if (!next) throw 'No such project'
       return switchTo(next)
     },
+    // ForgetProject acts as the projects service does: the only project is refused; otherwise the project and its threads
+    // leave at once, each thread's delete finishes after, and the project that is current is shown.
+    ForgetProject: async (key: string) => {
+      const gone = data.find((p) => p.name === key)
+      if (!gone) throw 'No such project'
+      if (data.length === 1) throw `${gone.name} is the only project`
+      const busy = threads.find((x) => x.project === gone.name && x.cleanup === 'pending')
+      if (busy) throw `Thread ${busy.n} is being cleaned up; forget the project when that ends`
+      const family = threads.filter((x) => x.project === gone.name)
+      family.forEach(dropSideChats)
+      for (const x of family) {
+        if (x.start) clearTimeout(starts.get(x.id))
+        else if (x.state !== 'settled') chats.end(x.id, 'settle')
+        deleted.add(x.id)
+        servers.delete(x.id)
+        threads.splice(threads.indexOf(x), 1)
+      }
+      data.splice(data.indexOf(gone), 1)
+      const snap = switchTo(current === gone ? data[0] : current)
+      emit('projects', snap.projects)
+      setTimeout(() => {
+        family.forEach((x) => emit('delete:done', { id: x.id, project: gone.name }))
+        emit('forget:done', { project: gone.name })
+      }, 0)
+      return snap
+    },
     PickFolder: async () => delay('/Users/me/Documents/notes-app'),
     AddProjectDir: async (dir: string, create: boolean) => {
       const path = mockFolder(dir)

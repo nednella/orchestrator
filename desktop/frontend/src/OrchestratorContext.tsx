@@ -117,6 +117,8 @@ type OrchestratorActions = {
   switchProject(name: string, homeUnlessRemembered?: boolean): Promise<void>
   // addProject opens the folder as a project; with create it makes the folder first.
   addProject(dir: string, create?: boolean): Promise<void>
+  // forgetProject drops the project and its threads, and shows the project that is current after it; the deletes finish after.
+  forgetProject(key: string): Promise<void>
   // createProject makes a project from a name, opens it and focuses its composer, and publishes it to GitHub in the
   // background when asked. It says whether the project was made.
   createProject(name: string, publish: boolean): Promise<boolean>
@@ -616,6 +618,14 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
   )
   useEffect(
     () =>
+      on('forget:refused', ({ project, error }) => {
+        const name = projectsRef.current.find((p) => p.key === project)?.name
+        pushToast({ tone: 'error', text: name ? `${name}: ${error}` : error })
+      }),
+    [pushToast],
+  )
+  useEffect(
+    () =>
       on('delete:done', ({ id }) => {
         const family = deleting.current.get(id) ?? [id]
         deleting.current.delete(id)
@@ -973,6 +983,9 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
       },
       async addProject(dir, create = false) {
         await enterFrom(api.addProjectDir(dir, create))
+      },
+      async forgetProject(key) {
+        await enterFrom(api.forgetProject(key))
       },
       async createProject(name, publish) {
         let created: NewProject

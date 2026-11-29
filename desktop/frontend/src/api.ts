@@ -32,6 +32,7 @@ type Backend = {
   SwitchProject(name: string): Promise<Snapshot>
   PickFolder(): Promise<string>
   AddProjectDir(dir: string, create: boolean): Promise<Snapshot>
+  ForgetProject(key: string): Promise<Snapshot>
   NewProjectOptions(): Promise<NewProjectOptions>
   GitHubOwner(): Promise<string>
   ListFolders(path: string): Promise<FolderListing>
@@ -149,7 +150,7 @@ declare global {
 
 // The Go side binds one service per package; window.go.<namespace>.Service.<Method>.
 const namespaces = {
-  projects: ['Snapshot', 'SwitchProject', 'PickFolder', 'AddProjectDir', 'NewProjectOptions', 'GitHubOwner', 'ListFolders', 'CreateProject', 'PublishProject', 'SetUpProject', 'SetProjectColor'],
+  projects: ['Snapshot', 'SwitchProject', 'PickFolder', 'AddProjectDir', 'ForgetProject', 'NewProjectOptions', 'GitHubOwner', 'ListFolders', 'CreateProject', 'PublishProject', 'SetUpProject', 'SetProjectColor'],
   threads: ['NewThread', 'RetryThreadStart', 'CancelThreadStart', 'SettleThread', 'DeleteThread', 'DeletePlan', 'Servers', 'Changes', 'PullRequests', 'Viewer', 'StopServer', 'OpenServer', 'WakeThread', 'SetAccess', 'SetFast', 'SetEffort', 'OpenInEditor', 'OpenProjectInEditor', 'OpenFileInEditor', 'RevealInFinder', 'ForkThread', 'SideChatDelete', 'RenameThread', 'TypeInto', 'RefreshPRs', 'AckPR', 'Cleanup', 'Cleanups', 'ShellNew', 'ShellClose', 'Memory', 'DefaultModel'],
   chat: ['ChatHistory', 'ChatWatch', 'ChatUnwatch', 'ChatSend', 'SideChatStart', 'ChatInterrupt', 'ChatSendNow', 'ChatAnswer', 'ChatAnswerInput', 'ChatPending', 'ChatFiles', 'RewindFilesOffer', 'RewindPreview', 'RewindTo', 'RewindOff', 'ProjectFiles', 'ProjectCommands', 'ChatReadFile', 'ChatReadImage', 'ProjectReadFile', 'ChatReadOutside', 'ChatFileChips', 'ChatFileTree', 'ProjectFileTree', 'ChatFileDir', 'ProjectFileDir'],
   terminal: ['TermOpen', 'TermWrite', 'TermResize', 'TermClose'],
@@ -219,6 +220,7 @@ export const api = {
   // pickFolder is the native folder picker; '' when the user cancels it.
   pickFolder: () => backend.PickFolder(),
   addProjectDir: (dir: string, create = false) => backend.AddProjectDir(dir, create),
+  forgetProject: (key: string) => backend.ForgetProject(key),
   newProjectOptions: () => backend.NewProjectOptions(),
   // githubOwner is the login gh is signed in as, '' when it is not.
   githubOwner: () => backend.GitHubOwner(),

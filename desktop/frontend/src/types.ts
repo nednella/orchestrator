@@ -557,6 +557,10 @@ export type EventMap = {
   'delete:refused': { id: string; project: string; error: string }
   // 'delete:done' says a delete that had started is finished: the thread and its descendants are gone.
   'delete:done': { id: string; project: string }
+  // 'forget:refused' says a forget that had started was refused, with the reason; the project is back on the list.
+  'forget:refused': { project: string; error: string }
+  // 'forget:done' says a forget that had started is finished: the project and its threads are gone.
+  'forget:done': { project: string }
   awake: boolean
   memory: Memory
   network: { online: boolean }
