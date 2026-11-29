@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { formatWorked, resultLines, toolBody, toolSummary } from './chatTools.ts'
+import type { ToolCall } from './chatTimeline.ts'
+import { callsLabel, callsState, formatWorked, resultLines, toolBody, toolSummary } from './chatTools.ts'
 
 const folder = '/work/shop'
 
@@ -123,4 +124,45 @@ test('a result shows its first 20 lines until all are asked for', () => {
   assert.equal(clipped.shown.split('\n').length, 20)
   assert.equal(resultLines(text, true).shown, text)
   assert.equal(resultLines('one', false).total, 1)
+})
+
+const call = (tool: string, input: unknown, more: Partial<ToolCall> = {}): ToolCall => ({ id: `${tool}-${JSON.stringify(input)}`, tool, input, result: '', error: false, ...more })
+
+test('one call names itself', () => {
+  assert.equal(callsLabel([call('Bash', { description: 'Find the config file', command: 'grep -n x' })], '/w'), 'Find the config file')
+  assert.equal(callsLabel([call('Bash', { command: 'ls -la\npwd' })], '/w'), 'ls -la')
+  assert.equal(callsLabel([call('Bash', {})], '/w'), 'Run')
+  assert.equal(callsLabel([call('Read', { file_path: '/w/src/a.ts' })], '/w'), 'Read src/a.ts')
+  assert.equal(callsLabel([call('Edit', { file_path: '/w/b.ts', old_string: 'a', new_string: 'b' })], '/w'), 'Edit b.ts +1 −1')
+})
+
+test('several calls are counted by kind, in order', () => {
+  const calls = [
+    call('Bash', { command: 'ls' }),
+    call('Read', { file_path: '/w/a.ts' }),
+    call('Bash', { command: 'pwd' }),
+    call('Edit', { file_path: '/w/a.ts', old_string: 'a', new_string: 'b' }),
+    call('Edit', { file_path: '/w/a.ts', old_string: 'c', new_string: 'd' }),
+    call('Grep', { pattern: 'x' }),
+  ]
+  assert.equal(callsLabel(calls, '/w'), 'Ran 2 commands · Read 1 file · Edited 1 file · Searched 1 time')
+})
+
+test('other tools are counted together', () => {
+  assert.equal(callsLabel([call('mcp__x__y', { a: 1 }), call('mcp__x__y', { a: 2 }), call('Bash', { command: 'ls' })], '/w'), '2 other calls · Ran 1 command')
+  assert.equal(callsLabel([call('mcp__x__y', { a: 1 }), call('Read', { file_path: '/w/a.ts' })], '/w'), '1 other call · Read 1 file')
+})
+
+test('the line is red when a call failed or was denied', () => {
+  const ok = call('Bash', { command: 'ls' })
+  assert.equal(callsState([ok, call('Bash', { command: 'x' }, { error: true })], false).failed, true)
+  assert.equal(callsState([ok, call('Bash', { command: 'y' }, { answer: 'deny' })], false).failed, true)
+  assert.equal(callsState([ok], false).failed, false)
+})
+
+test('the line spins only while the turn runs', () => {
+  const waiting = call('Bash', { command: 'sleep 9' }, { result: null })
+  assert.equal(callsState([waiting], true).running, true)
+  assert.equal(callsState([waiting], false).running, false)
+  assert.equal(callsState([call('Bash', { command: 'ls' })], true).running, false)
 })

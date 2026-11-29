@@ -1,5 +1,6 @@
 // Which folds and tool calls of a chat the reader has opened, kept outside the rows so that they stay open when the
-// list lets go of a row or a turn folds. Keys are a turn's or a call's id, never a row's key.
+// list lets go of a row or a turn folds. Keys are a turn's, a call's or a thought's id, or `calls:` and the id of a run's
+// first call, never a row's key.
 const keptThreads = 20
 const opened = new Map<string, Set<string>>()
 

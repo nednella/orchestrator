@@ -1,4 +1,5 @@
 import { firstLine } from './chatTimeline.ts'
+import type { ToolCall } from './chatTimeline.ts'
 
 export type ToolIconName = 'terminal' | 'file' | 'compose' | 'search' | 'external' | 'agent' | 'check' | 'model' | 'more'
 export type ToolSummary = { icon: ToolIconName; title: string; detail: string }
@@ -64,6 +65,37 @@ export function toolSummary(tool: string, input: unknown, folder: string): ToolS
   const mcp = /^mcp__(.+?)__(.+)$/.exec(tool)
   if (mcp) return { icon: 'model', title: `${mcp[1]} · ${mcp[2]}`, detail: '' }
   return { icon: 'more', title: tool, detail: clip(JSON.stringify(input ?? {}), detailLimit) }
+}
+
+type CallGroup = { verb: string; noun: string }
+const ran: CallGroup = { verb: 'Ran', noun: 'command' }
+const read: CallGroup = { verb: 'Read', noun: 'file' }
+const edited: CallGroup = { verb: 'Edited', noun: 'file' }
+const searched: CallGroup = { verb: 'Searched', noun: 'time' }
+const groups: Record<string, CallGroup> = { Bash: ran, Read: read, Edit: edited, MultiEdit: edited, Write: edited, Grep: searched, Glob: searched, WebSearch: searched }
+
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+
+// callsLabel is the one line a run of tool calls shows: a lone call's own summary, else how many of each kind it made,
+// in the order they came. Reads and edits count the files they touched.
+export function callsLabel(calls: ToolCall[], folder: string): string {
+  if (calls.length === 1) {
+    const { icon, title, detail } = toolSummary(calls[0].tool, calls[0].input, folder)
+    if (calls[0].tool === 'Bash') return str(asInput(calls[0].input).description) || detail || title
+    return icon === 'more' || detail === '' ? title : `${title} ${detail}`
+  }
+  const kinds = new Map<CallGroup | null, Set<string>>()
+  for (const c of calls) {
+    const group = groups[c.tool] ?? null
+    const key = group === read || group === edited ? str(asInput(c.input).file_path) : c.id
+    kinds.set(group, (kinds.get(group) ?? new Set<string>()).add(key))
+  }
+  return [...kinds].map(([g, keys]) => (g ? `${g.verb} ${count(keys.size, g.noun)}` : count(keys.size, 'other call'))).join(' · ')
+}
+
+// callsState is whether a run of calls still works, which only a turn that runs can, and whether one failed or was denied.
+export function callsState(calls: ToolCall[], running: boolean): { running: boolean; failed: boolean } {
+  return { running: running && calls.some((c) => c.result === null), failed: calls.some((c) => c.error || c.answer === 'deny') }
 }
 
 // toolBody is what an opened call shows of its input: the lines an edit changes, or else the text.
