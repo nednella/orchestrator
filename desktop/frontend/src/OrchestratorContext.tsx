@@ -137,7 +137,6 @@ type OrchestratorActions = {
   digestToNote(itemId: string): Promise<void>
   dismissDigestItem(itemId: string): Promise<void>
   markDigestSeen(): void
-  ackPR(id: string): Promise<void>
   openPR(thread: Thread): Promise<void>
   typeInto(id: string, text: string): Promise<void>
   answer(id: string, request: string, allow: boolean, reason?: string): Promise<void>
@@ -1060,9 +1059,6 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
       },
       async refreshPRs() {
         await api.refreshPRs()
-      },
-      async ackPR(id) {
-        await api.ackPR(id)
       },
       async openPR(thread) {
         if (!thread.pr) throw 'This thread has no pull request yet'
