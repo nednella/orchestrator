@@ -6,6 +6,7 @@ import { splitBranch } from '../branchLabel'
 import { approvalLine } from '../chatQuestions'
 import { confirmDelete } from '../confirm'
 import { gigabytes, memoryNote } from '../memory'
+import { threadSpend, tokenCount } from '../spend'
 import { clickCloses } from '../threadClick'
 import { threadGoal, workingSinceOf } from '../threads'
 import type { Thread } from '../types'
@@ -45,6 +46,7 @@ function ThreadRowView({ thread, needs, selected, cursor, menuRequest }: ThreadR
   const settled = thread.state === 'settled'
   const branch = splitBranch(thread.branch)
   const workingSince = workingSinceOf(thread, needs)
+  const spend = threadSpend(thread)
 
   // The request this row has answered: a row that mounts, or gets the cursor back, with an old one does not open.
   const answered = useRef(menuRequest)
@@ -74,7 +76,7 @@ function ThreadRowView({ thread, needs, selected, cursor, menuRequest }: ThreadR
   }, [cursor, showCard, closeCard])
 
   const askDelete = () => a.report(() => confirmDelete(thread, () => latest().threads, a.deleteThread))
-  const line2 = settled || thread.branch !== '' || thread.memory > 0 || threadGoal(thread) !== null || thread.cleanup === 'blocked' || thread.cleanup === 'ask'
+  const line2 = settled || thread.branch !== '' || spend !== '' || thread.memory > 0 || threadGoal(thread) !== null || thread.cleanup === 'blocked' || thread.cleanup === 'ask'
 
   return (
     <div
@@ -158,12 +160,20 @@ function ThreadRowView({ thread, needs, selected, cursor, menuRequest }: ThreadR
                   </span>
                 </>
               )}
+              {spend && (
+                <span
+                  className="relative z-[1] flex-none cursor-default whitespace-nowrap text-dim tabular-nums"
+                  title={`${tokenCount(thread.tokens)} tokens so far, estimated at API list prices`}
+                >
+                  {thread.branch ? `· ${spend}` : spend}
+                </span>
+              )}
               {thread.memory > 0 && (
                 <span
                   className="relative z-[1] flex-none cursor-default whitespace-nowrap text-dim tabular-nums"
                   title={`The agent, every process under it, what it started that left its terminal, and its agent-browser. ${memoryNote}`}
                 >
-                  {thread.branch ? `· ${gigabytes(thread.memory)}` : gigabytes(thread.memory)}
+                  {thread.branch || spend ? `· ${gigabytes(thread.memory)}` : gigabytes(thread.memory)}
                 </span>
               )}
             </span>

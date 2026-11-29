@@ -1,3 +1,5 @@
+import type { Thread } from './types.ts'
+
 // short keeps three figures at most, as a figure card shows them: "412M", "4.4M".
 export function tokenCount(n: number, short = false): string {
   if (n < 1000) return String(n)
@@ -12,4 +14,9 @@ export function tokenCount(n: number, short = false): string {
 export function dollars(cost: number): string {
   if (cost > 0 && cost < 0.01) return '<$0.01'
   return `$${cost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+// threadSpend is a thread's cost so far, estimated at API list prices, or '' before it has used a token.
+export function threadSpend(thread: Pick<Thread, 'tokens' | 'cost'>): string {
+  return thread.tokens > 0 ? `~${dollars(thread.cost)}` : ''
 }
