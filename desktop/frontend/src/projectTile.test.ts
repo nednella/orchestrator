@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { tileLabels } from './projectTile.ts'
+import { tileHue, tileLabels, tileStyle } from './projectTile.ts'
 
 test('a tile shows the first and last letters of the name', () => {
   assert.deepEqual(tileLabels(['orchestrator', 'api', 'docs']), ['OR', 'AI', 'DS'])
@@ -19,4 +19,15 @@ test('a later project whose pair is taken gets the next free fallback', () => {
 
 test('a tile does not take the name of another project, and runs out of letters into numbers', () => {
   assert.deepEqual(tileLabels(['axb', 'ab', 'axxb']), ['AX', 'AB', 'A0'])
+})
+
+test('a tile has the hue of its colour or the hue the config holds, and a grey has none', () => {
+  assert.equal(tileHue('teal'), 195)
+  assert.equal(tileHue('145'), 145)
+  assert.equal(tileHue('0'), 0)
+  assert.equal(tileHue('steel'), null)
+  assert.equal(tileHue('360'), null)
+  assert.equal(tileHue(''), null)
+  assert.deepEqual(tileStyle('145'), { '--tile-hue': 145 })
+  assert.deepEqual(tileStyle('silver'), {})
 })

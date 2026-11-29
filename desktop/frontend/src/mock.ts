@@ -5,11 +5,12 @@ import { mockChat } from './mockChat'
 import { branchFromTitle, freeBranch } from './branch'
 import { EFFORTS, effortsOf, supportsFast } from './model'
 import { folderName } from './projectPath'
+import { PROJECT_COLORS } from './projectTile'
 import type { Access, BrowserState, Changes, ChatImage, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, Digest, DigestItem, DigestSchedule, EventMap, Evidence, Issue, LightTheme, Ledger, LedgerRow, Limits, Memory, Note, BranchStatus, Place, PR, Project, Release, RepoPull, RepoPulls, Server, Thread, PromptSend, Settings, Snapshot, State, ThemeSetting, UpdateState, UsageRow, WorkRow } from './types'
 
 type Handler = (payload: never) => void
 
-type ProjectData = { name: string; dir: string; repo: string; notes: Note[]; issues: Issue[]; cleanups: Cleanup[]; needsSetup?: boolean }
+type ProjectData = { name: string; dir: string; repo: string; color?: string; notes: Note[]; issues: Issue[]; cleanups: Cleanup[]; needsSetup?: boolean }
 
 const minute = 60_000
 const day = 86_400_000
@@ -156,6 +157,13 @@ export function createMock(params: URLSearchParams) {
     { name: 'orchestrator', dir: '~/code/orchestrator', repo: 'nednella/orchestrator', notes: seedNotes(noteTexts.slice(0, 3)), issues: unsorted(buildIssues('nednella/orchestrator')), cleanups: [], needsSetup: true },
     { name: 'scratch', dir: '~/scratch', repo: '', notes: [], issues: [], cleanups: [] },
   ]
+  // A colour no other project uses and not avoid, at random, or any but avoid when none is left, as the registry picks.
+  function freeColor(self: ProjectData | null, avoid = ''): string {
+    const unused = PROJECT_COLORS.filter((c) => c !== avoid && !data.some((p) => p !== self && p.color === c))
+    const pool = unused.length > 0 ? unused : PROJECT_COLORS.filter((c) => c !== avoid)
+    return pool[Math.floor(Math.random() * pool.length)]
+  }
+  for (const p of data) p.color = freeColor(p)
   let current = data[0]
   let nextN = 1
   let nextIssue = 460
@@ -234,7 +242,7 @@ export function createMock(params: URLSearchParams) {
   }
 
   function projectView(p: ProjectData): Project {
-    return { key: p.name, name: p.name, dir: p.dir, repo: p.repo }
+    return { key: p.name, name: p.name, dir: p.dir, repo: p.repo, color: p.color ?? '' }
   }
 
   function currentNotes(): Note[] {
@@ -761,7 +769,7 @@ export function createMock(params: URLSearchParams) {
     const base = dir.slice(dir.lastIndexOf('/') + 1)
     let name = base
     for (let n = 2; data.some((p) => p.name === name); n++) name = `${base}-${n}`
-    data.push({ name, dir, repo: '', notes: [], issues: [], cleanups: [], needsSetup: true })
+    data.push({ name, dir, repo: '', color: freeColor(null), notes: [], issues: [], cleanups: [], needsSetup: true })
     const snap = switchTo(data[data.length - 1])
     emit('projects', snap.projects)
     return snap

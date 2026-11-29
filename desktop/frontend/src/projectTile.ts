@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react'
+
 // The label of each project's tile, in the rail's order: the first and last letters of its name, or the next free
 // fallback when an earlier project has that pair or another project is named it.
 export function tileLabels(names: string[]): string[] {
@@ -15,4 +17,24 @@ export function tileLabels(names: string[]): string[] {
     taken.add(label)
     return label
   })
+}
+
+// The hue of each colour a project's tile can have that is not a grey. Each is a gradient of the tokens
+// --project-tile-from-* and --project-tile-to-*, as a hue of the owner's own is.
+const PROJECT_HUES: Record<string, number> = { teal: 195, cyan: 212, sky: 230, blue: 250, indigo: 270, violet: 290, purple: 308, magenta: 328 }
+
+// The colours a project's tile can have, in the order the menu offers them, as project.Colors in Go names them.
+export const PROJECT_COLORS = [...Object.keys(PROJECT_HUES), 'steel', 'silver']
+
+// tileHue is the hue of a tile's colour: a colour's own, or a hue of the owner's, which the config keeps as its
+// degrees. A grey, and no colour, have none.
+export function tileHue(color: string): number | null {
+  if (color in PROJECT_HUES) return PROJECT_HUES[color]
+  return /^\d{1,3}$/.test(color) && Number(color) < 360 ? Number(color) : null
+}
+
+// tileStyle gives a tile with a hue the hue its gradient is made of.
+export function tileStyle(color: string): CSSProperties {
+  const hue = tileHue(color)
+  return hue === null ? {} : ({ '--tile-hue': hue } as CSSProperties)
 }

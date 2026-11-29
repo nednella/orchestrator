@@ -148,6 +148,8 @@ export type Project = {
   name: string
   dir: string
   repo: string
+  // The colour of its tile, one of PROJECT_COLORS or a hue from 0 to 359; '' for a project the config does not hold.
+  color: string
 }
 
 // ModelChoice is a model and an effort; '' where nothing sets one.

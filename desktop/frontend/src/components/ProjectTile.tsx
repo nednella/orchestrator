@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useOrchestrator } from '../OrchestratorContext'
+import { tileHue, tileStyle } from '../projectTile'
 import type { Project } from '../types'
 import type { Point } from '../useFloatingAt'
 import { ProjectMenu } from './ProjectMenu'
@@ -14,11 +15,14 @@ export function ProjectTile({ project, label, waiting }: ProjectTileProps) {
   return (
     <>
       <button
-        className="btn btn-ghost relative h-9 w-9 flex-none justify-center px-0 font-semibold"
+        className="project-tile"
         title={needs > 0 ? `${project.name}, ${needs} waiting` : project.name}
         aria-label={needs > 0 ? `${project.name}, ${needs} waiting` : project.name}
         aria-current={selected ? 'location' : undefined}
         data-selected={selected}
+        data-color={project.color}
+        data-hue={tileHue(project.color) ?? undefined}
+        style={tileStyle(project.color)}
         data-rail-item
         onClick={() => report(() => switchProject(project.name, true))}
         onContextMenu={(e) => {
@@ -32,6 +36,7 @@ export function ProjectTile({ project, label, waiting }: ProjectTileProps) {
           setMenuAt({ x: box.left + 12, y: box.bottom })
         }}
       >
+        <span className="project-tile-fill" />
         {label}
         {needs > 0 && <span className="dot absolute top-1 right-1" data-state="waiting" />}
       </button>
