@@ -392,3 +392,41 @@ func TestForgetRefusesAStartThatArrivesAfterItEnds(t *testing.T) {
 		t.Errorf("after the forget: rows of main %+v, main listed %v; want neither", got, listsProject(h, "main"))
 	}
 }
+
+// Not parallel: it puts a fake tmux on the process PATH.
+func TestForgetThatFailsBringsTheProjectBack(t *testing.T) {
+	h := newHarness(t)
+	live, err := h.StartThread("live", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addProject(t, h)
+	tmux := newFakeTmux(t)
+	tmux.slowKill(t, "20")
+	done := make(chan error, 1)
+	go func() {
+		_, err := h.Threads().ForgetAndWait("main")
+		done <- err
+	}()
+	eventually(t, "the forget held in the stop of its thread", tmux.killWaits)
+	if listsProject(h, "main") || inList(h.Threads().List(), live.ID) {
+		t.Fatalf("while the forget runs: main listed %v, its thread listed %v; want neither", listsProject(h, "main"), inList(h.Threads().List(), live.ID))
+	}
+
+	tmux.releaseKill(t)
+	if err := <-done; err == nil {
+		t.Fatal("the forget went through, though the stop of its thread failed")
+	}
+	if got := told(h, "forget:refused", "project"); !slices.Equal(got, []string{"main"}) {
+		t.Errorf("forget:refused for %q, want main once", got)
+	}
+	if n := h.Rec.Count("forget:done"); n != 0 {
+		t.Errorf("forget:done sent %d times for a refused forget", n)
+	}
+	if !listsProject(h, "main") || !configHas(t, h, "main") {
+		t.Errorf("after the refusal: main listed %v, in the config %v; want both", listsProject(h, "main"), configHas(t, h, "main"))
+	}
+	if !inList(h.Threads().List(), live.ID) || !tmuxHas(h, live.ID) {
+		t.Errorf("after the refusal the thread is listed %v, runs %v; want both", inList(h.Threads().List(), live.ID), tmuxHas(h, live.ID))
+	}
+}
