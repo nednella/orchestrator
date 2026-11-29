@@ -256,7 +256,7 @@ projects:
 
 func TestSaveDropsRetiredModelKeys(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	original := "session_model: haiku\nsession_effort: low\n# keep\nprojects:\n  - name: api\n    directory: /srv/api\n    session_model: opus\n    session_effort: high\n    note_command: x\n"
+	original := "session_model: haiku\nsession_effort: low\n# keep\nprojects:\n  - name: api\n    directory: /srv/api\n    session_model: opus\n    session_effort: high\n    pr_review_command: /a {n}\n    pr_review_drafts: true\n    pr_checks_command: /b {n}\n    pr_conflict_command: /c {n}\n    note_command: x\n"
 	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -268,8 +268,10 @@ func TestSaveDropsRetiredModelKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(path)
-	if strings.Contains(string(got), "session_model") || strings.Contains(string(got), "session_effort") {
-		t.Errorf("the saved file kept a retired key:\n%s", got)
+	for _, key := range []string{"session_model", "session_effort", "pr_review_command", "pr_review_drafts", "pr_checks_command", "pr_conflict_command"} {
+		if strings.Contains(string(got), key) {
+			t.Errorf("the saved file kept the retired key %s:\n%s", key, got)
+		}
 	}
 	if !strings.Contains(string(got), "# keep") || !strings.Contains(string(got), "note_command: x") {
 		t.Errorf("the saved file lost other settings:\n%s", got)

@@ -1438,7 +1438,7 @@ func TestWorkingThreadKeepsItsWorktree(t *testing.T) {
 
 func TestHeldWakeKeepsTheWorktree(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	s := waitingWithHeldReview(t, h)
 	wt := s.Worktree
@@ -1460,7 +1460,7 @@ func TestHeldWakeKeepsTheWorktree(t *testing.T) {
 	if got := stateOf(h, s.ID); got != "waiting" || !exists(wt) {
 		t.Errorf("state %q, worktree there %v", got, exists(wt))
 	}
-	if strings.Contains(sentTo(t, h, s.ID), "/address-review") {
+	if strings.Contains(sentTo(t, h, s.ID), "new comment") {
 		t.Error("the held prompt went out while the thread waits on the owner")
 	}
 }

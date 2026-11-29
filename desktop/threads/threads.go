@@ -3451,7 +3451,7 @@ func (s *Threads) awaitCleanup(id string) {
 }
 
 // HoldsTold says whether a message a thread told the thread id is held for it, or held prompts are being given to it
-// now, a PR command among them: each starts a turn once it goes. It takes mu.
+// now, a PR update among them: each starts a turn once it goes. It takes mu.
 func (s *Threads) HoldsTold(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

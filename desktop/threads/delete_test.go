@@ -213,7 +213,7 @@ func TestDeletedThreadRefusesMessages(t *testing.T) {
 	})
 
 	t.Run("a PR review wakes nothing", func(t *testing.T) {
-		h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+		h := apptest.New(t)
 		s := startIssueThread(h, t, 12)
 		h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
 		h.RefreshPRs()

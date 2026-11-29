@@ -230,7 +230,7 @@ func TestForkKeepsFolderAccessAndModel(t *testing.T) {
 
 func TestForkDoesNotTakeOverThePR(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_review_command: \"/address-review {n}\"\n"})
+	h := apptest.New(t)
 	repoFixture(t, h)
 	src, err := h.Threads().Create(h.Threads().Current(), "#12 work", "", 12, thread.Supervised)
 	if err != nil {
@@ -260,7 +260,7 @@ func TestForkDoesNotTakeOverThePR(t *testing.T) {
 	h.RefreshPRs()
 	eventually(t, "the review on the source's stdin", func() bool {
 		users := userLines(t, h, src.ID)
-		return len(users) == 1 && strings.Contains(users[0], "/address-review 12")
+		return len(users) == 1 && strings.Contains(users[0], "new comment")
 	})
 	time.Sleep(300 * time.Millisecond)
 	if users := userLines(t, h, fork.ID); len(users) != 0 {
