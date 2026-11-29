@@ -42,9 +42,9 @@ test('a side chat opens as a tab of its own, beside the views', () => {
 })
 
 test('letters open their views, and S starts a side chat', () => {
-  const keys: [string, string][] = [['n', 'notes'], ['F', 'files'], ['i', 'issues'], ['p', 'pulls'], ['B', 'browser'], ['m', 'media'], ['w', 'news'], ['t', 'terminal'], ['s', 'sideChat'], ['S', 'sideChat']]
+  const keys: [string, string][] = [['n', 'notes'], ['F', 'files'], ['i', 'issues'], ['p', 'pulls'], ['B', 'browser'], ['m', 'media'], ['t', 'terminal'], ['s', 'sideChat'], ['S', 'sideChat']]
   for (const [key, view] of keys) assert.equal(targetForKey(key), view, key)
-  for (const key of ['a', 'e', 'Enter', 'ArrowDown', '1', '']) assert.equal(targetForKey(key), null, `${key}: no view`)
+  for (const key of ['a', 'e', 'w', 'Enter', 'ArrowDown', '1', '']) assert.equal(targetForKey(key), null, `${key}: no view`)
 })
 
 test('the width keeps 360 px of chat and is never under 360 px', () => {

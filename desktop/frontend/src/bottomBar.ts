@@ -1,4 +1,4 @@
-export type BarButtonId = 'settings' | 'pulls' | 'issues' | 'usage'
+export type BarButtonId = 'settings' | 'pulls' | 'issues' | 'usage' | 'news'
 
 export type BarButton = { id: BarButtonId; label: string }
 
@@ -7,6 +7,7 @@ export const BAR_BUTTONS: readonly BarButton[] = [
   { id: 'pulls', label: 'Pull requests' },
   { id: 'issues', label: 'Issues' },
   { id: 'usage', label: 'Usage' },
+  { id: 'news', label: 'News' },
 ]
 
 const BUTTON = 32
