@@ -44,9 +44,15 @@ case " $* " in
   *" kill-session "*)
     if [ -e %[1]s/fail-kill ]; then echo "no server running" >&2; exit 1; fi
     if [ -e %[1]s/fail-slow-kill ]; then
+      touch %[1]s/kill-waits
       n=$(( $(cat %[1]s/fail-slow-kill) * 10 ))
       while [ "$n" -gt 0 ] && [ -e %[1]s/fail-slow-kill ]; do sleep 0.1; n=$((n - 1)); done
       if [ ! -e %[1]s/fail-slow-kill ]; then echo "released" >&2; exit 1; fi
+    fi
+    if [ -e %[1]s/fail-held-kill ]; then
+      touch %[1]s/kill-waits
+      n=600
+      while [ "$n" -gt 0 ] && [ -e %[1]s/fail-held-kill ]; do sleep 0.05; n=$((n - 1)); done
     fi ;;
 esac
 exec %[2]s "$@"
@@ -74,7 +80,10 @@ func (f fakeTmux) releaseKill(t *testing.T) {
 	}
 }
 
-// fail makes the named call ("new", "list", "issue", "access" or "kill") fail; "slow-new" makes a thread's new-session wait a second, "slow-shell" a shell's, and "new-shell" fails the new-session of a shell, or work again. "slow-list" makes list-sessions
+// killWaits says whether a kill-session has begun to wait, for slowKill or "held-kill".
+func (f fakeTmux) killWaits() bool { return exists(filepath.Join(f.dir, "kill-waits")) }
+
+// fail makes the named call ("new", "list", "issue", "access" or "kill") fail; "slow-new" makes a thread's new-session wait a second, "slow-shell" a shell's, "held-kill" makes every kill-session wait until it is turned off, at most 30 s, and then kill, and "new-shell" fails the new-session of a shell, or work again. "slow-list" makes list-sessions
 // answer late with what tmux held when it was asked.
 func (f fakeTmux) fail(t *testing.T, call string, on bool) {
 	t.Helper()

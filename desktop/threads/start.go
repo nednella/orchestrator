@@ -176,11 +176,14 @@ func (s *Threads) startLater(st *starting) (Thread, error) {
 	return Thread{}, nil
 }
 
-// forgottenStart refuses a start in a project a Forget runs for, which has counted the threads it deletes already. It
-// needs mu.
+// forgottenStart refuses a start in a project a Forget runs for, which has counted the threads it deletes already, and
+// in one no longer known, as one a Forget has ended for after the start found it. It needs mu.
 func (s *Threads) forgottenStart(proj project.Project) error {
 	if _, ok := s.forgetting[proj.Key()]; ok {
 		return fmt.Errorf("Project %s is being forgotten", proj.Name)
+	}
+	if !slices.ContainsFunc(s.projects(), func(p project.Project) bool { return p.Key() == proj.Key() }) {
+		return fmt.Errorf("No project %q", proj.Name)
 	}
 	return nil
 }
