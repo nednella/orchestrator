@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0](https://github.com/nednella/orchestrator/compare/v0.4.0...v0.5.0) (2026-11-29)
+
+
+### Features
+
+* **desktop:** show the app's version beside its name in the sidebar ([b50204d](https://github.com/nednella/orchestrator/commit/b50204d80033f7494e1cfab680f81fd13922ffb6))
+* **frontend:** open News expanded from the bottom bar ([55e7d46](https://github.com/nednella/orchestrator/commit/55e7d468fda23640930a33b597d2901ff5ea66fa))
+* **settings:** show the app's version and updates in About ([67b7567](https://github.com/nednella/orchestrator/commit/67b7567299048e9e806a1af8d595d29b7880fbe1))
+
+
+### Bug Fixes
+
+* **desktop:** drop the close button from the open thread's row ([0941371](https://github.com/nednella/orchestrator/commit/0941371666cc43b8064431fac492348c25341af1))
+
 ## [0.4.0](https://github.com/nednella/orchestrator/compare/v0.3.0...v0.4.0) (2026-11-29)
 
 
