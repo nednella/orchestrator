@@ -72,6 +72,10 @@ func TestForgetDeletesTheProjectsThreads(t *testing.T) {
 	}
 	eventually(t, "the thread asleep", func() bool { return stateOf(h, asleep.ID) == "settled" })
 	other := addProject(t, h)
+	made := filepath.Join(h.State, "data", "main", "worktrees.json")
+	if data, _ := os.ReadFile(made); !strings.Contains(string(data), asleep.ID) {
+		t.Fatalf("worktrees.json has no record of the thread before the forget: %s", data)
+	}
 
 	if _, err := h.Threads().ForgetAndWait("main"); err != nil {
 		t.Fatal(err)
@@ -84,6 +88,9 @@ func TestForgetDeletesTheProjectsThreads(t *testing.T) {
 	}
 	if !exists(asleep.Worktree) {
 		t.Error("the worktree went")
+	}
+	if data, _ := os.ReadFile(made); strings.Contains(string(data), asleep.ID) {
+		t.Errorf("worktrees.json still has the record of the deleted thread: %s", data)
 	}
 	if got := gitIn(t, h.Dir, "branch", "--list", asleep.Branch); !strings.Contains(got, asleep.Branch) {
 		t.Errorf("the branch %s went: %q", asleep.Branch, got)
