@@ -2,7 +2,7 @@
 
 ## What exists
 
-A thread shows its chat in the centre instead of its terminal: a column of the user's messages (right, in a raised box), Claude's replies as markdown, and small centred lines for notices, work, approvals, questions and plans (the cards for these come later). The list is virtualised. A thread opens at the bottom, follows a streaming reply while the reader is at the bottom (within 48 px), and stops following when the reader scrolls up; a "Jump to latest" pill then shows once new items arrive below. Each thread keeps where it was left, in memory, for the latest 20 threads.
+A thread shows its chat in the centre instead of its terminal: a column of the user's messages (right, in a raised box), Claude's replies as markdown, and small centred lines for notices, work, approvals, questions and plans (the cards for these come later). The list is virtualised. A thread opens at the bottom, follows a streaming reply while the reader is at the bottom (within 48 px), and stops following when the reader scrolls up; a "Jump to latest" pill then shows once new items arrive below. Each thread keeps where it was left, in memory, for the latest 20 threads. A turn's steps show as a rail: each thought (hollow dot, its first paragraph, a click opens the whole block) or message (solid dot) with the tool calls after it as one line ("Ran 2 commands · Read 1 file", red when a call failed, spinning while one runs, a click opens a row per call); the live thought has an orange dot. A finished turn folds the rail under "Worked for", and a subagent card shows its steps the same way.
 
 ## How a user reaches it
 
@@ -10,7 +10,7 @@ Click a thread in the left sidebar, such as `#444 checkout route`. Selecting it 
 
 ## How to drive it
 
-`npx vite` in `desktop/frontend` serves the front end on `mock.ts`; add `?longchat` for a thread of about 500 items, and `?chatcases` to make `Where do we set the cache headers?` a thread with an empty chat and `#326 cart rounding` one whose chat log cannot be read. The scroll element is `section[data-panel="terminal"] .overflow-y-auto`, its rows carry `data-index`, the pill is `.chat-jump`. In `vite dev`, `(await import('/src/api.ts')).api.chatSend(id, text)` streams a mock reply over a second (it denies the waiting approval first).
+`npx vite` in `desktop/frontend` serves the front end on `mock.ts`; add `?longchat` for a thread of about 500 items, and `?chatcases` to make `Where do we set the cache headers?` a thread with an empty chat and `#326 cart rounding` one whose chat log cannot be read. The scroll element is `section[data-panel="terminal"] .overflow-y-auto`, its rows carry `data-index`, the pill is `.chat-jump`. In `vite dev`, `(await import('/src/api.ts')).api.chatSend(id, text)` streams a mock reply over a second (it denies the waiting approval first). A message with `tools` runs three calls first, `slow` streams over eight seconds, so the live thought can be caught, and `agents` starts two subagents.
 
 ## What goes wrong
 
@@ -18,3 +18,4 @@ Click a thread in the left sidebar, such as `#444 checkout route`. Selecting it 
 - Opening a thread under strict mode must still land at the bottom: the virtualizer writes its old offset when it takes its scroll element back.
 - A scroll set from code fires a scroll event like a user's, so setting `scrollTop` up stops the follow.
 - Check all three themes.
+- A rail line that starts in empty space: a run of calls with no thought before it has no dot and no line.

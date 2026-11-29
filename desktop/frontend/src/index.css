@@ -1330,6 +1330,55 @@
     border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
   }
 
+  .chat-rail {
+    display: flex;
+    flex-direction: column;
+    padding: 0.25rem 0;
+  }
+
+  /* A beat's line runs from under its dot to just above the next beat's dot. */
+  .chat-beat {
+    position: relative;
+    display: grid;
+    grid-template-columns: 0.5625rem minmax(0, 1fr);
+    column-gap: 0.625rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .chat-beat:not(:last-child, .is-bare)::before {
+    content: '';
+    position: absolute;
+    top: 1.05rem;
+    bottom: -0.1rem;
+    left: calc(0.28125rem - 0.5px);
+    width: 1px;
+    background: var(--border-strong);
+  }
+
+  .chat-beat-mark {
+    display: flex;
+    height: 1lh;
+    align-items: center;
+  }
+
+  .chat-beat-dot {
+    width: 0.5625rem;
+    height: 0.5625rem;
+    border: 1.5px solid var(--text-dim);
+    border-radius: 9999px;
+  }
+
+  .chat-beat-dot.is-note {
+    border-color: var(--text);
+    background: var(--text);
+  }
+
+  .chat-beat-dot.is-live {
+    border-color: var(--claude-mark);
+    background: var(--claude-mark);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--claude-mark) 25%, transparent);
+  }
+
   /* The band is the text's box and 4.5rem more on each side, masked to a 4.5rem window at its start. It moves its own
      width to the right while the copy in it moves the same back, so only the window sweeps over the text. */
   .chat-shimmer {

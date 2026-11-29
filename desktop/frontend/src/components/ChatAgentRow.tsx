@@ -57,7 +57,7 @@ export const ChatAgentRow = memo(function ChatAgentRow({ thread, id, description
         </button>
       </div>
       {open && (
-        <div className="mb-2 ml-1.5 border-l border-line pl-3.5">
+        <div className="mb-2 ml-1.5">
           <ChatSteps thread={thread} steps={steps} running={running} folder={folder} />
           {result && (
             <div className={`py-1 text-small ${state === 'failed' ? 'text-danger' : 'text-ink'}`}>
