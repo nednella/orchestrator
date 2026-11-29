@@ -205,6 +205,9 @@ func (a *App) Start(ctx context.Context) error {
 	a.ctx.Store(&ctx)
 	a.cancel.Store(&cancel)
 	a.browsers.StopStrays()
+	if err := a.registry.AssignColors(); err != nil {
+		a.warn.Report("config", err.Error())
+	}
 	go a.events.Load()
 	if err := a.threads.Run(ctx); err != nil {
 		return err

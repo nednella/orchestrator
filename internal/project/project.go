@@ -28,6 +28,7 @@ func (p Project) RemoveWorktree() string { return cmp.Or(p.CleanupCommand, Defau
 type Project struct {
 	Name           string    `yaml:"name"`
 	Dir            string    `yaml:"directory"`
+	Color          string    `yaml:"color,omitempty"`               // the colour of the project's tile, one of Colors; the app picks a free one when unset
 	QueueSections  []Section `yaml:"queue_sections,omitempty"`      // the groups of the queue, each with the actions that start a thread
 	OnNote         string    `yaml:"note_command,omitempty"`        // typed into a thread started from a note; {text} is the note, the note itself when unset
 	Send           string    `yaml:"prompt_send,omitempty"`         // auto (the default) sends what a thread starts with at once; manual waits for Enter
@@ -451,6 +452,7 @@ func editInPlace(seq *yaml.Node, p Project) int {
 	entry := seq.Content[i]
 	keys := len(entry.Content)
 	syncCleanup(entry, p.CleanupMode)
+	syncScalar(entry, "color", p.Color, nil)
 	syncScalar(entry, "prompt_send", p.Send, nil)
 	syncScalar(entry, "browser_enabled", formatBool(p.Browser), nil)
 	syncScalar(entry, "digest_schedule", p.Digest, nil)
