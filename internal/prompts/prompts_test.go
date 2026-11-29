@@ -18,13 +18,13 @@ func TestPromptsKeepTheirText(t *testing.T) {
 		hash string
 	}{
 		{"browser", Browser(), "ee5bb9bca797cba998bff5c6ef1fada011bd7b84e2f6fffd45b5d6910724dc3c"},
-		{"base", Base(), "3b6d5a90720d57953b5ce14e39165eb50b0caba7d096da9b402bed72ea44784e"},
+		{"base", Base(), "692239a168c7d70a1301a0a85ffbe41ca0578fde786a84943607d5a0265c57c8"},
 		{"read", Read(), "2585aa2b08aed1e04cdc23b85176eb3fb2404c68976f5eaf6b392eb6f8ba3901"},
 		{"write", Write(), "365407ce10e7cabecacc60ab90fe2618d4613eafe381f0f406b689c16534f2dd"},
 		{"access change", AccessChange("{note}", "{text}"), "088dd3fcc91874a1aaa0160b3521171aad9b93c6643a71407757e3f1d4e3be39"},
 		{"issue", Issue(42), "ea4ddd27e79814f2443addb311b319ff80b014a5f03b48b480ce3424190c32ba"},
 		{"fork", Fork("{title}"), "a71c570ca134236eb223adace70649cdfc97d0d7a8d752550a39181cf58bf1a5"},
-		{"child", Child("{parent}"), "3c69c5660bda43e9295b40772144ddf68e3d9f9af4deaf9ad650fa47feb41c30"},
+		{"child", Child("{parent}"), "5a8e3af026a29476fdb8545d82ec8734aa12dd4d64fa89d2b95d4e502f296fc9"},
 		{"delegated", Delegated("{parent}", "{task}"), "33d23894bfa78c17800aff168a9a33e918afdf8acc4edb07e492b01209e2c27a"},
 		{"from thread", FromThread("{title}", "{id}", "{text}"), "92c5efbfeb4efed58314ba6e8fbee1efdf2d9647e82d07e9c4aa456c4918011b"},
 		{"setup brief", SetupBrief(), "dbd7b8ad1607c2f8932c67d8a2a6b8a1b0b9716f0ae465e1a4d132bef9d484ae"},
@@ -228,10 +228,10 @@ func TestToolTextsNameTheTools(t *testing.T) {
 
 func TestBaseIsASlimBlockForEveryThread(t *testing.T) {
 	got := Base()
-	if n := len(strings.Fields(got)); n < 150 || n > 250 {
-		t.Errorf("Base has %d words, want 150 to 250", n)
+	if n := len(strings.Fields(got)); n < 150 || n > 300 {
+		t.Errorf("Base has %d words, want 150 to 300", n)
 	}
-	for _, want := range []string{"Ordinary coding needs none of them", "when the owner asks", "`AskUserQuestion`", "`preview`", "Never commit on the default branch", "Never make a worktree", "`APPLICATION_PROMPT:`", "TMPDIR"} {
+	for _, want := range []string{"Ordinary coding needs none of them", "when the owner asks", "`AskUserQuestion`", "`preview`", "Never commit on the default branch", "Never make a worktree", "never push a branch for another pull request", "`APPLICATION_PROMPT:`", "TMPDIR"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Base lacks %q", want)
 		}

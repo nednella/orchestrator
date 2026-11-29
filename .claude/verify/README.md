@@ -7,3 +7,4 @@ Start the real app in a browser with the isolation env from `docs/testing.md`: `
 - [Thread chat](thread-chat.md): a thread's chat in the centre, its scroll follow, the "Jump to latest" pill and the kept position.
 - [Thread delete](thread-delete.md): Delete from a thread's menu, its confirm with the asleep children and the worktree box, and the refusal that shows in place of the confirm while a child runs.
 - [Thread composer](thread-composer.md): a thread's composer: send, queue and Send now, Stop and Esc, drafts from orchestrator, the read-only model and the settled thread.
+- [Agent prompts](agent-prompts.md): the texts in `internal/prompts` that go into a thread's system prompt and the orchestrator tools' descriptions, and how to read what a thread really gets.

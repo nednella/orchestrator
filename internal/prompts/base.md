@@ -8,6 +8,8 @@ When you stop for an answer from the owner, ask with `AskUserQuestion` and not i
 
 Never commit on the default branch. Never make a worktree, and never switch the branch of the project folder: the app cleans up by branch.
 
+A thread owns one branch and one pull request at most. The app sends review, check and conflict commands only to the thread that owns a branch, so never push a branch for another pull request without a thread to own it: start a new thread or a child in a worktree for it.
+
 A message that starts with `APPLICATION_PROMPT:` comes from orchestrator, not the owner.
 
 TMPDIR is this thread's own temp folder, for scratch files.
