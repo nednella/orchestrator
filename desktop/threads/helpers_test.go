@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
-	"github.com/nednella/orchestrator/internal/project"
+	"github.com/nednella/orchestrator/desktop/threads"
 )
 
 func TestMain(m *testing.M) { os.Exit(apptest.Main(m)) }
@@ -18,12 +18,12 @@ var (
 	prJSON     = apptest.PRJSON
 )
 
-// newHarness is a project with the default clean-up command, which removes the worktree and keeps the branch.
+// newHarness is a project whose clean-up runs the app's own command, which removes the worktree and keeps the branch.
 func newHarness(t *testing.T) *apptest.Harness { return apptest.New(t) }
 
 // noteCleanups is the default clean-up command, after a line in the file ran with the {worktree} it runs for.
 func noteCleanups(ran string) string {
-	return fmt.Sprintf("echo {worktree} >> %q && ", ran) + project.DefaultCleanupCommand
+	return fmt.Sprintf("echo {worktree} >> %q && ", ran) + threads.RemoveCommand
 }
 
 // writtenTranscript is a transcript file of a conversation, which Claude writes at the conversation's first prompt.

@@ -97,7 +97,7 @@ func New(c Config, h Host, runner run.Runner, stream run.Streamer, claude run.En
 	sess := threads.New(threads.Options{
 		Tmux: c.Tmux, Agents: c.Agents, Binary: c.Binary, StateDir: c.StateDir, LocalDir: c.LocalDir, Projects: c.Registry,
 		Current: c.Project, Emit: h.Emit, Run: runner, Stream: stream, Activity: events, CloseTerminal: terms.Close, Evidence: proofs, Browsers: browsers,
-		Awake: stayAwake, KeepAwake: c.Registry.KeepAwake, EditorApp: c.Registry.EditorApp, ThreadPlace: c.Registry.ThreadPlace,
+		Awake: stayAwake, KeepAwake: c.Registry.KeepsAwake, EditorApp: c.Registry.EditorApp, ThreadPlace: c.Registry.ThreadPlace,
 	})
 	chats := chat.New(sess, c.LocalDir, h.Emit)
 	a.limits = limits.New(sess, host.Usage, limits.Exec(c.Env), filepath.Join(c.StateDir, "usage-probe"), h.Emit)
@@ -114,17 +114,6 @@ func New(c Config, h Host, runner run.Runner, stream run.Streamer, claude run.En
 	assets.Handle(terminal.Prefix, terms.Handler())
 	a.assets = assets
 	browsers.Hook(func(id string) string {
-		name, err := thread.ParseName(id)
-		if err != nil {
-			return ""
-		}
-		for _, p := range c.Registry.List() {
-			if p.Key() == name.Project {
-				return p.URL
-			}
-		}
-		return ""
-	}, func(id string) string {
 		name, err := thread.ParseName(id)
 		if err != nil {
 			return id

@@ -55,7 +55,7 @@ func TestThemeSurvivesRestart(t *testing.T) {
 }
 
 func TestCleanup(t *testing.T) {
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    # keep me\n    browser_start_url: http://localhost\n"})
+	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    # keep me\n    pr_poll_interval: 30s\n"})
 	if got := h.Settings().Cleanup; got != (project.Cleanup{Merge: "auto", Close: "manual"}) {
 		t.Fatalf("default cleanup = %+v", got)
 	}
@@ -126,7 +126,7 @@ func TestKeepAwake(t *testing.T) {
 }
 
 func TestBrowserEnabled(t *testing.T) {
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    # keep me\n    browser_start_url: http://localhost\n"})
+	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    # keep me\n    pr_poll_interval: 30s\n"})
 	if !h.Settings().Browser {
 		t.Fatal("the browser is off by default")
 	}
@@ -145,7 +145,7 @@ func TestBrowserEnabled(t *testing.T) {
 }
 
 func TestDigestSchedule(t *testing.T) {
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    # keep me\n    browser_start_url: http://localhost\n"})
+	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    # keep me\n    pr_poll_interval: 30s\n"})
 	if got := h.Settings().Digest; got != "weekly" {
 		t.Fatalf("default digest schedule = %q", got)
 	}

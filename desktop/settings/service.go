@@ -56,7 +56,7 @@ type Settings struct {
 	DarkAccent   string          `json:"darkAccent"`     // the dark appearance's accent as #rrggbb; "" is the theme's own
 	LightAccent  string          `json:"lightAccent"`    // the light appearance's accent as #rrggbb; "" is the theme's own
 	TextScale    float64         `json:"textScale"`      // a multiple of the default text size
-	KeepAwake    bool            `json:"keepAwake"`      // hold off idle sleep while a thread works, for projects that do not say otherwise
+	KeepAwake    bool            `json:"keepAwake"`      // hold off idle sleep while a thread works
 	Cleanup      project.Cleanup `json:"cleanup"`        // the current project's: auto or manual, for merge and close
 	Browser      bool            `json:"browserEnabled"` // the current project's threads get the browser and evidence commands
 	Digest       string          `json:"digestSchedule"` // the current project's: weekly or off
@@ -172,7 +172,7 @@ func (s *Service) SetTextScale(scale float64) (Settings, error) {
 	return s.saved(s.store.SetTextScale(scale))
 }
 
-// SetKeepAwake saves whether a working thread holds off idle sleep. A project's own setting still wins.
+// SetKeepAwake saves whether a working thread holds off idle sleep.
 func (s *Service) SetKeepAwake(on bool) (Settings, error) {
 	return s.saved(s.store.SetKeepAwake(on))
 }

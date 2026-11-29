@@ -319,7 +319,7 @@ func (i *Issues) Start(ctx context.Context, proj project.Project, number int, ac
 		if !ok {
 			return threads.Thread{}, threads.Kept, fmt.Errorf("issue #%d has no action %q", number, action)
 		}
-		return i.threads.CreateIssue(proj, fmt.Sprintf("#%d %s", number, is.Title), act.Render(number, is.Title, proj.BranchFor(number)), number, act, is.Labels, handover, o)
+		return i.threads.CreateIssue(proj, fmt.Sprintf("#%d %s", number, is.Title), act.Render(number, is.Title, project.IssueBranch(number)), number, act, is.Labels, handover, o)
 	}
 	return threads.Thread{}, threads.Kept, fmt.Errorf("issue #%d is not open in this project", number)
 }

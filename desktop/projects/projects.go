@@ -95,18 +95,6 @@ func (r *Registry) List() []project.Project {
 	return slices.DeleteFunc(slices.Clone(r.cfg.Projects), func(p project.Project) bool { return !p.Present() })
 }
 
-// KeepAwake says whether a working thread of the project holds off idle sleep. A project that is
-// not configured follows the config.
-func (r *Registry) KeepAwake(key string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	i := slices.IndexFunc(r.cfg.Projects, func(p project.Project) bool { return p.Key() == key })
-	if i < 0 {
-		return r.cfg.KeepsAwake(project.Project{})
-	}
-	return r.cfg.KeepsAwake(r.cfg.Projects[i])
-}
-
 // Theme is the configured theme, "" when the app follows the system.
 func (r *Registry) Theme() string {
 	r.mu.Lock()
@@ -234,11 +222,11 @@ func (r *Registry) SetProjectsDir(dir string) error {
 	})
 }
 
-// KeepsAwake is the config's own choice on idle sleep, which a project may override.
+// KeepsAwake says whether a working thread holds off idle sleep.
 func (r *Registry) KeepsAwake() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.cfg.KeepsAwake(project.Project{})
+	return r.cfg.KeepsAwake()
 }
 
 // SetKeepAwake saves whether a working thread holds off idle sleep.

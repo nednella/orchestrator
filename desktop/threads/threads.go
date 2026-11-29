@@ -159,7 +159,7 @@ type Threads struct {
 	evidence   Evidence
 	browsers   Browsers
 	awake      Awake
-	keepAwake  func(projectKey string) bool
+	keepAwake  func() bool
 	editorApp  func() string
 	newPlace   func() string
 	info       []term.Info              // the live threads under a host, and those that are still starting
@@ -262,7 +262,7 @@ type Options struct {
 	Evidence      Evidence
 	Browsers      Browsers
 	Awake         Awake
-	KeepAwake     func(projectKey string) bool
+	KeepAwake     func() bool
 	EditorApp     func() string // the macOS app that opens a thread's folder
 	ThreadPlace   func() string // where a thread with no issue and no place picked runs: worktree or project, "" for a worktree
 }
@@ -1681,14 +1681,12 @@ func (s *Threads) record(id string, e activity.Event) {
 	s.activity.Record(thread.ProjectKey(id), e)
 }
 
-// holdAwake keeps the Mac awake while a thread of a project that keeps awake is working. It needs mu.
+// holdAwake keeps the Mac awake while a thread is working, unless the config says no. It needs mu.
 func (s *Threads) holdAwake() {
 	if s.awake == nil {
 		return
 	}
-	working := slices.ContainsFunc(s.info, func(in term.Info) bool {
-		return s.stateOf(in.Name.String()) == thread.Working && s.keepAwake(in.Name.Project)
-	})
+	working := s.keepAwake() && slices.ContainsFunc(s.info, func(in term.Info) bool { return s.stateOf(in.Name.String()) == thread.Working })
 	s.awake.Hold(working)
 }
 
@@ -4471,6 +4469,10 @@ func (s *Threads) AfterList(f func()) { s.afterList = f }
 // SetCleanupSweep sets how often a clean-up the checks kept is tried again, an hour by default; 0 or less turns the
 // sweep off. It comes before Run.
 func (s *Threads) SetCleanupSweep(every time.Duration) { s.life.sweepEvery = every }
+
+// SetCleanupCommand sets the shell command a clean-up removes a worktree with, so a test can watch or break it;
+// {worktree} and {force} are filled in. It comes before Run.
+func (s *Threads) SetCleanupCommand(command string) { s.life.removeCommand = command }
 
 // SetPollEvery sets how often tmux is listed, 2 seconds by default. It comes before Run.
 func (s *Threads) SetPollEvery(every time.Duration) { s.pollEvery = every }

@@ -630,7 +630,7 @@ func assertNotWoken(t *testing.T, h *apptest.Harness, s threads.Thread, before [
 
 func TestWakeRestoresTheWorktree(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{CleanupCommand: "git worktree remove {force} {worktree}"})
+	h := newHarness(t)
 	repoFixture(t, h)
 	s := issueThread(h, t, 7)
 	if _, err := h.ChatSend(s.ID, "hi"); err != nil {

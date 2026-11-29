@@ -184,14 +184,14 @@ func (s *Service) NoteToIssue(id string) error {
 	return nil
 }
 
-// NoteToThread starts a Supervised thread titled by the note, with the project's note command typed in.
+// NoteToThread starts a Supervised thread titled by the note, with the note's text as its first message.
 func (s *Service) NoteToThread(id string) (threads.Thread, error) {
 	cur := s.project.Current()
 	n, err := s.notes.Get(cur.Key(), id)
 	if err != nil {
 		return threads.Thread{}, err
 	}
-	return s.threads.Create(cur, n.title(), cur.NoteCommand(n.Text), 0, thread.Supervised)
+	return s.threads.Create(cur, n.title(), n.Text, 0, thread.Supervised)
 }
 
 // issueBody is the issue template filled with the note's text; gh appends the pictures.
