@@ -8,3 +8,12 @@ export function forgettable(gone: string[], deleting: Deleting): string[] {
   const held = new Set([...deleting.values()].flat())
   return gone.filter((id) => !held.has(id))
 }
+
+// holdForget holds the threads of the project, side chats too, that no delete holds yet, each as a family of its own,
+// since a forget deletes them one by one and tells each with delete:done. It returns the ids it holds, for a refused
+// forget to let go of.
+export function holdForget(deleting: Deleting, project: string, threads: { id: string; project: string }[]): string[] {
+  const held = forgettable(threads.filter((s) => s.project === project).map((s) => s.id), deleting)
+  held.forEach((id) => deleting.set(id, [id]))
+  return held
+}
