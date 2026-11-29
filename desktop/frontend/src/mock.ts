@@ -5,7 +5,7 @@ import { mockChat } from './mockChat'
 import { branchFromTitle, freeBranch } from './branch'
 import { EFFORTS, effortsOf, supportsFast } from './model'
 import { folderName } from './projectPath'
-import { PROJECT_COLORS } from './projectTile'
+import { PROJECT_COLORS, tileHue } from './projectTile'
 import type { Access, BrowserState, Changes, ChatImage, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, Digest, DigestItem, DigestSchedule, EventMap, Evidence, Issue, LightTheme, Ledger, LedgerRow, Limits, Memory, Note, BranchStatus, Place, PR, Project, Release, RepoPull, RepoPulls, Server, Thread, PromptSend, Settings, Snapshot, State, ThemeSetting, UpdateState, UsageRow, WorkRow } from './types'
 
 type Handler = (payload: never) => void
@@ -1482,6 +1482,15 @@ export function createMock(params: URLSearchParams) {
       found.repo = `me/${base}`
       emit('projects', data.map(projectView))
       return found.repo
+    },
+    SetProjectColor: async (key: string, color: string) => {
+      const found = data.find((p) => projectView(p).key === key)
+      if (!found) throw `project ${key} is not in the config`
+      const hue = tileHue(color)
+      const known = PROJECT_COLORS.includes(color) ? color : hue === null ? '' : String(hue)
+      if (color !== '' && known === '') throw `"${color}" is not a project colour`
+      found.color = known || freeColor(found, found.color)
+      emit('projects', data.map(projectView))
     },
     SetUpProject: async () => {
       if (current.needsSetup) current.issues = current.issues.map((issue) => ({ ...issue, section: 'Inbox', actions: ['Work'], access: actionAccess('Work'), moves: movesFrom('Inbox') }))

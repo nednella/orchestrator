@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
+	"github.com/nednella/orchestrator/desktop/threads"
 	"github.com/nednella/orchestrator/internal/project"
 )
 
@@ -96,5 +97,53 @@ func TestAProjectAddedByHandGetsAColorAtTheNextReload(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "# added by hand") {
 		t.Errorf("the comment went:\n%s", data)
+	}
+}
+
+func TestSetProjectColor(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	saved := func() string {
+		t.Helper()
+		cfg, err := project.Load(h.Conf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg.Projects[0].Color
+	}
+	if err := h.SetProjectColor("main", "violet"); err != nil {
+		t.Fatal(err)
+	}
+	if got := saved(); got != "violet" {
+		t.Errorf("the saved colour = %q, want violet", got)
+	}
+	list, _ := h.Rec.Last("projects").([]threads.Project)
+	if i := slices.IndexFunc(list, func(p threads.Project) bool { return p.Key == "main" }); i < 0 || list[i].Color != "violet" {
+		t.Errorf("the projects event = %+v, want main in violet", list)
+	}
+
+	for range 20 {
+		if err := h.SetProjectColor("main", ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := saved(); got == "violet" || !slices.Contains(project.Colors, got) {
+			t.Fatalf("a random colour = %q, want a known one other than violet", got)
+		}
+		if err := h.SetProjectColor("main", "violet"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := h.SetProjectColor("main", "145"); err != nil || saved() != "145" {
+		t.Errorf("a hue = %v, saved %q; want it kept", err, saved())
+	}
+	if err := h.SetProjectColor("main", "violet"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.SetProjectColor("main", "red"); err == nil || saved() != "violet" {
+		t.Errorf("an unknown colour = %v, saved %q; want it refused", err, saved())
+	}
+	if err := h.SetProjectColor("nope", "teal"); err == nil {
+		t.Error("a project the config does not hold took a colour")
 	}
 }

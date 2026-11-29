@@ -21,6 +21,7 @@ type Threads interface {
 	Shells() []threads.Shell
 	CreateBriefed(title, text, brief string) (threads.Thread, error)
 	SwitchProject(name string) (project.Project, error)
+	Refresh()
 }
 
 // Notes lists a project's notes.
@@ -122,6 +123,16 @@ func (s *Service) AddProjectDir(dir string, create bool) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	return s.SwitchProject(p.Name)
+}
+
+// SetProjectColor saves the colour of the project's tile, one of project.Colors or a hue, and sends the projects with
+// it; "" picks one of the colours at random that no other project uses and that is not the one it has.
+func (s *Service) SetProjectColor(key, color string) error {
+	if err := s.registry.SetColor(key, color); err != nil {
+		return err
+	}
+	s.threads.Refresh()
+	return nil
 }
 
 // SetUpProject writes a basic orchestrator block into the current project's config and starts a Supervised thread that

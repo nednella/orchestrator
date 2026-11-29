@@ -1374,6 +1374,11 @@ func (h *Harness) CreateProject(name string) (projects.NewProject, error) {
 func (h *Harness) PublishProject(key string) (string, error) { return h.projects.PublishProject(key) }
 func (h *Harness) SetUpProject() (threads.Thread, error)     { return h.projects.SetUpProject() }
 
+// SetProjectColor saves a project's colour, as the project menu does.
+func (h *Harness) SetProjectColor(key, color string) error {
+	return h.projects.SetProjectColor(key, color)
+}
+
 // started waits for the start of a thread the app lists at once to end, so a test that goes on from a thread that runs
 // finds it so; an error is a start that failed. A thread the call did not start has no start to wait for.
 func (h *Harness) started(v threads.Thread, err error) (threads.Thread, error) {

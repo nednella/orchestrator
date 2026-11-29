@@ -20,7 +20,7 @@ new_thread_access: supervised  # the access the composer starts a new thread wit
 projects:
   - name: storefront
     directory: /Users/me/code/storefront
-    color: teal                # the colour of the project's tile: teal, cyan, sky, blue, indigo, violet, purple, magenta, steel or silver, or a hue in whole degrees from 0 to 359 (such as 145) for a colour of your own at the same brightness. Unset, or a value the app does not know, counts as unset: the app then picks one no other project uses (any one when all 10 are used) and writes it here, so it never changes by itself. It does so when it starts, when it reads a hand edit and when a project is added, and never for a project whose folder is not on this Mac.
+    color: teal                # the colour of the project's tile: teal, cyan, sky, blue, indigo, violet, purple, magenta, steel or silver, or a hue in whole degrees from 0 to 359 (such as 145) for a colour of your own at the same brightness. Unset, or a value the app does not know, counts as unset: the app then picks one no other project uses (any one when all 10 are used) and writes it here, so it never changes by itself. It does so when it starts, when it reads a hand edit and when a project is added, and never for a project whose folder is not on this Mac. *Colour* in the project's right-click menu on the rail writes it: a colour, a hue on its Custom strip, or Random
     # everything below is optional; the values shown are the defaults
     queue_sections: []         # the groups of the queue, in order; see below
     note_command: ""           # typed into a thread started from a note; {text} is the note; "" types the note itself

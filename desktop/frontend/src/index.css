@@ -261,13 +261,52 @@
     animation: dot-pulse 1.6s ease-in-out infinite;
   }
 
-  .project-tile[data-hue] {
+  /* A colour in the colour submenu of a project's menu, and the small one on the menu's Colour row. */
+  .project-swatch {
+    position: relative;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, var(--tile-from), var(--tile-to));
+    transition: scale 0.1s;
+    --tile-from: var(--project-steel-from);
+    --tile-to: var(--project-steel-to);
+  }
+
+  .project-swatch:not([data-size]):is(:hover, :focus) {
+    scale: 1.12;
+  }
+
+  .project-swatch[aria-checked='true'] {
+    box-shadow: 0 0 0 2px var(--bg-composer), 0 0 0 3.5px var(--text);
+  }
+
+  .project-swatch[data-used='true']::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -5px;
+    width: 3px;
+    height: 3px;
+    margin-left: -1.5px;
+    border-radius: 50%;
+    background: var(--text-dim);
+  }
+
+  .project-swatch[data-size='small'] {
+    width: 12px;
+    height: 12px;
+    border-radius: 4px;
+  }
+
+  :is(.project-tile, .project-swatch, .project-strip)[data-hue] {
     --tile-from: oklch(var(--project-tile-from-lightness) var(--project-tile-from-chroma) var(--tile-hue));
     --tile-to: oklch(var(--project-tile-to-lightness) var(--project-tile-to-chroma) calc(var(--tile-hue) + var(--project-tile-turn)));
   }
 
-  .project-tile[data-color='steel'] { --tile-from: var(--project-steel-from); --tile-to: var(--project-steel-to); }
-  .project-tile[data-color='silver'] { --tile-from: var(--project-silver-from); --tile-to: var(--project-silver-to); }
+  :is(.project-tile, .project-swatch)[data-color='steel'] { --tile-from: var(--project-steel-from); --tile-to: var(--project-steel-to); }
+  :is(.project-tile, .project-swatch)[data-color='silver'] { --tile-from: var(--project-silver-from); --tile-to: var(--project-silver-to); }
 
   .btn-accent {
     border-color: var(--accent);
@@ -285,8 +324,10 @@
   }
 
   /* The accent wheel's brightness slider: black at the left to the color at full brightness at the right, the thumb the
-     color in use. */
-  .accent-brightness {
+     color in use. A project's Custom hue strip has its shape, with every hue at the tiles' lightness and the thumb the
+     hue in use. */
+  .accent-brightness,
+  .project-strip {
     appearance: none;
     height: 0.75rem;
     border-radius: 9999px;
@@ -295,7 +336,7 @@
     cursor: pointer;
   }
 
-  .accent-brightness::-webkit-slider-thumb {
+  :is(.accent-brightness, .project-strip)::-webkit-slider-thumb {
     appearance: none;
     width: 1.25rem;
     height: 1.25rem;
@@ -305,7 +346,25 @@
     box-shadow: 0 0 0 1px var(--accent-wheel-black);
   }
 
-  .accent-brightness:focus-visible {
+  .project-strip {
+    background: linear-gradient(
+      to right,
+      oklch(var(--project-tile-from-lightness) var(--project-tile-from-chroma) 0),
+      oklch(var(--project-tile-from-lightness) var(--project-tile-from-chroma) 60),
+      oklch(var(--project-tile-from-lightness) var(--project-tile-from-chroma) 120),
+      oklch(var(--project-tile-from-lightness) var(--project-tile-from-chroma) 180),
+      oklch(var(--project-tile-from-lightness) var(--project-tile-from-chroma) 240),
+      oklch(var(--project-tile-from-lightness) var(--project-tile-from-chroma) 300),
+      oklch(var(--project-tile-from-lightness) var(--project-tile-from-chroma) 360)
+    );
+  }
+
+  .project-strip::-webkit-slider-thumb {
+    background: var(--tile-from);
+  }
+
+  .accent-brightness:focus-visible,
+  .project-strip:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
