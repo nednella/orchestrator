@@ -12,6 +12,9 @@ type ProjectTileProps = { project: Project; label: string; waiting: number; work
 export function ProjectTile({ project, label, waiting, working, counts }: ProjectTileProps) {
   const { project: current, switchProject, report } = useOrchestrator('project', 'switchProject', 'report')
   const [menuAt, setMenuAt] = useState<Point | null>(null)
+  // The hue the menu's Custom strip shows while it moves, over the colour the project had then; a saved colour ends it.
+  const [preview, setPreview] = useState<{ over: string; color: string } | null>(null)
+  const color = preview?.over === project.color ? preview.color : project.color
   const { anchor, tipHandlers } = useDelayedTip()
   const selected = project.key === current?.key
   const light = selected ? null : tileLight(waiting, working)
@@ -22,9 +25,9 @@ export function ProjectTile({ project, label, waiting, working, counts }: Projec
         aria-label={tileAriaLabel(project.name, counts)}
         aria-current={selected ? 'location' : undefined}
         data-selected={selected}
-        data-color={project.color}
-        data-hue={tileHue(project.color) ?? undefined}
-        style={tileStyle(project.color)}
+        data-color={color}
+        data-hue={tileHue(color) ?? undefined}
+        style={tileStyle(color)}
         data-light={light ?? undefined}
         data-rail-item
         {...tipHandlers}
@@ -45,7 +48,18 @@ export function ProjectTile({ project, label, waiting, working, counts }: Projec
         {light && <span className="project-tile-light" data-state={light} />}
       </button>
       {anchor && !menuAt && <ProjectCard anchor={anchor} project={project} label={label} counts={counts} />}
-      {menuAt && <ProjectMenu project={project} at={menuAt} onClose={() => setMenuAt(null)} />}
+      {menuAt && (
+        <ProjectMenu
+          project={project}
+          color={color}
+          at={menuAt}
+          onPreview={(next) => setPreview({ over: project.color, color: next })}
+          onClose={() => {
+            setMenuAt(null)
+            setPreview(null)
+          }}
+        />
+      )}
     </>
   )
 }

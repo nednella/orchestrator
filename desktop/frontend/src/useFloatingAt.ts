@@ -7,14 +7,17 @@ const EDGE_PX = 4
 
 // Places a fixed popup at a point and keeps it inside the window, flipping it above the point when it would run
 // off the bottom. Escape, a click outside and a resize close it; focus goes back where it was if it was left nowhere.
-export function useFloatingAt(popup: RefObject<HTMLElement | null>, at: Point, onClose: () => void): CSSProperties {
+// onEscape, when given, runs on Escape in place of onClose, as when Escape first closes a submenu.
+export function useFloatingAt(popup: RefObject<HTMLElement | null>, at: Point, onClose: () => void, onEscape = onClose): CSSProperties {
   const [place, setPlace] = useState<Point | null>(null)
   // Read at the first render, before the popup takes the focus: React's StrictMode runs effects twice in development.
   const [before] = useState(() => document.activeElement as HTMLElement | null)
   const close = useRef(onClose)
+  const escapeKey = useRef(onEscape)
 
   useLayoutEffect(() => {
     close.current = onClose
+    escapeKey.current = onEscape
   })
 
   useLayoutEffect(() => {
@@ -35,7 +38,7 @@ export function useFloatingAt(popup: RefObject<HTMLElement | null>, at: Point, o
       if (e.key !== 'Escape') return
       e.preventDefault()
       e.stopPropagation()
-      close.current()
+      escapeKey.current()
     }
     window.addEventListener('mousedown', outside, true)
     window.addEventListener('keydown', escape, true)

@@ -38,6 +38,7 @@ type Backend = {
   CreateProject(name: string): Promise<NewProject>
   PublishProject(key: string): Promise<string>
   SetUpProject(): Promise<Thread>
+  SetProjectColor(key: string, color: string): Promise<void>
   AddNote(text: string): Promise<Note>
   UpdateNote(id: string, text: string): Promise<Note>
   SetNotePinned(id: string, pinned: boolean): Promise<Note>
@@ -149,7 +150,7 @@ declare global {
 
 // The Go side binds one service per package; window.go.<namespace>.Service.<Method>.
 const namespaces = {
-  projects: ['Snapshot', 'SwitchProject', 'PickFolder', 'AddProjectDir', 'NewProjectOptions', 'GitHubOwner', 'ListFolders', 'CreateProject', 'PublishProject', 'SetUpProject'],
+  projects: ['Snapshot', 'SwitchProject', 'PickFolder', 'AddProjectDir', 'NewProjectOptions', 'GitHubOwner', 'ListFolders', 'CreateProject', 'PublishProject', 'SetUpProject', 'SetProjectColor'],
   threads: ['NewThread', 'RetryThreadStart', 'CancelThreadStart', 'SettleThread', 'DeleteThread', 'DeletePlan', 'Servers', 'Changes', 'PullRequests', 'Viewer', 'StopServer', 'OpenServer', 'WakeThread', 'SetAccess', 'SetFast', 'SetEffort', 'OpenInEditor', 'OpenProjectInEditor', 'OpenFileInEditor', 'RevealInFinder', 'ForkThread', 'SideChatDelete', 'RenameThread', 'TypeInto', 'RefreshPRs', 'AckPR', 'Cleanup', 'Cleanups', 'ShellNew', 'ShellClose', 'Memory', 'DefaultModel'],
   chat: ['ChatHistory', 'ChatWatch', 'ChatUnwatch', 'ChatSend', 'SideChatStart', 'ChatInterrupt', 'ChatSendNow', 'ChatAnswer', 'ChatAnswerInput', 'ChatPending', 'ChatFiles', 'RewindFilesOffer', 'RewindPreview', 'RewindTo', 'RewindOff', 'ProjectFiles', 'ProjectCommands', 'ChatReadFile', 'ChatReadImage', 'ProjectReadFile', 'ChatReadOutside', 'ChatFileChips', 'ChatFileTree', 'ProjectFileTree', 'ChatFileDir', 'ProjectFileDir'],
   terminal: ['TermOpen', 'TermWrite', 'TermResize', 'TermClose'],
@@ -227,6 +228,8 @@ export const api = {
   // publishProject makes the private GitHub repository of the project with the key and gives its owner/name.
   publishProject: (key: string) => backend.PublishProject(key),
   setUpProject: () => backend.SetUpProject(),
+  // setProjectColor saves the colour of the project's tile; '' picks one at random that no other project uses.
+  setProjectColor: (key: string, color: string) => backend.SetProjectColor(key, color),
   addNote: (text: string) => backend.AddNote(text),
   updateNote: (id: string, text: string) => backend.UpdateNote(id, text),
   setNotePinned: (id: string, pinned: boolean) => backend.SetNotePinned(id, pinned),

@@ -27,6 +27,8 @@ const PROJECT_HUES: Record<string, number> = { teal: 195, cyan: 212, sky: 230, b
 // The colours a project's tile can have, in the order the menu offers them, as project.Colors in Go names them.
 export const PROJECT_COLORS = [...Object.keys(PROJECT_HUES), 'steel', 'silver']
 
+export const SWATCH_COLUMNS = 5
+
 // tileHue is the hue of a tile's colour: a colour's own, or a hue of the owner's, which the config keeps as its
 // degrees. A grey, and no colour, have none.
 export function tileHue(color: string): number | null {
@@ -38,6 +40,32 @@ export function tileHue(color: string): number | null {
 export function tileStyle(color: string): CSSProperties {
   const hue = tileHue(color)
   return hue === null ? {} : ({ '--tile-hue': hue } as CSSProperties)
+}
+
+// Where an arrow key moves in the colour submenu: the swatches in rows of SWATCH_COLUMNS, then the Custom strip, at
+// index PROJECT_COLORS.length, and the Random row after it. 'back' leaves the submenu for its row; null is a key that
+// does not move, which on the strip moves its hue.
+export function swatchStep(at: number, key: string): number | 'back' | null {
+  const strip = PROJECT_COLORS.length
+  const random = strip + 1
+  const lastRow = strip - SWATCH_COLUMNS
+  switch (key) {
+    case 'ArrowLeft':
+      if (at === strip) return null
+      return at === random || at % SWATCH_COLUMNS === 0 ? 'back' : at - 1
+    case 'ArrowRight':
+      if (at === strip) return null
+      return at < strip - 1 ? at + 1 : at
+    case 'ArrowDown':
+      if (at >= strip) return random
+      return at < lastRow ? at + SWATCH_COLUMNS : strip
+    case 'ArrowUp':
+      if (at === random) return strip
+      if (at === strip) return lastRow
+      return at >= SWATCH_COLUMNS ? at - SWATCH_COLUMNS : at
+    default:
+      return null
+  }
 }
 
 // The light on a project's tile: red while a thread of the project needs the owner, else green while one works.

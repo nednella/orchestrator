@@ -298,6 +298,22 @@ func (r *Registry) SetPromptSend(key, mode string) error {
 	})
 }
 
+// SetColor saves the colour of the project's tile, one of project.Colors or a hue from 0 to 359; "" picks one of the
+// colours at random that no other project uses and that is not the one it has.
+func (r *Registry) SetColor(key, color string) error {
+	known := (project.Project{Color: color}).TileColor()
+	if color != "" && known == "" {
+		return fmt.Errorf("%q is not a project colour", color)
+	}
+	return r.editProject(key, func(p *project.Project) error {
+		if known == "" {
+			known = r.cfg.FreeColor(r.index(key), p.Color, r.pick)
+		}
+		p.Color = known
+		return nil
+	})
+}
+
 // SetUp fills the project's empty keys with a basic orchestrator block.
 func (r *Registry) SetUp(key string) error {
 	return r.editProject(key, func(p *project.Project) error {
