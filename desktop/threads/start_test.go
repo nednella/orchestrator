@@ -1232,3 +1232,36 @@ func TestRestartKeepsHeldMessagesAndSaysWhyWhenTheAgentRefuses(t *testing.T) {
 	})
 	eventually(t, "the saved start gone", func() bool { _, err := os.Stat(record); return err != nil })
 }
+
+// Not parallel: it puts a fake tmux on the process PATH.
+func TestDeleteOfACancelledStartTakesTheBranchItCut(t *testing.T) {
+	h := newHarness(t)
+	repoFixture(t, h)
+	tmux := newFakeTmux(t)
+	tmux.fail(t, "slow-new", true)
+	s, err := h.NewThreadLater("Fix login", "make it faster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the start to reach the agent", func() bool {
+		row, _ := h.Thread(s.ID)
+		return row.Worktree != "" && row.Detail == "Starting Claude"
+	})
+	if err := h.CancelThreadStart(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	branch := tempBranchOf(s.ID)
+	if !hasBranch(t, h.Dir, branch) {
+		t.Fatalf("the cancel took %s", branch)
+	}
+	if got := h.DeletePlan(s.ID); got.BranchGoes != threads.BranchGoesWithThread {
+		t.Errorf("DeletePlan = %+v, want the branch going with the thread", got)
+	}
+
+	if err := h.DeleteThread(s.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := h.Thread(s.ID); ok || hasBranch(t, h.Dir, branch) {
+		t.Errorf("the row there %v, %s there %v; want both gone", ok, branch, hasBranch(t, h.Dir, branch))
+	}
+}

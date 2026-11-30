@@ -941,6 +941,9 @@ func (s *Threads) remove(id string) (settled bool, err error) {
 	defer cancel()
 	s.browsers.Forget(ctx, id)
 	s.evidence.Purge(id)
+	if proj, ok := s.ProjectByKey(name.Project); ok {
+		s.life.dropBranch(s.context(), proj, id)
+	}
 	if err := s.made.Forget(name.Project, id); err != nil {
 		log.Printf("orchestrator: forgetting the worktree of deleted thread %s: %v", id, err)
 	}
@@ -1380,8 +1383,14 @@ type DeletePlan struct {
 	Children   []string `json:"children"`   // the titles of the asleep descendants that go with the thread, nearest first
 	Kept       string   `json:"kept"`       // which worktree a check that needs no network keeps from a Delete with the box, and why; "" when none
 	Refused    string   `json:"refused"`    // why a Delete is refused now, as the Delete says it, as while a child runs; "" when it may start
-	BranchGoes bool     `json:"branchGoes"` // the thread's branch goes with its worktree: orchestrator cut it, it has no commits and origin has no copy of it
+	BranchGoes string   `json:"branchGoes"` // how the thread's branch goes, when orchestrator cut it, it has no commits and origin has no copy of it: BranchGoesWithWorktree or BranchGoesWithThread; "" when it stays
 }
+
+// How a Delete takes the thread's branch, in DeletePlan.
+const (
+	BranchGoesWithWorktree = "worktree" // with the worktree, when the box takes it
+	BranchGoesWithThread   = "thread"   // with the thread, as its worktree went before
+)
 
 // DeletePlan is what a Delete of the thread id would take with it, or why it would be refused.
 func (s *Threads) DeletePlan(id string) DeletePlan {
@@ -1397,9 +1406,15 @@ func (s *Threads) DeletePlan(id string) DeletePlan {
 	if p.Worktrees > 0 {
 		p.Kept = s.keptNow(ctx, trees)
 	}
-	if t, err := s.target(id); err == nil && slices.Contains(trees.own, id) {
-		w, _ := s.made.Of(t.proj.Key(), id)
-		p.BranchGoes = s.life.emptyBranch(ctx, t.proj.Dir, w)
+	if proj, ok := s.ProjectByKey(thread.ProjectKey(id)); ok {
+		w, _ := s.made.Of(proj.Key(), id)
+		_, droppable, _ := s.life.droppable(ctx, proj, id)
+		switch {
+		case slices.Contains(trees.own, id) && s.life.emptyBranch(ctx, proj.Dir, w):
+			p.BranchGoes = BranchGoesWithWorktree
+		case droppable:
+			p.BranchGoes = BranchGoesWithThread
+		}
 	}
 	for _, d := range family[:len(family)-1] {
 		if !s.SideChat(d) {

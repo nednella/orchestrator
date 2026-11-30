@@ -119,7 +119,7 @@ export type DeletePlan = {
   children: string[] // the titles of the asleep descendants that go with the thread, nearest first
   kept: string // why a delete with the box would be refused by a check that needs no network, as the delete says it; '' when none
   refused: string // why a delete is refused now, as the delete says it, as while a child runs; '' when it may start
-  branchGoes: boolean // the thread's branch goes with its worktree: orchestrator cut it, it has no commits and origin has no copy of it
+  branchGoes: '' | 'worktree' | 'thread' // how the thread's branch goes, when orchestrator cut it, it has no commits and origin has no copy of it: with the worktree the box takes, or with the thread, as its worktree went before; '' when it stays
 }
 
 // One port a server the thread started listens on.

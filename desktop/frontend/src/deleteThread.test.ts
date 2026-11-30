@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { deleteRequest } from './deleteThread.ts'
 
 const asleep = { title: '#7 work', branch: 'issue-7', state: 'settled' as const }
-const none = { worktrees: 0, children: [], kept: '', refused: '', branchGoes: false }
+const none = { worktrees: 0, children: [], kept: '', refused: '', branchGoes: '' as const }
 
 test('the body names the branch that stays', () => {
   const r = deleteRequest(asleep, none)
@@ -41,6 +41,11 @@ test('a worktree a check keeps starts unticked with the reason under the box', (
 
 test('an empty branch that goes with the worktree says so', () => {
   const thread = { ...asleep, branch: 'thread-k3x9q2ab' }
-  assert.deepEqual(deleteRequest(thread, { ...none, worktrees: 1, branchGoes: true }).body, ['Its conversation goes, and so does its row. This cannot be undone. The branch thread-k3x9q2ab has no commits, so it goes with the worktree.'])
+  assert.deepEqual(deleteRequest(thread, { ...none, worktrees: 1, branchGoes: 'worktree' as const }).body, ['Its conversation goes, and so does its row. This cannot be undone. The branch thread-k3x9q2ab has no commits, so it goes with the worktree.'])
   assert.deepEqual(deleteRequest(thread, { ...none, worktrees: 1 }).body, ['Its conversation goes, and so does its row. This cannot be undone. The branch thread-k3x9q2ab stays.'])
+})
+
+test('an empty branch whose worktree went already goes too', () => {
+  const thread = { ...asleep, branch: 'thread-k3x9q2ab' }
+  assert.deepEqual(deleteRequest(thread, { ...none, branchGoes: 'thread' as const }).body, ['Its conversation goes, and so does its row. This cannot be undone. The branch thread-k3x9q2ab has no commits, so it goes too.'])
 })

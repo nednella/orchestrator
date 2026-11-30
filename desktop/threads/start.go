@@ -722,6 +722,9 @@ func (s *Threads) abortStart(id string, worktree bool) (bool, error) {
 	s.mu.Unlock()
 	s.createMu.Unlock()
 	s.onDelete(id)
+	if proj, ok := s.ProjectByKey(st.name.Project); ok {
+		s.life.dropBranch(s.context(), proj, id)
+	}
 	if err := s.made.Forget(st.name.Project, id); err != nil {
 		log.Printf("orchestrator: forgetting the worktree of thread %s, which did not start: %v", id, err)
 	}
