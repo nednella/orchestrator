@@ -1396,6 +1396,12 @@ const (
 func (s *Threads) DeletePlan(id string) DeletePlan {
 	s.mu.Lock()
 	family, err := s.deletable(id)
+	in, _ := s.infoOf(id)
+	branch := in.Branch
+	if st := s.starting[id]; st != nil && branch == "" {
+		// A start whose worktree was undone lists no branch, but keeps the one it cut for its retry.
+		branch = st.branch
+	}
 	s.mu.Unlock()
 	if err != nil {
 		return DeletePlan{Children: []string{}, Refused: err.Error()}
@@ -1407,13 +1413,14 @@ func (s *Threads) DeletePlan(id string) DeletePlan {
 		p.Kept = s.keptNow(ctx, trees)
 	}
 	if proj, ok := s.ProjectByKey(thread.ProjectKey(id)); ok {
-		w, _ := s.made.Of(proj.Key(), id)
-		_, droppable, _ := s.life.droppable(ctx, proj, id)
-		switch {
-		case slices.Contains(trees.own, id) && p.Kept == "" && s.life.emptyBranch(ctx, proj.Dir, w):
-			p.BranchGoes = BranchGoesWithWorktree
-		case droppable:
-			p.BranchGoes = BranchGoesWithThread
+		if w, ok := s.made.Of(proj.Key(), id); ok && w.Branch == branch {
+			_, droppable, _ := s.life.droppable(ctx, proj, id)
+			switch {
+			case slices.Contains(trees.own, id) && p.Kept == "" && s.life.emptyBranch(ctx, proj.Dir, w):
+				p.BranchGoes = BranchGoesWithWorktree
+			case droppable:
+				p.BranchGoes = BranchGoesWithThread
+			}
 		}
 	}
 	for _, d := range family[:len(family)-1] {
