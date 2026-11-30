@@ -8,7 +8,7 @@ import { answeredLate, forgetPicks } from './chatQuestions'
 import { forgetScroll } from './chatScroll'
 import { forgetPick } from './filesView'
 import { forgetSideChatState } from './sideChatStore'
-import { forgetPendingImages } from './pendingImagesStore'
+import { forgetPendingImages, homeComposer } from './pendingImagesStore'
 import { back, current, forward, goneAgent, goneFrom, NO_HISTORY, projectOf, prune, push, stepTo, threadOf } from './navHistory'
 import type { History, Known, View } from './navHistory'
 import { forgetPanel } from './panelStore'
@@ -643,6 +643,7 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
       on('forget:done', ({ project }) => {
         const name = forgetting.current.get(project)?.name
         endForget(project)
+        forgetPendingImages(homeComposer(project))
         if (name) forgetProjectState(name)
       }),
     [endForget],
