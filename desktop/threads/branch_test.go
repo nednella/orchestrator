@@ -418,6 +418,38 @@ func TestBranchRenamesTheTemporaryBranch(t *testing.T) {
 	}
 }
 
+func TestBranchThatCannotBeRecordedIsRenamedBack(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	s := worktreeThread(h, t)
+	before := madeRecords(t, h)
+	// The record of the worktrees cannot be saved while its folder takes no new file.
+	records := filepath.Join(h.State, "data", "main")
+	if err := os.Chmod(records, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(records, 0o700) })
+
+	if resp := renameBranch(h, t, s.ID, "fix-login"); resp.OK || !strings.HasPrefix(resp.Error, "recording the branch fix-login: ") {
+		t.Fatalf("branch = %+v, want the record's error", resp)
+	}
+	keepsItsBranch(h, t, s, s.Branch)
+	if hasBranch(t, h.Dir, "fix-login") {
+		t.Error("fix-login is there")
+	}
+	if after := madeRecords(t, h); !slices.Equal(after, before) {
+		t.Errorf("records = %+v, want %+v", after, before)
+	}
+
+	if err := os.Chmod(records, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if resp := renameBranch(h, t, s.ID, "fix-login"); !resp.OK {
+		t.Errorf("the second try: %s", resp.Error)
+	}
+}
+
 func TestBranchFollowsThePRAfterTheRename(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
