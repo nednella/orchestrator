@@ -512,3 +512,76 @@ func TestNudgeListsEveryNewEventInOneUpdate(t *testing.T) {
 		})
 	}
 }
+
+// removedEmptyTree is a worktree orchestrator made for the thread id on a new branch from dir's HEAD, which a clean-up
+// has just removed, and the plan of that clean-up, which runs for family.
+func removedEmptyTree(t *testing.T, l *Lifecycle, dir, branch, id string, family []string) cleanupPlan {
+	t.Helper()
+	wt := filepath.Join(dir, "trees", branch)
+	gitT(t, dir, "worktree", "add", "-b", branch, wt)
+	w := Made{Path: wt, Branch: branch, Base: "main", BaseOid: gitT(t, dir, "rev-parse", "HEAD"), Thread: id, Created: time.Now().UnixMilli(), NewBranch: true}
+	if err := l.threads.made.Add("p", w); err != nil {
+		t.Fatal(err)
+	}
+	gitT(t, dir, "worktree", "remove", wt)
+	if err := l.threads.made.Removed("p", wt, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	return cleanupPlan{branchPlan: branchPlan{branch: branch, worktree: wt, made: true}, family: family}
+}
+
+func TestDropEmptyBranchKeepsABranchThatMoved(t *testing.T) {
+	t.Parallel()
+	l, dir, _ := madeRepo(t)
+	id := "p/abcdefgh"
+	p := removedEmptyTree(t, l, dir, "thread-abcdefgh", id, []string{id})
+	moved := gitT(t, dir, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "work")
+	gitT(t, dir, "update-ref", "refs/heads/thread-abcdefgh", moved)
+
+	removed, reason := l.dropEmptyBranch(t.Context(), target{id: id, branch: "thread-abcdefgh", proj: project.Project{Name: "p", Dir: dir}, ended: true}, &p)
+	if len(removed) != 0 || reason != "" {
+		t.Errorf("removed %q, reason %q; want nothing", removed, reason)
+	}
+	if got := gitT(t, dir, "rev-parse", "refs/heads/thread-abcdefgh"); got != moved {
+		t.Errorf("the branch is at %q, want %s", got, moved)
+	}
+}
+
+func TestDropEmptyBranchOnlyForADeletesEmptyBranch(t *testing.T) {
+	t.Parallel()
+	const id, branch = "p/abcdefgh", "thread-abcdefgh"
+	for _, tt := range []struct {
+		name   string
+		family []string
+		change func(t *testing.T, dir string)
+		goes   bool
+	}{
+		{"an empty branch of a delete", []string{id}, func(*testing.T, string) {}, true},
+		{"a clean-up that is no delete's", nil, func(*testing.T, string) {}, false},
+		{"a branch origin has", []string{id}, func(t *testing.T, dir string) {
+			gitT(t, dir, "update-ref", "refs/remotes/origin/"+branch, "HEAD")
+		}, false},
+		{"a branch another worktree has checked out", []string{id}, func(t *testing.T, dir string) {
+			gitT(t, dir, "worktree", "add", filepath.Join(dir, "trees", "other"), branch)
+		}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			l, dir, _ := madeRepo(t)
+			p := removedEmptyTree(t, l, dir, branch, id, tt.family)
+			tt.change(t, dir)
+
+			removed, reason := l.dropEmptyBranch(t.Context(), target{id: id, branch: branch, proj: project.Project{Name: "p", Dir: dir}, ended: true}, &p)
+			var want []string
+			if tt.goes {
+				want = []string{"branch " + branch}
+			}
+			if !slices.Equal(removed, want) || reason != "" {
+				t.Errorf("removed %q, reason %q; want %q", removed, reason, want)
+			}
+			if there := gitT(t, dir, "branch", "--list", branch) != ""; there == tt.goes {
+				t.Errorf("the branch there %v, want %v", there, !tt.goes)
+			}
+		})
+	}
+}

@@ -111,7 +111,7 @@ export async function confirmed(ask: Ask, run: (checked: boolean) => unknown): P
 export async function confirmDelete(thread: Thread, threads: () => Thread[], remove: (id: string, worktree: boolean) => Promise<void>): Promise<void> {
   const key = `delete:${thread.id}`
   if (asked(key)) return
-  const plan = await api.deletePlan(thread.id).catch((): DeletePlan => ({ worktrees: 0, children: [], kept: '', refused: '' }))
+  const plan = await api.deletePlan(thread.id).catch((): DeletePlan => ({ worktrees: 0, children: [], kept: '', refused: '', branchGoes: false }))
   if (plan.refused) throw new Error(plan.refused)
   await confirmed(() => ({ ...deleteRequest(threads().find((s) => s.id === thread.id) ?? thread, plan), key }), (worktree) => remove(thread.id, worktree))
 }

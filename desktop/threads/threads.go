@@ -1376,10 +1376,11 @@ func (s *Threads) isLive(id string) bool {
 
 // DeletePlan is what a Delete of a thread would take with it, for its confirm.
 type DeletePlan struct {
-	Worktrees int      `json:"worktrees"` // the worktrees orchestrator made for the thread and its descendants that are on disk and that the box would take, as a Delete counts them
-	Children  []string `json:"children"`  // the titles of the asleep descendants that go with the thread, nearest first
-	Kept      string   `json:"kept"`      // which worktree a check that needs no network keeps from a Delete with the box, and why; "" when none
-	Refused   string   `json:"refused"`   // why a Delete is refused now, as the Delete says it, as while a child runs; "" when it may start
+	Worktrees  int      `json:"worktrees"`  // the worktrees orchestrator made for the thread and its descendants that are on disk and that the box would take, as a Delete counts them
+	Children   []string `json:"children"`   // the titles of the asleep descendants that go with the thread, nearest first
+	Kept       string   `json:"kept"`       // which worktree a check that needs no network keeps from a Delete with the box, and why; "" when none
+	Refused    string   `json:"refused"`    // why a Delete is refused now, as the Delete says it, as while a child runs; "" when it may start
+	BranchGoes bool     `json:"branchGoes"` // the thread's branch goes with its worktree: orchestrator cut it, it has no commits and origin has no copy of it
 }
 
 // DeletePlan is what a Delete of the thread id would take with it, or why it would be refused.
@@ -1395,6 +1396,10 @@ func (s *Threads) DeletePlan(id string) DeletePlan {
 	p := DeletePlan{Children: []string{}, Worktrees: trees.count()}
 	if p.Worktrees > 0 {
 		p.Kept = s.keptNow(ctx, trees)
+	}
+	if t, err := s.target(id); err == nil && slices.Contains(trees.own, id) {
+		w, _ := s.made.Of(t.proj.Key(), id)
+		p.BranchGoes = s.life.emptyBranch(ctx, t.proj.Dir, w)
 	}
 	for _, d := range family[:len(family)-1] {
 		if !s.SideChat(d) {

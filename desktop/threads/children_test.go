@@ -181,7 +181,8 @@ func TestDeleteTakesAsleepChildrenWithIt(t *testing.T) {
 		if exists(parent.Worktree) || exists(child.Worktree) {
 			t.Errorf("worktrees there: the parent's %v, the child's %v", exists(parent.Worktree), exists(child.Worktree))
 		}
-		if !hasBranch(t, h.Dir, "issue-7") || !hasBranch(t, h.Dir, child.Branch) {
+		// issue-7 holds the parent's pushed work; the child's branch is empty, so it goes with its worktree.
+		if !hasBranch(t, h.Dir, "issue-7") || hasBranch(t, h.Dir, child.Branch) {
 			t.Errorf("branches: %s", gitIn(t, h.Dir, "branch", "--list"))
 		}
 	})
@@ -370,8 +371,9 @@ func TestDeleteTakesAChildWorktreeOnItsParentsUnpushedWork(t *testing.T) {
 	if err := h.DeleteThread(parent.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	if exists(child.Worktree) || !hasBranch(t, h.Dir, child.Branch) {
-		t.Errorf("the child's worktree there %v, its branch there %v; want only the branch", exists(child.Worktree), hasBranch(t, h.Dir, child.Branch))
+	// The child's branch is at its parent's commit, which the project's own branch still holds, so it goes too.
+	if exists(child.Worktree) || hasBranch(t, h.Dir, child.Branch) {
+		t.Errorf("the child's worktree there %v, its branch there %v; want both gone", exists(child.Worktree), hasBranch(t, h.Dir, child.Branch))
 	}
 	if !exists(filepath.Join(h.Dir, "parent.txt")) {
 		t.Error("the project folder lost the parent's commit")
@@ -570,8 +572,9 @@ func TestDeleteGivesAChildsWorktreeToAForkOfIt(t *testing.T) {
 	if err := h.DeleteThread(fork.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	if exists(child.Worktree) || !hasBranch(t, h.Dir, child.Branch) {
-		t.Errorf("the worktree there %v, its branch there %v; want only the branch", exists(child.Worktree), hasBranch(t, h.Dir, child.Branch))
+	// The fork took over the record of the child's empty branch, so the branch goes with the worktree.
+	if exists(child.Worktree) || hasBranch(t, h.Dir, child.Branch) {
+		t.Errorf("the worktree there %v, its branch there %v; want both gone", exists(child.Worktree), hasBranch(t, h.Dir, child.Branch))
 	}
 }
 

@@ -68,7 +68,8 @@ func (v *Service) ShellClose(id string) error { return v.s.CloseShell(id) }
 func (v *Service) SettleThread(id string) error { return v.s.SettleAsOwner(id) }
 
 // DeleteThread stops the thread when it runs and removes it with its chat. With worktree, the worktree orchestrator made
-// for it goes too, unless a safety check keeps it, which refuses the delete; the branch always stays.
+// for it goes too, unless a safety check keeps it, which refuses the delete, and so does its branch when orchestrator cut
+// it, it has no commits and origin has no copy of it; any other branch stays.
 func (v *Service) DeleteThread(id string, worktree bool) error { return v.s.Delete(id, worktree) }
 
 // DeletePlan is what DeleteThread of the thread would take with it, for its confirm: how many worktrees orchestrator made for
