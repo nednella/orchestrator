@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/nednella/orchestrator/compare/v0.7.1...v0.7.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **ui:** dim the project tiles that are not selected in the rail ([e04fdc1](https://github.com/nednella/orchestrator/commit/e04fdc1110074bc0cf6b54a43b987d7c062ce243))
+
 ## [0.7.1](https://github.com/nednella/orchestrator/compare/v0.7.0...v0.7.1) (2026-11-30)
 
 
