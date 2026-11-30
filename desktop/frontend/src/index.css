@@ -978,7 +978,7 @@
     display: none;
   }
 
-  .group:is(:hover, :focus-within, [data-menu-open='true']) > .issue-actions {
+  .group:is(:hover, :focus-within, [data-menu-open='true']) .issue-actions {
     display: flex;
   }
 
