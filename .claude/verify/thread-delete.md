@@ -2,7 +2,7 @@
 
 ## What exists
 
-Delete is last in a thread's right-click menu, on a settled row's second line and in a child card's menu in its parent's chat. It asks first in the confirm modal: what goes, the branch that stays, the asleep children that go with it under "Its asleep children go too:", and a ticked "Also delete its worktree" box only when a worktree orchestrator made may go. When a check that needs no network already keeps the worktree, as an uncommitted file does, the box starts unticked and the reason shows under it. A delete the app would refuse, as while a child of the thread runs, opens no confirm: the refusal shows as an error toast at once and nothing goes. A confirmed delete removes the rows of the thread and its asleep children at once; their state files and chat logs go after.
+Delete is last in a thread's right-click menu, on a settled row's second line and in a child card's menu in its parent's chat. It asks first in the confirm modal: what goes, the branch that stays, the asleep children that go with it under "Its asleep children go too:", and a ticked "Also delete its worktree" box only when a worktree orchestrator made may go. When the thread's branch is one orchestrator made, with no commit and no copy on origin, the box reads "Also delete its worktree and its empty branch <b>" and a Delete with it ticked deletes the branch too; when the worktree went before, as at a child's sleep, the body says "The branch <b> has no commits, so it goes too." When a check that needs no network already keeps the worktree, as an uncommitted file does, the box starts unticked and the reason shows under it. A delete the app would refuse, as while a child of the thread runs, opens no confirm: the refusal shows as an error toast at once and nothing goes. A confirmed delete removes the rows of the thread and its asleep children at once; their state files and chat logs go after.
 
 ## How a user reaches it
 
@@ -16,4 +16,5 @@ The real app in a browser, isolated as the README says. A child needs a parent t
 
 - A child that has just been put to sleep can still count as live for a second: read `DeletePlan` until `refused` is empty before you click Delete.
 - The mock (`npx vite`) refuses in `DeleteThread` and `DeletePlan` with its own copy of the sentence; check the real app for the Go side.
+- After a Delete, check `git branch` in the project: the app's stderr has `orchestrator: deleted the empty branch <b> at <oid>` for each branch it took. A throwaway project needs an `origin` (a bare repo is enough) so that `origin/main` exists.
 - A thread's own `TMPDIR` is too long for the test harness's sockets: run `go test` with `TMPDIR` in `/tmp`.
