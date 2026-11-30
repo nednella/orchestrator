@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.7.0](https://github.com/nednella/orchestrator/compare/v0.6.0...v0.7.0) (2026-11-30)
+
+
+### Features
+
+* **orchestration:** give threads a branch tool to name their temporary branch ([2ac0ac5](https://github.com/nednella/orchestrator/commit/2ac0ac596b4b9cd885030641e1bf7f5c70c8efba))
+* **threads:** delete a thread's empty branch with its worktree ([1a47f61](https://github.com/nednella/orchestrator/commit/1a47f61005ac8a70922e1f456a96d6e74d48b94c))
+* **threads:** delete an empty branch whose worktree went before the delete ([89bc7ec](https://github.com/nednella/orchestrator/commit/89bc7ec57fc17dc2c264173512766cf14fc3f66c))
+* **threads:** log each empty branch a delete removes ([e88b8e9](https://github.com/nednella/orchestrator/commit/e88b8e9f8e8be5d8f93ef82eed4d41e04abcb638))
+* **threads:** record whether a start made its worktree's branch ([229b4b8](https://github.com/nednella/orchestrator/commit/229b4b88b0c6b2f9d43b9b42ccdf83b020fdb3ea))
+* **threads:** rename a thread's own new branch ([320873e](https://github.com/nednella/orchestrator/commit/320873edbbd1aee4cc4f62092399e8f9b9ec2e46))
+* **threads:** start an owner's thread on a temporary branch ([8b0d579](https://github.com/nednella/orchestrator/commit/8b0d5795673b32a23c2c3e45d5791e40af45b1e2))
+
+
+### Bug Fixes
+
+* **prompts:** tell a thread to rename its temporary branch, not make its own ([11d080c](https://github.com/nednella/orchestrator/commit/11d080c7158ce377493e5cdc41b04453ca0d0deb))
+* **threads:** a retry keeps the branch its first try cut as its own ([4711907](https://github.com/nednella/orchestrator/commit/47119073b88b0f1056040b845454774eb02d1181))
+* **threads:** a tracked branch is not one the start cut ([d49eedc](https://github.com/nednella/orchestrator/commit/d49eedc2101a2ec6af4e355e785cca16ff1a1a64))
+* **threads:** name an empty branch that goes with the worktree on the delete's box ([fbf03ef](https://github.com/nednella/orchestrator/commit/fbf03ef549fae804dde82b955e5c3192fb796afd))
+* **threads:** rename a branch back when its new name cannot be recorded ([522d305](https://github.com/nednella/orchestrator/commit/522d3059d1ce6bd30509bf622803ab74616864bf))
+* **threads:** say a branch goes in the delete's plan only when it is the thread's ([34b4ad6](https://github.com/nednella/orchestrator/commit/34b4ad60ab6a33e1d0b2a0bf1ca5ccdb65d02834))
+
 ## [0.6.0](https://github.com/nednella/orchestrator/compare/v0.5.0...v0.6.0) (2026-11-29)
 
 
