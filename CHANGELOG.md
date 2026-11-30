@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.1](https://github.com/nednella/orchestrator/compare/v0.7.0...v0.7.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **issues:** show an issue's actions on its title line, so hover keeps the row's height ([b000208](https://github.com/nednella/orchestrator/commit/b000208b6a968115f2cbd9a2aee4fb47e645f917))
+* **issues:** show only the first action as a button on an issue row ([99f0ab9](https://github.com/nednella/orchestrator/commit/99f0ab9c993f4b6614616ceb8a8ce82969dc7e3f))
+* **ui:** keep each project's composer images across a project switch ([08471f1](https://github.com/nednella/orchestrator/commit/08471f1ffb704f4552a14f7af663f983ccb252e6))
+
 ## [0.7.0](https://github.com/nednella/orchestrator/compare/v0.6.0...v0.7.0) (2026-11-30)
 
 
