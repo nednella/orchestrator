@@ -1544,6 +1544,7 @@ func (l *Lifecycle) dropBranch(ctx context.Context, proj project.Project, id str
 	w, ok, err := l.droppable(ctx, proj, id)
 	if ok {
 		if _, err = l.git(ctx, proj.Dir, "update-ref", "-d", "refs/heads/"+w.Branch, w.BaseOid); err == nil {
+			fmt.Fprintf(os.Stderr, "orchestrator: deleted the empty branch %s at %s\n", w.Branch, w.BaseOid)
 			return w.Branch
 		}
 	}
