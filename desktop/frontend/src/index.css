@@ -213,12 +213,12 @@
     border-radius: inherit;
     background: linear-gradient(135deg, var(--tile-from), var(--tile-to));
     box-shadow: inset 0 1px 0 var(--project-tile-shine);
-    opacity: 0.75;
+    opacity: 0.28;
     transition: opacity 0.15s;
   }
 
   .project-tile:hover .project-tile-fill {
-    opacity: 0.9;
+    opacity: 0.6;
   }
 
   .project-tile[data-selected='true'],

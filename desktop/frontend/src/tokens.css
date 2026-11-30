@@ -1177,7 +1177,7 @@
   --project-silver-from: oklch(0.8 0.015 260);
   --project-silver-to: oklch(0.66 0.02 260);
   --project-tile-shine: oklch(1 0 0 / 0.18);
-  --project-tile-ink: oklch(1 0 0 / 0.9);
+  --project-tile-ink: oklch(1 0 0 / 0.45);
   --project-tile-ink-current: oklch(1 0 0);
   /* The count of threads that need the owner on a project's hover card. */
   --bg-count-waiting: color-mix(in srgb, var(--waiting) 18%, transparent);
@@ -1188,5 +1188,5 @@
 :root[data-theme='umber-light'],
 :root[data-theme='linen'],
 :root[data-theme='upscope-light'] {
-  --project-tile-ink: oklch(0 0 0 / 0.8);
+  --project-tile-ink: oklch(0 0 0 / 0.45);
 }
