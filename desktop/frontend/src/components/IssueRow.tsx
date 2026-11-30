@@ -33,22 +33,24 @@ export function IssueRow({ issue, drag, onRead }: IssueRowProps) {
         if (e.currentTarget.contains(target) && !target.closest('button')) onRead()
       }}
     >
-      <button data-nav className="flex min-w-0 items-center gap-2 text-left" title="Read the issue" onClick={onRead}>
-        <span className="min-w-0 flex-1 truncate text-body">
-          <span className="text-soft">#{issue.number}</span> {issue.title}
-        </span>
-        {thread?.pr && <PRMark pr={thread.pr} />}
-      </button>
+      <div className="flex min-w-0 items-center gap-2">
+        <button data-nav className="flex min-w-0 flex-1 items-center gap-2 text-left" title="Read the issue" onClick={onRead}>
+          <span className="min-w-0 flex-1 truncate text-body">
+            <span className="text-soft">#{issue.number}</span> {issue.title}
+          </span>
+          {thread?.pr && <PRMark pr={thread.pr} />}
+        </button>
+        {!thread && (
+          <div className="issue-actions -my-0.5 shrink-0">
+            <IssueWorkflow issue={issue} onMenu={setMenuOpen} />
+          </div>
+        )}
+      </div>
       <div className="flex min-w-0 items-center gap-3 text-small text-dim empty:hidden">
         {issue.type && <TypeMark type={issue.type} named />}
         <ModelTag model={labelled('model')} effort={labelled('effort')} problem={issue.ignored.join('\n')} className="min-w-0 truncate" />
         {thread && <IssueThread thread={thread} />}
       </div>
-      {!thread && (
-        <div className="issue-actions pt-1">
-          <IssueWorkflow issue={issue} onMenu={setMenuOpen} />
-        </div>
-      )}
     </div>
   )
 }
