@@ -722,6 +722,7 @@ func (s *Threads) abortStart(id string, worktree bool) (bool, error) {
 	s.mu.Unlock()
 	s.createMu.Unlock()
 	s.onDelete(id)
+	// A forget never deletes a branch: projects() leaves out a project being forgotten, so ProjectByKey finds none.
 	if proj, ok := s.ProjectByKey(st.name.Project); ok {
 		s.life.dropBranch(s.context(), proj, id)
 	}

@@ -941,6 +941,7 @@ func (s *Threads) remove(id string) (settled bool, err error) {
 	defer cancel()
 	s.browsers.Forget(ctx, id)
 	s.evidence.Purge(id)
+	// A forget never deletes a branch: projects() leaves out a project being forgotten, so ProjectByKey finds none.
 	if proj, ok := s.ProjectByKey(name.Project); ok {
 		s.life.dropBranch(s.context(), proj, id)
 	}
