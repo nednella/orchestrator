@@ -643,3 +643,25 @@ func TestDeleteKeepsABranchTheThreadTrackedInPlaceOfItsOwn(t *testing.T) {
 		t.Errorf("feature-x is at %q, want %s", got, base)
 	}
 }
+
+func TestDeletePlanKeepsQuietOfAnEmptyBranchThatIsNotTheThreads(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	s := ownerThread(t, h, "Tidy up")
+	// The thread tracks a branch its worktree does not have checked out, so the record still names the one the start cut.
+	if resp := h.AskTool(t, ctl.Request{Cmd: "track", Thread: s.ID, Opts: map[string]string{"branch": "feature-y"}}); !resp.OK {
+		t.Fatalf("track: %s", resp.Error)
+	}
+	putToSleep(t, h, s.ID)
+	if err := h.Cleanup(s.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if exists(s.Worktree) {
+		t.Fatal("the forced clean-up left the worktree")
+	}
+	emptyNewBranch(t, h, s.ID, s.Branch)
+	if got := h.DeletePlan(s.ID); got.BranchGoes != "" {
+		t.Errorf("DeletePlan = %+v, want nothing said of feature-y", got)
+	}
+}
