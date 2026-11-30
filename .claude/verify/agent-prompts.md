@@ -18,3 +18,4 @@ Through the agent only: a thread's Claude reads the system prompt and the tools'
 - `prompts_test.go` pins each text by its hash and keeps `base.md` between 150 and 300 words and free of the strings it lists as other texts', such as `delegate` or `track` in backticks: a change to a text updates its hash there on purpose.
 - `desktop/frontend/src/questionPreview.test.ts` reads `base.md` for the theme variables it must name.
 - A thread gets the texts at its start or wake: a running thread keeps the ones it started with.
+- `temp-branch.md` goes only to a thread whose branch is still its temporary `thread-<token>`: a thread that renamed it with `branch` keeps the line until it wakes, and a child or an issue thread never gets it. To see a real thread call `branch` before its commit, run the app isolated with a Full access thread on haiku, ask it to change a file and commit, and read the tool calls in its chat log under the data folder's `<key>/chats/`.
