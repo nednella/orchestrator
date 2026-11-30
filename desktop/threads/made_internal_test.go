@@ -115,9 +115,30 @@ func TestMadeTreesRecord(t *testing.T) {
 		{
 			name:    "branch set",
 			records: []Made{{Path: filepath.Join(trees, "a"), Branch: "issue-7", Thread: "p/t1"}},
-			change:  func(m *madeTrees) error { return m.SetBranch("p", filepath.Join(trees, "a"), "issue-8") },
+			change:  func(m *madeTrees) error { return m.SetBranch("p", filepath.Join(trees, "a"), "issue-8", false) },
 			thread:  "p/t1", path: filepath.Join(trees, "a"),
 			want: Made{Path: folder.Canonical(filepath.Join(trees, "a")), Branch: "issue-8", Thread: "p/t1"},
+		},
+		{
+			name:    "another branch set, which the start did not cut",
+			records: []Made{{Path: filepath.Join(trees, "a"), Branch: "thread-t1", Thread: "p/t1", NewBranch: true}},
+			change:  func(m *madeTrees) error { return m.SetBranch("p", filepath.Join(trees, "a"), "feature-x", false) },
+			thread:  "p/t1", path: filepath.Join(trees, "a"),
+			want: Made{Path: folder.Canonical(filepath.Join(trees, "a")), Branch: "feature-x", Thread: "p/t1"},
+		},
+		{
+			name:    "the same branch set again",
+			records: []Made{{Path: filepath.Join(trees, "a"), Branch: "thread-t1", Thread: "p/t1", NewBranch: true}},
+			change:  func(m *madeTrees) error { return m.SetBranch("p", filepath.Join(trees, "a"), "thread-t1", false) },
+			thread:  "p/t1", path: filepath.Join(trees, "a"),
+			want: Made{Path: folder.Canonical(filepath.Join(trees, "a")), Branch: "thread-t1", Thread: "p/t1", NewBranch: true},
+		},
+		{
+			name:    "the branch renamed",
+			records: []Made{{Path: filepath.Join(trees, "a"), Branch: "thread-t1", Thread: "p/t1", NewBranch: true}},
+			change:  func(m *madeTrees) error { return m.SetBranch("p", filepath.Join(trees, "a"), "fix-login", true) },
+			thread:  "p/t1", path: filepath.Join(trees, "a"),
+			want: Made{Path: folder.Canonical(filepath.Join(trees, "a")), Branch: "fix-login", Thread: "p/t1", NewBranch: true},
 		},
 		{
 			name:    "removed",

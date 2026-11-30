@@ -123,9 +123,15 @@ func (m *madeTrees) newest(key string, match func(Made) bool) (Made, bool) {
 	return Made{}, false
 }
 
-// SetBranch records the branch the worktree at path is on.
-func (m *madeTrees) SetBranch(key, path, branch string) error {
-	return m.change(key, path, func(w *Made) { w.Branch = branch })
+// SetBranch records the branch the worktree at path is on. Unless renamed says it is the worktree's own branch under a
+// new name, another branch is one the start did not cut, so it is no NewBranch.
+func (m *madeTrees) SetBranch(key, path, branch string, renamed bool) error {
+	return m.change(key, path, func(w *Made) {
+		if !renamed && w.Branch != branch {
+			w.NewBranch = false
+		}
+		w.Branch = branch
+	})
 }
 
 // Removed records that the worktree at path was removed.

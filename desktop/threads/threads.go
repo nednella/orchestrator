@@ -4565,7 +4565,7 @@ func (s *Threads) setBranch(id, branch string) (project.Project, error) {
 			return proj, fmt.Errorf("Thread %d works on %s", n, branch)
 		}
 	}
-	return proj, s.recordBranch(in, proj, branch)
+	return proj, s.recordBranch(in, proj, branch, false)
 }
 
 // worksOnABranch refuses a thread that has no branch of its own.
@@ -4593,8 +4593,9 @@ func (s *Threads) mayName(ctx context.Context, proj project.Project, branch stri
 }
 
 // recordBranch records branch as the thread's, in its tmux tag, its state file and, when the thread's own worktree has
-// the branch checked out, the record of the worktree. The caller holds createMu.
-func (s *Threads) recordBranch(in term.Info, proj project.Project, branch string) error {
+// the branch checked out, the record of the worktree; renamed says branch is the worktree's own branch under a new
+// name. The caller holds createMu.
+func (s *Threads) recordBranch(in term.Info, proj project.Project, branch string, renamed bool) error {
 	ctx := s.context()
 	tctx, cancel := context.WithTimeout(ctx, tmuxTimeout)
 	defer cancel()
@@ -4603,7 +4604,7 @@ func (s *Threads) recordBranch(in term.Info, proj project.Project, branch string
 	}
 	if w, ok := s.made.Of(proj.Key(), in.Name.String()); ok && w.Removed == 0 {
 		if out, err := s.life.git(ctx, w.Path, "branch", "--show-current"); err == nil && strings.TrimSpace(string(out)) == branch {
-			if err := s.made.SetBranch(proj.Key(), w.Path, branch); err != nil {
+			if err := s.made.SetBranch(proj.Key(), w.Path, branch, renamed); err != nil {
 				return err
 			}
 		}

@@ -67,7 +67,7 @@ func (s *Threads) renameBranch(id, name string) (project.Project, bool, error) {
 	if _, err := s.life.git(ctx, w.Path, "branch", "-m", old, name); err != nil {
 		return proj, false, fmt.Errorf("renaming %s to %s: %w", old, name, err)
 	}
-	if err := s.recordBranch(in, proj, name); err != nil {
+	if err := s.recordBranch(in, proj, name, true); err != nil {
 		return proj, false, fmt.Errorf("recording the branch %s: %w", name, err)
 	}
 	return proj, true, nil

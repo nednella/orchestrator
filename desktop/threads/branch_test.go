@@ -581,3 +581,33 @@ func TestBranchToItsOwnNameIsANoOp(t *testing.T) {
 		t.Errorf("records = %+v, want %+v", after, before)
 	}
 }
+
+func TestDeleteKeepsABranchTheThreadTrackedInPlaceOfItsOwn(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	s := ownerThread(t, h, "Tidy up")
+	base := gitIn(t, s.Worktree, "rev-parse", "HEAD")
+	// The owner's own branch, unpushed, at the thread's base: the thread moves its worktree onto it and tracks it.
+	gitIn(t, h.Dir, "branch", "feature-x", base)
+	gitIn(t, s.Worktree, "switch", "feature-x")
+	if resp := h.AskTool(t, ctl.Request{Cmd: "track", Thread: s.ID, Opts: map[string]string{"branch": "feature-x"}}); !resp.OK {
+		t.Fatalf("track: %s", resp.Error)
+	}
+	if resp, want := renameBranch(h, t, s.ID, "fix-login"), "orchestrator did not make feature-x, so it cannot rename it"; resp.OK || resp.Error != want {
+		t.Errorf("branch = %+v, want %q", resp, want)
+	}
+	if got := h.DeletePlan(s.ID); got.Worktrees != 1 || got.BranchGoes != "" {
+		t.Errorf("DeletePlan = %+v, want one worktree and the branch staying", got)
+	}
+
+	if err := h.DeleteThread(s.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if exists(s.Worktree) {
+		t.Error("the worktree is still there")
+	}
+	if got := gitIn(t, h.Dir, "rev-parse", "refs/heads/feature-x"); got != base {
+		t.Errorf("feature-x is at %q, want %s", got, base)
+	}
+}
