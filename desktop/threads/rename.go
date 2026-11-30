@@ -1,9 +1,12 @@
 package threads
 
 import (
+	"context"
 	"fmt"
+	"log"
 
 	"github.com/nednella/orchestrator/internal/project"
+	"github.com/nednella/orchestrator/internal/term"
 )
 
 // RenameBranch renames the branch the thread's start cut for it to name, and follows the new name as Track does. Only a
@@ -68,9 +71,23 @@ func (s *Threads) renameBranch(id, name string) (project.Project, bool, error) {
 		return proj, false, fmt.Errorf("renaming %s to %s: %w", old, name, err)
 	}
 	if err := s.recordBranch(in, proj, name, true); err != nil {
+		s.renameBack(ctx, in, w.Path, name, old)
 		return proj, false, fmt.Errorf("recording the branch %s: %w", name, err)
 	}
 	return proj, true, nil
+}
+
+// renameBack gives the branch its old name again, in git and the tmux tag, once its new name could not be recorded, so
+// git and the app agree on it and a later try is not refused. What fails here is only logged.
+func (s *Threads) renameBack(ctx context.Context, in term.Info, dir, name, old string) {
+	if _, err := s.life.git(ctx, dir, "branch", "-m", name, old); err != nil {
+		log.Printf("orchestrator: renaming the branch %s back to %s: %v", name, old, err)
+	}
+	tctx, cancel := context.WithTimeout(ctx, tmuxTimeout)
+	defer cancel()
+	if err := s.tmux.SetBranch(tctx, in.Name, old); err != nil {
+		log.Printf("orchestrator: setting the branch of thread %s back to %s: %v", in.Name, old, err)
+	}
 }
 
 // branchOf is the branch of the live thread, "" when it has none. It takes mu.
