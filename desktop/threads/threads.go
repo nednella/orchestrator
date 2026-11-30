@@ -1388,7 +1388,7 @@ type DeletePlan struct {
 
 // How a Delete takes the thread's branch, in DeletePlan.
 const (
-	BranchGoesWithWorktree = "worktree" // with the worktree, when the box takes it
+	BranchGoesWithWorktree = "worktree" // with the worktree, when the box takes it; only while no check keeps a worktree, so the box starts ticked
 	BranchGoesWithThread   = "thread"   // with the thread, as its worktree went before
 )
 
@@ -1410,7 +1410,7 @@ func (s *Threads) DeletePlan(id string) DeletePlan {
 		w, _ := s.made.Of(proj.Key(), id)
 		_, droppable, _ := s.life.droppable(ctx, proj, id)
 		switch {
-		case slices.Contains(trees.own, id) && s.life.emptyBranch(ctx, proj.Dir, w):
+		case slices.Contains(trees.own, id) && p.Kept == "" && s.life.emptyBranch(ctx, proj.Dir, w):
 			p.BranchGoes = BranchGoesWithWorktree
 		case droppable:
 			p.BranchGoes = BranchGoesWithThread

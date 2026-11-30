@@ -814,6 +814,19 @@ func TestDeleteWithTheWorktreeRemovesAnEmptyBranch(t *testing.T) {
 	}
 }
 
+func TestDeletePlanKeepsQuietOfAnEmptyBranchWhenACheckKeepsTheWorktree(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	s := ownerThread(t, h, "Tidy up")
+	if err := os.WriteFile(filepath.Join(s.Worktree, "notes.txt"), []byte("mine\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.DeletePlan(s.ID); got.Worktrees != 1 || got.Kept == "" || got.BranchGoes != "" {
+		t.Errorf("DeletePlan = %+v, want the worktree kept and nothing said of the branch", got)
+	}
+}
+
 func TestDeleteRemovesANewIssueBranchWithNoCommits(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
