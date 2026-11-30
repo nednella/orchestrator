@@ -1293,7 +1293,7 @@ func (l *Lifecycle) removeAll(ctx context.Context, t target, pr *PR, force bool,
 	}
 	// A side chat runs in its thread's folder and serves the thread only, so it goes before the worktree does.
 	l.threads.deleteSideChats(t.id)
-	for _, step := range []func(context.Context, target, *cleanupPlan) ([]string, string){l.removeWorktree, l.settleThread} {
+	for _, step := range []func(context.Context, target, *cleanupPlan) ([]string, string){l.removeWorktree, l.settleThread, l.dropEmptyBranch} {
 		if ctx.Err() != nil {
 			return removed, closedReason
 		}
@@ -1490,6 +1490,50 @@ func (l *Lifecycle) removeWorktree(ctx context.Context, t target, p *cleanupPlan
 		return []string{"worktree " + path}, fmt.Sprintf("recording the worktree removed failed: %v", err)
 	}
 	return []string{"worktree " + path}, ""
+}
+
+// emptyBranch says whether the branch of the worktree orchestrator made, w, is one the start cut and that holds nothing
+// anyone could miss: it still points at the commit the worktree started at and origin has no copy of it, as far as dir
+// last fetched. A branch git cannot read counts as not empty.
+func (l *Lifecycle) emptyBranch(ctx context.Context, dir string, w Made) bool {
+	if !w.NewBranch || w.BaseOid == "" || w.Branch == "" {
+		return false
+	}
+	head, err := l.git(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+w.Branch)
+	if err != nil || strings.TrimSpace(string(head)) != w.BaseOid {
+		return false
+	}
+	remote, err := l.git(ctx, dir, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/"+w.Branch)
+	return err == nil && strings.TrimSpace(string(remote)) == ""
+}
+
+// dropEmptyBranch deletes the branch of the thread's worktree when a Delete's clean-up has just removed the worktree,
+// the branch is empty (emptyBranch) and no other worktree has it checked out. No other clean-up deletes a branch, so a
+// wake can make the worktree again. The branch is deleted only while it still points at the commit the worktree started
+// at, and a branch it keeps stops nothing.
+func (l *Lifecycle) dropEmptyBranch(ctx context.Context, t target, p *cleanupPlan) (removed []string, reason string) {
+	if len(p.family) == 0 || !p.made {
+		return nil, ""
+	}
+	dir := t.proj.Dir
+	w, ok := l.threads.made.Of(t.proj.Key(), t.id)
+	if !ok || w.Removed == 0 || !gone(w.Path) || !l.emptyBranch(ctx, dir, w) {
+		return nil, ""
+	}
+	trees, err := l.worktrees(ctx, dir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "orchestrator: keeping the branch %s: listing the worktrees: %v\n", w.Branch, err)
+		return nil, ""
+	}
+	if path, ok := trees.byBranch[w.Branch]; ok {
+		fmt.Fprintf(os.Stderr, "orchestrator: keeping the branch %s: the worktree %s has it checked out\n", w.Branch, path)
+		return nil, ""
+	}
+	if _, err := l.git(ctx, dir, "update-ref", "-d", "refs/heads/"+w.Branch, w.BaseOid); err != nil {
+		fmt.Fprintf(os.Stderr, "orchestrator: keeping the branch %s: %v\n", w.Branch, err)
+		return nil, ""
+	}
+	return []string{"branch " + w.Branch}, ""
 }
 
 // woke is why a clean-up stops once the thread it settled runs again, as after a wake, or "" while it does not.
