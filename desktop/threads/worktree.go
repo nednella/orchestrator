@@ -219,7 +219,11 @@ func (l *Lifecycle) makeWorktree(ctx context.Context, proj project.Project, name
 	if unreachable {
 		note = fmt.Sprintf("Could not reach origin; started from %s as last fetched", l.mainBranch(ctx, proj.Dir))
 	}
-	if !branchFound {
+	switch earlier, ok := l.threads.made.Of(proj.Key(), name.String()); {
+	case branchFound && ok && earlier.Branch == branch && earlier.NewBranch:
+		// A retry finds the branch an earlier try of this start cut, whose worktree it undid or lost: still no one else's.
+		newBranch, baseOid = true, earlier.BaseOid
+	case !branchFound:
 		newBranch = true
 		try.began(dir)
 		if _, err := l.git(context.WithoutCancel(ctx), proj.Dir, "worktree", "add", "--quiet", "-b", branch, dir, base); err != nil {

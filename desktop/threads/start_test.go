@@ -1265,3 +1265,97 @@ func TestDeleteOfACancelledStartTakesTheBranchItCut(t *testing.T) {
 		t.Errorf("the row there %v, %s there %v; want both gone", ok, branch, hasBranch(t, h.Dir, branch))
 	}
 }
+
+// Not parallel: it puts a fake tmux on the process PATH.
+func TestRetryOfACancelledStartKeepsTheBranchItCutAsItsOwn(t *testing.T) {
+	h := newHarness(t)
+	origin := repoFixture(t, h)
+	tmux := newFakeTmux(t)
+	tmux.fail(t, "slow-new", true)
+	s, err := h.NewThreadLater("Fix login", "make it faster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the start to reach the agent", func() bool {
+		row, _ := h.Thread(s.ID)
+		return row.Worktree != "" && row.Detail == "Starting Claude"
+	})
+	if err := h.CancelThreadStart(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	branch := tempBranchOf(s.ID)
+	if !hasBranch(t, h.Dir, branch) {
+		t.Fatalf("the cancel took %s", branch)
+	}
+	base := gitIn(t, h.Dir, "rev-parse", "refs/heads/"+branch)
+	// origin's default branch moves on before the retry, so the retry would start from another commit.
+	clone := filepath.Join(t.TempDir(), "clone")
+	gitIn(t, filepath.Dir(clone), "clone", origin, clone)
+	commitIn(t, clone, "news.txt")
+	gitIn(t, clone, "push", "origin", "main")
+	gitIn(t, h.Dir, "fetch", "origin")
+	tmux.fail(t, "slow-new", false)
+	if err := h.RetryThreadStart(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the retry to start the thread", func() bool {
+		row, _ := h.Thread(s.ID)
+		return row.Start == ""
+	})
+	records := madeRecords(t, h)
+	if w := records[len(records)-1]; w.Thread != s.ID || !w.NewBranch || w.BaseOid != base {
+		t.Errorf("the retry's record = %+v, want %s as a new branch from %s", w, branch, base)
+	}
+
+	if resp := renameBranch(h, t, s.ID, "fix-login"); !resp.OK {
+		t.Fatalf("branch: %s", resp.Error)
+	}
+	if got := h.DeletePlan(s.ID); got.BranchGoes != threads.BranchGoesWithWorktree {
+		t.Errorf("DeletePlan = %+v, want the branch going with the worktree", got)
+	}
+	row, _ := h.Thread(s.ID)
+	if err := h.DeleteThread(s.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if exists(row.Worktree) || hasBranch(t, h.Dir, "fix-login") {
+		t.Errorf("the worktree there %v, fix-login there %v; want both gone", exists(row.Worktree), hasBranch(t, h.Dir, "fix-login"))
+	}
+}
+
+// Not parallel: it puts a fake tmux on the process PATH.
+func TestRetryThatMakesALostWorktreeAgainKeepsTheBranchItCutAsItsOwn(t *testing.T) {
+	h := newHarness(t)
+	repoFixture(t, h)
+	tmux := newFakeTmux(t)
+	tmux.fail(t, "new", true)
+	s, err := h.NewThreadLater("Tidy up", "clean")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the start to fail", func() bool {
+		row, _ := h.Thread(s.ID)
+		return row.Start == threads.StartFailed
+	})
+	branch := tempBranchOf(s.ID)
+	base := gitIn(t, h.Dir, "rev-parse", "refs/heads/"+branch)
+	failed, _ := h.Thread(s.ID)
+	if err := os.RemoveAll(failed.Worktree); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, h.Dir, "worktree", "prune")
+	tmux.fail(t, "new", false)
+	if err := h.RetryThreadStart(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the retry to start the thread", func() bool {
+		row, _ := h.Thread(s.ID)
+		return row.Start == ""
+	})
+	records := madeRecords(t, h)
+	if w := records[len(records)-1]; w.Thread != s.ID || !w.NewBranch || w.BaseOid != base || !exists(w.Path) {
+		t.Errorf("the retry's record = %+v, want %s as a new branch from %s", w, branch, base)
+	}
+	if resp := renameBranch(h, t, s.ID, "fix-login"); !resp.OK {
+		t.Errorf("branch: %s", resp.Error)
+	}
+}
