@@ -39,10 +39,15 @@ test('a worktree a check keeps starts unticked with the reason under the box', (
   assert.deepEqual(deleteRequest(asleep, { ...none, worktrees: 1, kept }).checkbox, { label: 'Also delete its worktree', hint: kept, checked: false })
 })
 
-test('an empty branch that goes with the worktree says so', () => {
+test('an empty branch that goes with the worktree is named on the box, not in the body', () => {
   const thread = { ...asleep, branch: 'thread-k3x9q2ab' }
-  assert.deepEqual(deleteRequest(thread, { ...none, worktrees: 1, branchGoes: 'worktree' as const }).body, ['Its conversation goes, and so does its row. This cannot be undone. The branch thread-k3x9q2ab has no commits, so it goes with the worktree.'])
-  assert.deepEqual(deleteRequest(thread, { ...none, worktrees: 1 }).body, ['Its conversation goes, and so does its row. This cannot be undone. The branch thread-k3x9q2ab stays.'])
+  const one = deleteRequest(thread, { ...none, worktrees: 1, branchGoes: 'worktree' as const })
+  assert.deepEqual(one.body, ['Its conversation goes, and so does its row. This cannot be undone.'])
+  assert.deepEqual(one.checkbox, { label: 'Also delete its worktree and its empty branch thread-k3x9q2ab', checked: true })
+  assert.deepEqual(deleteRequest(thread, { ...none, worktrees: 3, branchGoes: 'worktree' as const }).checkbox, { label: 'Also delete its 3 worktrees and its empty branch thread-k3x9q2ab', checked: true })
+  const stays = deleteRequest(thread, { ...none, worktrees: 1 })
+  assert.deepEqual(stays.body, ['Its conversation goes, and so does its row. This cannot be undone. The branch thread-k3x9q2ab stays.'])
+  assert.deepEqual(stays.checkbox, { label: 'Also delete its worktree', checked: true })
 })
 
 test('an empty branch whose worktree went already goes too', () => {
