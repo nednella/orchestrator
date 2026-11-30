@@ -1507,33 +1507,50 @@ func (l *Lifecycle) emptyBranch(ctx context.Context, dir string, w Made) bool {
 	return err == nil && strings.TrimSpace(string(remote)) == ""
 }
 
-// dropEmptyBranch deletes the branch of the thread's worktree when a Delete's clean-up has just removed the worktree,
-// the branch is empty (emptyBranch) and no other worktree has it checked out. No other clean-up deletes a branch, so a
-// wake can make the worktree again. The branch is deleted only while it still points at the commit the worktree started
-// at, and a branch it keeps stops nothing.
+// dropEmptyBranch deletes the branch of the thread's worktree when a Delete's clean-up has just removed the worktree and
+// dropBranch lets it go. A branch it keeps stops nothing.
 func (l *Lifecycle) dropEmptyBranch(ctx context.Context, t target, p *cleanupPlan) (removed []string, reason string) {
 	if len(p.family) == 0 || !p.made {
 		return nil, ""
 	}
-	dir := t.proj.Dir
-	w, ok := l.threads.made.Of(t.proj.Key(), t.id)
-	if !ok || w.Removed == 0 || !gone(w.Path) || !l.emptyBranch(ctx, dir, w) {
-		return nil, ""
+	if b := l.dropBranch(ctx, t.proj, t.id); b != "" {
+		return []string{"branch " + b}, ""
 	}
-	trees, err := l.worktrees(ctx, dir)
+	return nil, ""
+}
+
+// droppable is the record of the worktree orchestrator made for the thread id, and whether its branch may go with the
+// thread: the worktree is gone, as orchestrator recorded, its branch is empty (emptyBranch) and no worktree has it
+// checked out. err says what keeps a branch that is empty otherwise.
+func (l *Lifecycle) droppable(ctx context.Context, proj project.Project, id string) (w Made, ok bool, err error) {
+	w, ok = l.threads.made.Of(proj.Key(), id)
+	if !ok || w.Removed == 0 || !gone(w.Path) || !l.emptyBranch(ctx, proj.Dir, w) {
+		return w, false, nil
+	}
+	trees, err := l.worktrees(ctx, proj.Dir)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "orchestrator: keeping the branch %s: listing the worktrees: %v\n", w.Branch, err)
-		return nil, ""
+		return w, false, fmt.Errorf("listing the worktrees: %w", err)
 	}
 	if path, ok := trees.byBranch[w.Branch]; ok {
-		fmt.Fprintf(os.Stderr, "orchestrator: keeping the branch %s: the worktree %s has it checked out\n", w.Branch, path)
-		return nil, ""
+		return w, false, fmt.Errorf("the worktree %s has it checked out", path)
 	}
-	if _, err := l.git(ctx, dir, "update-ref", "-d", "refs/heads/"+w.Branch, w.BaseOid); err != nil {
+	return w, true, nil
+}
+
+// dropBranch deletes the branch droppable lets go, only while it still points at the commit the worktree started at,
+// and returns its name, "" when the branch stays. Only a Delete calls it: a thread that sleeps or is cleaned up keeps
+// its branch, so its wake can make the worktree again.
+func (l *Lifecycle) dropBranch(ctx context.Context, proj project.Project, id string) string {
+	w, ok, err := l.droppable(ctx, proj, id)
+	if ok {
+		if _, err = l.git(ctx, proj.Dir, "update-ref", "-d", "refs/heads/"+w.Branch, w.BaseOid); err == nil {
+			return w.Branch
+		}
+	}
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "orchestrator: keeping the branch %s: %v\n", w.Branch, err)
-		return nil, ""
 	}
-	return []string{"branch " + w.Branch}, ""
+	return ""
 }
 
 // woke is why a clean-up stops once the thread it settled runs again, as after a wake, or "" while it does not.

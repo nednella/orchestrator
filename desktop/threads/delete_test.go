@@ -799,7 +799,7 @@ func TestDeleteWithTheWorktreeRemovesAnEmptyBranch(t *testing.T) {
 	repoFixture(t, h)
 	s := ownerThread(t, h, "Tidy up")
 	branch := tempBranchOf(s.ID)
-	if got := h.DeletePlan(s.ID); got.Worktrees != 1 || !got.BranchGoes {
+	if got := h.DeletePlan(s.ID); got.Worktrees != 1 || got.BranchGoes != threads.BranchGoesWithWorktree {
 		t.Errorf("DeletePlan = %+v, want one worktree and the branch going", got)
 	}
 
@@ -819,7 +819,7 @@ func TestDeleteRemovesANewIssueBranchWithNoCommits(t *testing.T) {
 	h := newHarness(t)
 	repoFixture(t, h)
 	s := issueThread(h, t, 7)
-	if got := h.DeletePlan(s.ID); !got.BranchGoes {
+	if got := h.DeletePlan(s.ID); got.BranchGoes != threads.BranchGoesWithWorktree {
 		t.Errorf("DeletePlan = %+v, want the branch going", got)
 	}
 
@@ -841,7 +841,7 @@ func TestDeleteKeepsABranchWithACommit(t *testing.T) {
 	// Origin holds the commit, so the worktree may go, but it has no copy of the thread's branch.
 	gitIn(t, s.Worktree, "push", "origin", "HEAD:refs/heads/elsewhere")
 	head := gitIn(t, s.Worktree, "rev-parse", "HEAD")
-	if got := h.DeletePlan(s.ID); got.Worktrees != 1 || got.BranchGoes {
+	if got := h.DeletePlan(s.ID); got.Worktrees != 1 || got.BranchGoes != "" {
 		t.Errorf("DeletePlan = %+v, want one worktree and the branch staying", got)
 	}
 
@@ -863,7 +863,7 @@ func TestDeleteKeepsAnEmptyBranchOnOrigin(t *testing.T) {
 	s := ownerThread(t, h, "Tidy up")
 	branch := tempBranchOf(s.ID)
 	gitIn(t, h.Dir, "push", "origin", branch)
-	if got := h.DeletePlan(s.ID); got.BranchGoes {
+	if got := h.DeletePlan(s.ID); got.BranchGoes != "" {
 		t.Errorf("DeletePlan = %+v, want the branch staying", got)
 	}
 
@@ -962,5 +962,47 @@ func TestDeleteRemovesAnAsleepChildsEmptyBranch(t *testing.T) {
 	}
 	if hasBranch(t, h.Dir, child.Branch) || hasBranch(t, h.Dir, parent.Branch) {
 		t.Errorf("branches: %s", gitIn(t, h.Dir, "branch", "--list"))
+	}
+}
+
+func TestDeleteWithoutTheWorktreeRemovesASleptChildsEmptyBranch(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	parent := ownerThread(t, h, "Lead")
+	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
+	emptyNewBranch(t, h, child.ID, child.Branch)
+	putToSleep(t, h, child.ID)
+	if got := cleanupOf(t, h, child); got.Status != "done" || exists(child.Worktree) {
+		t.Fatalf("the child's clean-up at its sleep = %+v, worktree there %v; want it removed", got, exists(child.Worktree))
+	}
+
+	if err := h.DeleteThread(parent.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if hasBranch(t, h.Dir, child.Branch) || !hasBranch(t, h.Dir, parent.Branch) || !exists(parent.Worktree) {
+		t.Errorf("the parent's worktree there %v; branches: %s; want only the child's branch gone", exists(parent.Worktree), gitIn(t, h.Dir, "branch", "--list"))
+	}
+}
+
+func TestDeleteOfAThreadWhoseWorktreeWentTakesItsEmptyBranch(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	parent := ownerThread(t, h, "Lead")
+	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
+	putToSleep(t, h, child.ID)
+	if got := cleanupOf(t, h, child); got.Status != "done" {
+		t.Fatalf("the child's clean-up at its sleep = %+v, want it done", got)
+	}
+	if got := h.DeletePlan(child.ID); got.Worktrees != 0 || got.BranchGoes != threads.BranchGoesWithThread {
+		t.Errorf("DeletePlan = %+v, want no worktree and the branch going with the thread", got)
+	}
+
+	if err := h.DeleteThread(child.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if hasBranch(t, h.Dir, child.Branch) {
+		t.Errorf("%s is still there", child.Branch)
 	}
 }

@@ -455,3 +455,23 @@ func TestForgetStopsAStartThatRuns(t *testing.T) {
 		t.Errorf("after the forget: rows of main %+v, state file %v, running %v; want none", got, hasState(t, h, s.ID), tmuxHas(h, s.ID))
 	}
 }
+
+func TestForgetKeepsAnEmptyBranchWhoseWorktreeWent(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	parent := ownerThread(t, h, "Lead")
+	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
+	putToSleep(t, h, child.ID)
+	if got := cleanupOf(t, h, child); got.Status != "done" {
+		t.Fatalf("the child's clean-up at its sleep = %+v, want it done", got)
+	}
+	addProject(t, h)
+
+	if _, err := h.Threads().ForgetAndWait("main"); err != nil {
+		t.Fatal(err)
+	}
+	if !hasBranch(t, h.Dir, child.Branch) || !hasBranch(t, h.Dir, parent.Branch) {
+		t.Errorf("branches: %s; want the project's threads' branches kept", gitIn(t, h.Dir, "branch", "--list"))
+	}
+}
