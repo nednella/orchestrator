@@ -9,6 +9,7 @@ import { EMPTY_DRAFT } from '../composerMarkdown'
 import { doubledSpace, pickCursor, pickListKey } from '../composerPick'
 import type { ComposerDraft } from '../composerMarkdown'
 import type { ComposerMode } from '../OrchestratorContext'
+import { homeComposer } from '../pendingImagesStore'
 import type { Issue } from '../types'
 import { useFocusRequest } from '../useFocusRequest'
 import { usePendingImages } from '../usePendingImages'
@@ -47,9 +48,9 @@ export function HomeComposer() {
   const [effort, setEffort] = useState('')
   const [fast, setFast] = useState(false)
   const [commands, setCommands] = useState<{ project: string; list: Command[] } | null>(null)
-  const pending = usePendingImages()
   const sending = useRef(false)
   const projectKey = a.project?.key ?? ''
+  const pending = usePendingImages(homeComposer(projectKey))
   // null while this project's list loads, so a switch never shows the last project's commands.
   const projectCommands = commands?.project === projectKey ? commands.list : null
 

@@ -13,15 +13,15 @@ export type PendingImages = {
   restore(images: PreviewImage[]): void
 }
 
-// The images pasted, dropped or picked for a note or a message, held until it is sent. A thread's are held for that
-// thread, so they outlive its composer.
-export function usePendingImages(thread?: string): PendingImages {
+// The images pasted, dropped or picked for a note or a message, held until it is sent. A composer named in the store
+// (a thread's id, or homeComposer) has them held there, so they outlive it.
+export function usePendingImages(composer?: string): PendingImages {
   const { report } = useOrchestrator('report')
   const [own, setOwn] = useState<PreviewImage[]>([])
-  const held = usePendingImagesOf(thread)
-  const update = (change: (list: PreviewImage[]) => PreviewImage[]) => (thread === undefined ? setOwn(change) : setPendingImages(thread, change(pendingImagesOf(thread))))
+  const held = usePendingImagesOf(composer)
+  const update = (change: (list: PreviewImage[]) => PreviewImage[]) => (composer === undefined ? setOwn(change) : setPendingImages(composer, change(pendingImagesOf(composer))))
   return {
-    images: thread === undefined ? own : held,
+    images: composer === undefined ? own : held,
     attach(data) {
       const files = imageFiles(data)
       if (files.length === 0) return false
