@@ -2,7 +2,7 @@
 
 ## What exists
 
-The right panel's Issues view lists the project's open issues in their queue sections. Each row shows the issue's number and title on one line, and under it the type, the model and effort labels and the issue's thread, when it has any of them. A row with no thread shows its section's actions (the first two as buttons, the rest in ⋯) on the right of the title line, only while the row is hovered, holds the focus or has its ⋯ menu open; on a touch screen they always show. The title truncates to make room for them, so the row keeps its height on hover. A row with a thread shows its PR mark there instead and no actions. A click on the row opens the issue in the reader.
+The right panel's Issues view lists the project's open issues in their queue sections. Each row shows the issue's number and title on one line, and under it the type, the model and effort labels and the issue's thread, when it has any of them. A row with no thread shows its section's first action as a button and the rest in ⋯ on the right of the title line, only while the row is hovered, holds the focus or has its ⋯ menu open; on a touch screen they always show. The title truncates to make room for them, so the row keeps its height on hover. A row with a thread shows its PR mark there instead and no actions. A click on the row opens the issue in the reader.
 
 ## How a user reaches it
 

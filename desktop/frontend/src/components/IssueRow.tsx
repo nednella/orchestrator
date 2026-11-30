@@ -42,7 +42,7 @@ export function IssueRow({ issue, drag, onRead }: IssueRowProps) {
         </button>
         {!thread && (
           <div className="issue-actions -my-0.5 shrink-0">
-            <IssueWorkflow issue={issue} onMenu={setMenuOpen} />
+            <IssueWorkflow issue={issue} buttons={1} onMenu={setMenuOpen} />
           </div>
         )}
       </div>
