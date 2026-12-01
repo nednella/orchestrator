@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.7.3](https://github.com/nednella/orchestrator/compare/v0.7.2...v0.7.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* **browser:** keep a woken thread's agent-browser bound to its open window ([75c0305](https://github.com/nednella/orchestrator/commit/75c03058326cb953644271a5cba9d14292858629))
+* **threads:** keep a child's browser window open when it sleeps after its result ([8660fb0](https://github.com/nednella/orchestrator/commit/8660fb03a9208abde7477aa8dc487956098d6e08)), closes [#42](https://github.com/nednella/orchestrator/issues/42)
+* **ui:** keep the chat minimap under popups and overlays ([47df3cf](https://github.com/nednella/orchestrator/commit/47df3cf84b66580b6d994715263ee84d099220e3))
+* **ui:** open or close a thread from a click anywhere on its row ([128cc0a](https://github.com/nednella/orchestrator/commit/128cc0a00f75ae3b2484327e624334140ab10aab))
+* **ui:** show a clicked project tile as current before the switch ends ([eb48f02](https://github.com/nednella/orchestrator/commit/eb48f022cfd97ae4b6591af111d3e9d12eda01be))
+* **ui:** toggle a thread on every click of its row, however fast ([7e7906a](https://github.com/nednella/orchestrator/commit/7e7906a6665b0aab81fa3db02b831e82efab07bb))
+
+
+### Performance Improvements
+
+* **projects:** look up every project's repo when the app starts, so a switch does not wait on gh ([54f50e1](https://github.com/nednella/orchestrator/commit/54f50e1a0316ca50ea5a03f35dc87edfd9c97290))
+
 ## [0.7.2](https://github.com/nednella/orchestrator/compare/v0.7.1...v0.7.2) (2026-11-30)
 
 
