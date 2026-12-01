@@ -4,7 +4,7 @@ import type { KeyboardEvent } from 'react'
 import { useOrchestrator } from '../OrchestratorContext'
 import { useLayout } from '../LayoutContext'
 import { readStored, writeStored } from '../storage'
-import { matchesThread, sortThreads, splitSleeping } from '../threads'
+import { matchesThread, sleepingOpenKey, sortThreads, splitSleeping } from '../threads'
 import type { Thread } from '../types'
 import { useFocusRequest } from '../useFocusRequest'
 import { useListNav } from '../useListNav'
@@ -16,19 +16,18 @@ import { ThreadRow } from './ThreadRow'
 // A request, from the keyboard, that the row of thread id opens its menu; n counts the requests.
 export type MenuRequest = { id: string; n: number }
 
-const SLEEPING_OPEN_KEY = 'orchestrator.sidebar.sleepingOpen'
 const SLEEPING_FIRST = 10
 const SLEEPING_PAGE = 25
 
 export function ThreadSidebar() {
-  const { projectThreads, threadTree, selectedId, select, focus, setComposerMode } = useOrchestrator('projectThreads', 'threadTree', 'selectedId', 'select', 'focus', 'setComposerMode')
+  const { project, projectThreads, threadTree, selectedId, select, focus, setComposerMode } = useOrchestrator('project', 'projectThreads', 'threadTree', 'selectedId', 'select', 'focus', 'setComposerMode')
   const { widths, focusChat, showHome, focusPanel } = useLayout()
   const panel = useRef<HTMLElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [menuRequest, setMenuRequest] = useState<MenuRequest | null>(null)
-  const [sleepingOpen, setSleepingOpen] = useState(() => readStored(SLEEPING_OPEN_KEY, true))
+  const [sleepingToggled, setSleepingToggled] = useState<Record<string, boolean>>({})
   const [sleepingLimit, setSleepingLimit] = useState(SLEEPING_FIRST)
 
   useFocusRequest('sidebar', panel)
@@ -41,14 +40,16 @@ export function ThreadSidebar() {
 
   // A search shows every sleeping thread it matches, whatever the section's state.
   const searching = query.trim() !== ''
+  const projectName = project?.name ?? ''
+  const sleepingOpen = sleepingToggled[projectName] ?? readStored(sleepingOpenKey(projectName), true)
   const showSleeping = sleepingOpen || searching
   const sleepingRows = searching ? sleeping : sleeping.slice(0, sleepingLimit)
   const hiddenSleeping = sleeping.length - sleepingRows.length
   const rows = showSleeping ? [...live, ...sleepingRows] : live
 
   const toggleSleeping = () => {
-    writeStored(SLEEPING_OPEN_KEY, !sleepingOpen)
-    setSleepingOpen(!sleepingOpen)
+    writeStored(sleepingOpenKey(projectName), !sleepingOpen)
+    setSleepingToggled({ ...sleepingToggled, [projectName]: !sleepingOpen })
   }
 
   const nav = useListNav(
