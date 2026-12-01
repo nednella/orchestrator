@@ -6,7 +6,7 @@ The left sidebar lists the project's threads as rows. A row shows the state icon
 
 ## How a user reaches it
 
-It is always on screen in the left sidebar. Click a row's title to open the thread, click it again to close it, and right-click a row for its menu.
+It is always on screen in the left sidebar. Click anywhere on a row to open the thread, click it again to close it, and right-click a row for its menu. A click on a row's own buttons (Wake, Delete, an answer) does only that button's action.
 
 ## How to drive it
 
@@ -15,5 +15,6 @@ The rows are front-end only, so the mock (`npx vite` in `desktop/frontend`) show
 ## What goes wrong
 
 - A click on the open row's title closes it, so a click meant to hover or focus the selected row leaves the thread.
+- The title's button covers the card with its `::after`, but the cost and memory (for their tooltips), the clean-up mark and, on a settled row, the dimmed text sit above it; the row's own click handler takes those clicks. A check by `elementFromPoint` alone finds a span there, not the button.
 - Every mock thread has tokens, so the mock never shows a row or a card without a cost.
 - The time and the working timer share the place at the row's right end: a change there must keep both visible on hover, on focus and under the list's keyboard cursor.
