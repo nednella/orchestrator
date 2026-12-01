@@ -2339,7 +2339,7 @@
   .fold {
     display: grid;
     grid-template-rows: 1fr;
-    transition: grid-template-rows 0.18s var(--ease);
+    transition: grid-template-rows 0.18s ease-out;
   }
 
   .fold[data-open='false'] {
