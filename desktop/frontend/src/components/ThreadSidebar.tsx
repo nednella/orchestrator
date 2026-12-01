@@ -1,16 +1,24 @@
-import { Search, SquarePen } from 'lucide-react'
+import { ChevronDown, Search, SquarePen } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { useOrchestrator } from '../OrchestratorContext'
 import { useLayout } from '../LayoutContext'
-import { matchesThread, sortThreads } from '../threads'
+import { readStored, writeStored } from '../storage'
+import { matchesThread, sortThreads, splitSleeping } from '../threads'
+import type { Thread } from '../types'
 import { useFocusRequest } from '../useFocusRequest'
 import { useListNav } from '../useListNav'
 import { useScrollCursorIntoView } from '../useScrollCursorIntoView'
+import { Collapse } from './Collapse'
+import { SectionHeader } from './SectionHeader'
 import { ThreadRow } from './ThreadRow'
 
 // A request, from the keyboard, that the row of thread id opens its menu; n counts the requests.
 export type MenuRequest = { id: string; n: number }
+
+const SLEEPING_OPEN_KEY = 'orchestrator.sidebar.sleepingOpen'
+const SLEEPING_FIRST = 10
+const SLEEPING_PAGE = 25
 
 export function ThreadSidebar() {
   const { projectThreads, threadTree, selectedId, select, focus, setComposerMode } = useOrchestrator('projectThreads', 'threadTree', 'selectedId', 'select', 'focus', 'setComposerMode')
@@ -20,6 +28,8 @@ export function ThreadSidebar() {
   const search = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [menuRequest, setMenuRequest] = useState<MenuRequest | null>(null)
+  const [sleepingOpen, setSleepingOpen] = useState(() => readStored(SLEEPING_OPEN_KEY, false))
+  const [sleepingLimit, setSleepingLimit] = useState(SLEEPING_FIRST)
 
   useFocusRequest('sidebar', panel)
   useFocusRequest('thread-search', search)
@@ -27,12 +37,25 @@ export function ThreadSidebar() {
   // A selected child is not in the list, so its top-level thread's row keeps the owner's place.
   const selectedRow = threadTree.top.get(selectedId ?? '')?.id
   const threads = useMemo(() => sortThreads(projectThreads.filter((s) => matchesThread(s, query)), threadTree), [projectThreads, threadTree, query])
+  const { live, sleeping } = useMemo(() => splitSleeping(threads, threadTree), [threads, threadTree])
+
+  // A search shows every sleeping thread it matches, whatever the section's state.
+  const searching = query.trim() !== ''
+  const showSleeping = sleepingOpen || searching
+  const sleepingRows = searching ? sleeping : sleeping.slice(0, sleepingLimit)
+  const hiddenSleeping = sleeping.length - sleepingRows.length
+  const rows = showSleeping ? [...live, ...sleepingRows] : live
+
+  const toggleSleeping = () => {
+    writeStored(SLEEPING_OPEN_KEY, !sleepingOpen)
+    setSleepingOpen(!sleepingOpen)
+  }
 
   const nav = useListNav(
-    threads.map((s) => s.id),
+    rows.map((s) => s.id),
     {
       onEnter(index) {
-        select(threads[index].id)
+        select(rows[index].id)
         focusPanel('centre')
       },
     },
@@ -76,6 +99,10 @@ export function ThreadSidebar() {
     focusPanel('centre')
   }
 
+  const threadRow = (s: Thread) => (
+    <ThreadRow key={s.id} thread={s} needs={threadTree.attention.get(s.id)} selected={s.id === selectedRow} cursor={nav.cursorKey === s.id} menuRequest={menuRequest?.id === s.id ? menuRequest.n : 0} />
+  )
+
   return (
     <aside
       ref={panel}
@@ -106,10 +133,24 @@ export function ThreadSidebar() {
         </button>
       </div>
       <div ref={list} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pb-1">
-        {threads.map((s) => (
-          <ThreadRow key={s.id} thread={s} needs={threadTree.attention.get(s.id)} selected={s.id === selectedRow} cursor={nav.cursorKey === s.id} menuRequest={menuRequest?.id === s.id ? menuRequest.n : 0} />
-        ))}
-        {threads.length === 0 && <p className="px-4 py-4 text-small text-dim">{query.trim() ? 'No thread matches.' : 'No threads'}</p>}
+        {live.map(threadRow)}
+        {sleeping.length > 0 && (
+          <div className="mt-auto pt-2">
+            <SectionHeader name="Sleeping" count={sleeping.length} open={showSleeping} locked={searching} onToggle={toggleSleeping} />
+            <Collapse open={showSleeping}>
+              <div className="flex flex-col gap-0.5">
+                {sleepingRows.map(threadRow)}
+                {hiddenSleeping > 0 && (
+                  <button className="flex h-8 w-full items-center gap-2 px-3.5 text-left text-small text-dim hover:bg-hover hover:text-ink" onClick={() => setSleepingLimit(sleepingLimit + SLEEPING_PAGE)}>
+                    <ChevronDown size={14} aria-hidden="true" />
+                    Show {Math.min(hiddenSleeping, SLEEPING_PAGE)} more
+                  </button>
+                )}
+              </div>
+            </Collapse>
+          </div>
+        )}
+        {threads.length === 0 && <p className="px-4 py-4 text-small text-dim">{searching ? 'No thread matches.' : 'No threads'}</p>}
       </div>
     </aside>
   )

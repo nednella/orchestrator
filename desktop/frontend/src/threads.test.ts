@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { STATE_LABEL } from './stateMeta.ts'
-import { cleanupNote, workingSinceOf, threadGoal, descendantsOf, firstThread, goneThreads, isTopLevel, nextThread, projectCounts, shortAgo, sidebarThreads, sortThreads, splitSideChats, threadTreeOf, urgentThreads, stateByProject } from './threads.ts'
+import { cleanupNote, workingSinceOf, threadGoal, descendantsOf, firstThread, goneThreads, isTopLevel, nextThread, projectCounts, shortAgo, sidebarThreads, sortThreads, splitSideChats, splitSleeping, threadTreeOf, urgentThreads, stateByProject } from './threads.ts'
 import type { Project } from './types.ts'
 import type { PR, Thread, State } from './types.ts'
 
@@ -72,6 +72,20 @@ test('settled threads go last, newest first', () => {
   assert.deepEqual(
     sorted.map((s) => s.id),
     ['live', 'new', 'mid', 'old'],
+  )
+})
+
+test('sleeping threads go to their own part, but one with a waiting child stays on top', () => {
+  const threads = [thread('live', 'idle'), thread('asleep', 'settled', 2), thread('parent', 'settled', 1), thread('child', 'waiting', 0, 'parent')]
+  const tree = threadTreeOf(threads)
+  const { live, sleeping } = splitSleeping(sortThreads(threads, tree), tree)
+  assert.deepEqual(
+    live.map((s) => s.id),
+    ['parent', 'live'],
+  )
+  assert.deepEqual(
+    sleeping.map((s) => s.id),
+    ['asleep'],
   )
 })
 
