@@ -228,6 +228,7 @@
 
   .project-tile[data-selected='true'] .project-tile-fill {
     opacity: 1;
+    transition: none;
     box-shadow: inset 0 1px 0 var(--project-tile-shine), 0 4px 12px -2px color-mix(in srgb, var(--tile-to) 55%, transparent);
   }
 
