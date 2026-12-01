@@ -28,7 +28,7 @@ export function ThreadSidebar() {
   const search = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [menuRequest, setMenuRequest] = useState<MenuRequest | null>(null)
-  const [sleepingOpen, setSleepingOpen] = useState(() => readStored(SLEEPING_OPEN_KEY, false))
+  const [sleepingOpen, setSleepingOpen] = useState(() => readStored(SLEEPING_OPEN_KEY, true))
   const [sleepingLimit, setSleepingLimit] = useState(SLEEPING_FIRST)
 
   useFocusRequest('sidebar', panel)
