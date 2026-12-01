@@ -1034,6 +1034,7 @@
   .markdown ol,
   .markdown pre,
   .markdown table,
+  .markdown .markdown-table,
   .markdown blockquote,
   .markdown .highlight {
     margin: 0 0 0.75rem;
@@ -1194,6 +1195,19 @@
     text-align: left;
   }
 
+  .markdown .markdown-table {
+    overflow-x: auto;
+  }
+
+  .markdown .markdown-table > table {
+    margin: 0;
+  }
+
+  .markdown-table th,
+  .markdown-table td {
+    overflow-wrap: break-word;
+  }
+
   .markdown th {
     padding-block: 0.55rem;
     font-weight: 600;
@@ -1215,6 +1229,7 @@
   .markdown-page ol,
   .markdown-page pre,
   .markdown-page table,
+  .markdown-page .markdown-table,
   .markdown-page blockquote,
   .markdown-page .chat-code {
     margin: 0.65rem 0;

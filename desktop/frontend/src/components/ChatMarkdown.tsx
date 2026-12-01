@@ -29,6 +29,12 @@ const textOf = (node: ReactNode): string =>
     .join('')
 
 const components: Components = {
+  // A cell never breaks a word, so a table of long words scrolls sideways in place of growing past the reply.
+  table: ({ node: _node, ...props }) => (
+    <div className="markdown-table">
+      <table {...props} />
+    </div>
+  ),
   a: function MarkdownLink({ href, children, node }) {
     const { report, selectedId, project } = useOrchestrator('report', 'selectedId', 'project')
     const { showPanelView } = useLayout()
