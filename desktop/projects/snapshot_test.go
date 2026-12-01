@@ -97,3 +97,28 @@ func TestSnapshotNamesTheMachineFromOneRead(t *testing.T) {
 		t.Errorf("read the machine name %d times, want once", reads)
 	}
 }
+
+func TestASwitchFindsTheProjectsRepoKnown(t *testing.T) {
+	t.Parallel()
+	other := t.TempDir()
+	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "  - name: other\n    directory: " + other + "\n"})
+	apptest.Eventually(t, "the repo of the project that is not current", func() bool {
+		for _, p := range h.Snapshot().Projects {
+			if p.Dir == other {
+				return p.Repo == "acme/widgets"
+			}
+		}
+		return false
+	})
+	asked := h.GH.Calls("repo view")
+	snap, err := h.SwitchProject("other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Project.Repo != "acme/widgets" {
+		t.Errorf("repo = %q", snap.Project.Repo)
+	}
+	if got := h.GH.Calls("repo view"); got != asked {
+		t.Errorf("the switch asked gh for the repo again: %d calls, want %d", got, asked)
+	}
+}

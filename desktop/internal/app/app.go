@@ -208,7 +208,19 @@ func (a *App) Start(ctx context.Context) error {
 	go a.updates.Loop(ctx)
 	go a.limits.Run(ctx)
 	go a.followConfig(ctx)
+	go a.lookUpRepos(ctx)
 	return nil
+}
+
+// lookUpRepos asks gh for the repo of every project at once, so a switch to a project finds it known: asked at the
+// switch, gh holds the switch for as long as it takes.
+func (a *App) lookUpRepos(ctx context.Context) {
+	var wg sync.WaitGroup
+	for _, p := range a.threads.Projects() {
+		wg.Go(func() { a.issues.Repo(ctx, p.Dir) })
+	}
+	wg.Wait()
+	a.threads.Touch()
 }
 
 // followConfig picks up hand edits to the config file while the app runs, and warns while no thread can start: claude
