@@ -131,6 +131,28 @@ func TestOpenCloseAndForgetBindTheThreadsAgentBrowser(t *testing.T) {
 	}
 }
 
+func TestAgentEnvKeepsTheBindingOfAWindowThatOutlivedTheThread(t *testing.T) {
+	t.Parallel()
+	b, ctx := newTestBrowsers(t)
+	fakeAgentBrowser(t, b)
+	if _, err := b.AgentEnv("p/abcd2345", t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Open(ctx, "p/abcd2345", "about:blank"); err != nil {
+		t.Fatal(err)
+	}
+	pg, err := b.tab("p/abcd2345").activePage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.AgentEnv("p/abcd2345", t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if got := readBinding(t, b, "abcd2345"); got != (agentBinding{TargetID: pg.targetID, Pinned: true}) {
+		t.Errorf("binding after a wake = %+v, want the open tab %s", got, pg.targetID)
+	}
+}
+
 func TestTheEndOfAThreadWithNoWindowRunsNoAgentBrowser(t *testing.T) {
 	t.Parallel()
 	b := New(t.TempDir(), func(string, any) {}, testEnv())
