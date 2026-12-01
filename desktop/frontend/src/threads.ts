@@ -85,6 +85,13 @@ export function sortThreads(threads: Thread[], tree = threadTreeOf(threads)): Th
   return [...shown.filter((s) => tree.attention.has(s.id)), ...working, ...idle, ...settled]
 }
 
+// The sidebar's two parts of a sorted list: the threads at the top, and the sleeping ones its collapsible section at
+// the bottom holds. A sleeping thread with a waiting descendant needs the owner, so it stays at the top.
+export function splitSleeping(sorted: Thread[], tree: ThreadTree): { live: Thread[]; sleeping: Thread[] } {
+  const asleep = (s: Thread) => s.state === 'settled' && !tree.attention.has(s.id)
+  return { live: sorted.filter((s) => !asleep(s)), sleeping: sorted.filter(asleep) }
+}
+
 export function sidebarThreads(threads: Thread[], projectKey: string | undefined, tree = threadTreeOf(threads)): Thread[] {
   return sortThreads(threads.filter((s) => s.project === projectKey), tree)
 }
