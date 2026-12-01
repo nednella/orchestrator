@@ -2,7 +2,7 @@
 
 ## What exists
 
-The left sidebar lists the project's threads as rows. A row shows the state icon, the title, the time since its last event (or how long it has worked) and, on a second line, the branch, the cost so far (`~$<cost>`, once the thread has used a token; its title gives the tokens), memory, clean-up mark and goal; a settled row has Wake and Delete there, and a waiting row shows its question with the answer buttons. The row of the open thread is marked selected. A row has no close button: a click on the open row's title closes the thread and shows the project's Home, and the second click of a double-click does not. Pointing at a row for 600 ms shows the thread's hover card beside the sidebar: the machine with a table of Cost, Tokens and Memory under it, then the model, branch, PR and issue.
+The left sidebar lists the project's threads as rows. A row shows the state icon, the title, the time since its last event (or how long it has worked) and, on a second line, the branch, the cost so far (`~$<cost>`, once the thread has used a token; its title gives the tokens), memory, clean-up mark and goal; a settled row has Wake and Delete there, and a waiting row shows its question with the answer buttons. The row of the open thread is marked selected. A row has no close button: a click on the open row's title closes the thread and shows the project's Home. Every click toggles, however fast, so a double-click opens the thread and closes it again. Pointing at a row for 600 ms shows the thread's hover card beside the sidebar: the machine with a table of Cost, Tokens and Memory under it, then the model, branch, PR and issue.
 
 ## How a user reaches it
 

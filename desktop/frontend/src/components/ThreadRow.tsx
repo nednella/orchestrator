@@ -7,7 +7,6 @@ import { approvalLine } from '../chatQuestions'
 import { confirmDelete } from '../confirm'
 import { gigabytes, memoryNote } from '../memory'
 import { threadSpend, tokenCount } from '../spend'
-import { clickCloses } from '../threadClick'
 import { threadGoal, workingSinceOf } from '../threads'
 import type { Thread } from '../types'
 import type { Point } from '../useFloatingAt'
@@ -126,11 +125,8 @@ function ThreadRowView({ thread, needs, selected, cursor, menuRequest }: ThreadR
               onFocus={(e) => e.currentTarget.matches(':focus-visible') && row.current && showCard(row.current)}
               onBlur={closeCard}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={(e) => {
-                if (open) {
-                  if (clickCloses(open, e.detail)) a.showHome(thread.project)
-                  return
-                }
+              onClick={() => {
+                if (open) return a.showHome(thread.project)
                 a.select(thread.id)
                 a.focus('thread')
               }}
