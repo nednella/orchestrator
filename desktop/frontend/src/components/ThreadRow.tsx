@@ -74,19 +74,29 @@ function ThreadRowView({ thread, needs, selected, cursor, menuRequest }: ThreadR
     }
   }, [cursor, showCard, closeCard])
 
+  const toggle = () => {
+    if (open) return a.showHome(thread.project)
+    a.select(thread.id)
+    a.focus('thread')
+  }
   const askDelete = () => a.report(() => confirmDelete(thread, () => latest().threads, a.deleteThread))
   const line2 = settled || thread.branch !== '' || spend !== '' || thread.memory > 0 || threadGoal(thread) !== null || thread.cleanup === 'blocked' || thread.cleanup === 'ask'
 
   return (
     <div
       ref={row}
-      className="row row-inset thread-row group flex-col"
+      className="row row-inset thread-row group flex-col select-none"
       data-state={needs ? 'waiting' : thread.state}
       data-selected={selected}
       data-cursor={cursor}
       data-menu-open={menuAt !== null}
       {...card.hover}
       onMouseDown={closeCard}
+      // The title's button covers the card, but text with a tooltip, and a dimmed row's text, sit above it.
+      onClick={(e) => {
+        const target = e.target as Element
+        if (row.current?.contains(target) && !target.closest('button, input')) toggle()
+      }}
       onContextMenu={(e) => {
         e.preventDefault()
         closeCard()
@@ -125,11 +135,7 @@ function ThreadRowView({ thread, needs, selected, cursor, menuRequest }: ThreadR
               onFocus={(e) => e.currentTarget.matches(':focus-visible') && row.current && showCard(row.current)}
               onBlur={closeCard}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                if (open) return a.showHome(thread.project)
-                a.select(thread.id)
-                a.focus('thread')
-              }}
+              onClick={toggle}
             >
               {thread.title}
             </button>
