@@ -15,3 +15,4 @@ Start the real app in a browser with the isolation env from `docs/testing.md`: `
 - [Thread list](thread-list.md): the thread rows of the left sidebar, the open row and how a click on its title closes it, and the hover card.
 - [Sidebar bottom bar](sidebar-bottom-bar.md): the icon buttons under the thread list (Settings, Pull requests, Issues, Usage, News), the News dot for unseen items, and the More menu when they do not fit.
 - [Project rail](project-rail.md): the project tiles at the left edge, their waiting and working lights, also on the current project, and the switch on a click.
+- [Thread browser](thread-browser.md): a thread's window in the project's Chrome for Testing, which the `browser` tool opens, and which a child keeps when the app puts it to sleep after its result.
