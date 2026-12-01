@@ -420,6 +420,45 @@ func TestBrowserToolOpensTheCallersWindow(t *testing.T) {
 	apptest.Eventually(t, "A's window closed", func() bool { return !row(t, h, a.ID).Browser })
 }
 
+func TestChildsWindowOutlivesTheSleepAfterItsResult(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	if !h.App.Browsers().Available() {
+		t.Skip("no Chrome for Testing installed")
+	}
+	parent := newThread(t, h, "Plan the release").ID
+	url := pageServer(t)
+	open := func(id string) {
+		t.Helper()
+		apptest.Eventually(t, "the child's task taken in", func() bool { return stdinHas(t, h, id, "keep working") })
+		mustUse(t, h, id, "browser", `{"action":"open","url":"`+url+`"}`, nil)
+	}
+
+	shown := mustDelegate(t, h, parent, `{"task":"keep working","title":"Show a page","access":"read"}`).ID
+	open(shown)
+	if err := h.Interrupt(shown); err != nil {
+		t.Fatal(err)
+	}
+	apptest.Eventually(t, "the child asleep after its result", func() bool { return asleep(t, h, shown) })
+	time.Sleep(time.Second)
+	if !h.BrowserState(shown).Open || !row(t, h, shown).Browser {
+		t.Error("the child's window closed when it went to sleep after its result, want it open for the owner")
+	}
+
+	slept := mustDelegate(t, h, parent, `{"task":"keep working","title":"Sleep now","access":"read"}`).ID
+	open(slept)
+	if err := h.SettleThread(slept); err != nil {
+		t.Fatal(err)
+	}
+	apptest.Eventually(t, "the window of the child the owner put to sleep closed", func() bool { return !h.BrowserState(slept).Open })
+	if !h.BrowserState(shown).Open {
+		t.Error("the other child's window closed with it")
+	}
+
+	h.BrowserClose(shown)
+	apptest.Eventually(t, "the kept window closed by the owner", func() bool { return !row(t, h, shown).Browser })
+}
+
 func TestRefreshToolReadsTheQueueAgain(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)

@@ -205,6 +205,7 @@ type Threads struct {
 	held       map[string]int64        // the memory each live thread held at the last sample
 	delivering map[string]bool         // the threads whose held prompts, or a message told to them, are being sent now
 	idling     map[string]bool         // the threads SettleIdle puts to sleep now: what they are told waits until they sleep
+	keepWindow map[string]bool         // the threads SettleIdle put to sleep, until sync sees them go: their browser window stays open for the owner
 	tokens     map[string]string       // the SHA-256, in hex, of the token each thread's host was last started with
 	refused    map[string]bool         // the flags Claude did not know in this run of the app, which it now starts without
 	restarting map[string]bool         // the threads settled for a change of access until they wake again: they keep their servers
@@ -322,7 +323,7 @@ func newThreads(o Options) *Threads {
 		project: o.Current, configured: o.Projects, activity: o.Activity, closeTerm: o.CloseTerminal, evidence: o.Evidence, browsers: o.Browsers, awake: o.Awake, keepAwake: o.KeepAwake, editorApp: o.EditorApp, newPlace: o.ThreadPlace,
 		repoOf: func(string) string { return "" }, onIssues: func() {},
 		known: map[string]term.Info{}, ended: map[string]*endedThread{}, deleted: map[string]bool{}, deleting: map[string]bool{}, waking: map[string]bool{},
-		nums: map[string]int{}, lastNum: map[string]int{}, restarting: map[string]bool{}, shellStart: map[thread.Name]time.Time{},
+		nums: map[string]int{}, lastNum: map[string]int{}, restarting: map[string]bool{}, keepWindow: map[string]bool{}, shellStart: map[thread.Name]time.Time{},
 		records:    map[string]thread.Record{},
 		starting:   map[string]*starting{},
 		hidden:     map[string]bool{},
@@ -1608,7 +1609,10 @@ func (s *Threads) sync() {
 				go s.countUsage(id, rec.Transcript, rec.AgentModel, true)
 			}
 			delete(s.background, id)
-			go s.closeBrowser(id)
+			if !s.keepWindow[id] {
+				go s.closeBrowser(id)
+			}
+			delete(s.keepWindow, id)
 			if !s.restarting[id] {
 				go s.stopServers(true, id)
 				go s.heardSleep(id)
@@ -3684,8 +3688,8 @@ func (s *Threads) settleBy(id, by string) error {
 // SettleIdle settles the live thread if its host is idle: no turn open or message queued, no approval waiting and no
 // subagent at work. It says whether the thread sleeps now: a thread another settle, as the owner's Sleep, put to sleep
 // first gives true and no error, since it is asleep either way. A message a thread tells it meanwhile is held, and
-// wakes it once it sleeps; the host takes no other message from its check until it stops, so none is cut off. It takes
-// mu.
+// wakes it once it sleeps; the host takes no other message from its check until it stops, so none is cut off. Its
+// browser window stays open, so a page it shows the owner outlives its sleep. It takes mu.
 func (s *Threads) SettleIdle(id string) (bool, error) {
 	name, err := thread.ParseName(id)
 	if err != nil {
@@ -3723,7 +3727,13 @@ func (s *Threads) SettleIdle(id string) (bool, error) {
 	if !idle {
 		return false, nil
 	}
+	s.mu.Lock()
+	s.keepWindow[id] = true
+	s.mu.Unlock()
 	if err := s.stop(name, chat.StopSettle, ""); err != nil {
+		s.mu.Lock()
+		delete(s.keepWindow, id)
+		s.mu.Unlock()
 		s.release(name)
 		return false, fmt.Errorf("putting thread %s to sleep: %w", id, err)
 	}
