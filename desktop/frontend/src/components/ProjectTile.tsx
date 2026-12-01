@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { useOrchestrator } from '../OrchestratorContext'
 import { tileAriaLabel, tileHue, tileLight, tileStyle } from '../projectTile'
 import type { Project, State } from '../types'
 import { useDelayedTip } from '../useDelayedTip'
@@ -7,16 +6,14 @@ import type { Point } from '../useFloatingAt'
 import { ProjectCard } from './ProjectCard'
 import { ProjectMenu } from './ProjectMenu'
 
-type ProjectTileProps = { project: Project; label: string; waiting: number; working: number; counts: Record<State, number> }
+type ProjectTileProps = { project: Project; label: string; selected: boolean; waiting: number; working: number; counts: Record<State, number>; onOpen(): void }
 
-export function ProjectTile({ project, label, waiting, working, counts }: ProjectTileProps) {
-  const { project: current, switchProject, report } = useOrchestrator('project', 'switchProject', 'report')
+export function ProjectTile({ project, label, selected, waiting, working, counts, onOpen }: ProjectTileProps) {
   const [menuAt, setMenuAt] = useState<Point | null>(null)
   // The hue the menu's Custom strip shows while it moves, over the colour the project had then; a saved colour ends it.
   const [preview, setPreview] = useState<{ over: string; color: string } | null>(null)
   const color = preview?.over === project.color ? preview.color : project.color
   const { anchor, tipHandlers } = useDelayedTip()
-  const selected = project.key === current?.key
   const light = tileLight(waiting, working)
   return (
     <>
@@ -31,7 +28,7 @@ export function ProjectTile({ project, label, waiting, working, counts }: Projec
         data-light={light ?? undefined}
         data-rail-item
         {...tipHandlers}
-        onClick={() => report(() => switchProject(project.name, true))}
+        onClick={onOpen}
         onContextMenu={(e) => {
           e.preventDefault()
           setMenuAt({ x: e.clientX, y: e.clientY })

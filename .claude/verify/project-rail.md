@@ -6,7 +6,7 @@ The column of project tiles at the left edge of the window, then the Add project
 
 ## How a user reaches it
 
-It is always on screen, on Home and in a thread. A click on a tile switches to that project.
+It is always on screen, on Home and in a thread. A click on a tile switches to that project: the tile shows as current from the click, its fill at full strength at once, and the thread list follows once the app has switched. A failed switch puts the mark back on the current tile.
 
 ## How to drive it
 
@@ -16,3 +16,4 @@ The real app in a browser (see `docs/testing.md`), or `npx vite` on `mock.ts`, w
 
 - The light is a separate span over a masked fill: a tile with `data-light` but no visible dot, or a dot with no notch, means the two are out of step.
 - The current tile has a box shadow; check the light still sits clear of it.
+- The mock switches at once, so the moment between the click and the switch cannot be seen there without a delay added to its `SwitchProject`.
