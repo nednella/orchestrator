@@ -48,8 +48,9 @@ func (b *Browsers) AgentReady() bool { return b.Available() && b.agentBrowser !=
 func (b *Browsers) agentDir() string { return filepath.Join(b.dataDir, "agent-browser") }
 
 // AgentEnv is what the thread's agent needs in its environment to drive its own tab of the project's browser with
-// agent-browser; tmpDir is the thread's temp folder. It binds the thread to no tab first, so a command before the
-// thread's window exists fails rather than drive the tab of another thread.
+// agent-browser; tmpDir is the thread's temp folder. A thread with no window is bound to no tab first, so a command
+// before its window exists fails rather than drive the tab of another thread; one whose window outlived its sleep keeps
+// its binding to it.
 func (b *Browsers) AgentEnv(id, tmpDir string) ([]string, error) {
 	name, err := thread.ParseName(id)
 	if err != nil {
@@ -65,8 +66,10 @@ func (b *Browsers) AgentEnv(id, tmpDir string) ([]string, error) {
 	if err := os.MkdirAll(b.agentDir(), 0o700); err != nil {
 		return nil, err
 	}
-	if err := b.writeBinding(name, ""); err != nil {
-		return nil, err
+	if b.tab(id) == nil {
+		if err := b.writeBinding(name, ""); err != nil {
+			return nil, err
+		}
 	}
 	return []string{
 		"PATH=" + filepath.Dir(b.agentBrowser) + string(os.PathListSeparator) + environ.Get(b.env, "PATH"),
