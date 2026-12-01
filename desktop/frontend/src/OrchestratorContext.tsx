@@ -16,7 +16,7 @@ import { shellsChanged } from './projectTerminals'
 import { EMPTY_DRAFT, draftOf, fromMarkdown, readDraft, saveDraft } from './composerMarkdown'
 import type { ComposerDraft } from './composerMarkdown'
 import { readStored, removeStored, writeStored } from './storage'
-import { descendantsOf, firstThread, goneThreads, nextThread, sidebarThreads, splitSideChats, threadTreeOf, urgentThreads } from './threads'
+import { descendantsOf, firstThread, goneThreads, nextThread, sidebarThreads, sleepingOpenKey, splitSideChats, threadTreeOf, urgentThreads } from './threads'
 import type { ThreadTree } from './threads'
 import { overlayAtStart } from './whatsNew'
 import { savedFirstPaint } from './firstPaint'
@@ -255,9 +255,9 @@ function forgetThread(id: string) {
 }
 
 // forgetProjectState drops what the app keeps of a forgotten project under its name, so a project added again by that name
-// starts bare: its composer draft and mode, its issue filter and the digest it saw last.
+// starts bare: its composer draft and mode, its issue filter, the digest it saw last and its Sleeping section's state.
 function forgetProjectState(name: string) {
-  for (const key of [draftKey(name), composerModeKey(name), filterKey(name), digestKey(name)]) removeStored(key)
+  for (const key of [draftKey(name), composerModeKey(name), filterKey(name), digestKey(name), sleepingOpenKey(name)]) removeStored(key)
 }
 
 // viewOf is the view that shows the thread, or with none the project's home.

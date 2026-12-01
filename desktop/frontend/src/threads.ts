@@ -85,6 +85,8 @@ export function sortThreads(threads: Thread[], tree = threadTreeOf(threads)): Th
   return [...shown.filter((s) => tree.attention.has(s.id)), ...working, ...idle, ...settled]
 }
 
+export const sleepingOpenKey = (project: string) => `orchestrator.sidebar.sleepingOpen.${project}`
+
 // The sidebar's two parts of a sorted list: the threads at the top, and the sleeping ones its collapsible section at
 // the bottom holds. A sleeping thread with a waiting descendant needs the owner, so it stays at the top.
 export function splitSleeping(sorted: Thread[], tree: ThreadTree): { live: Thread[]; sleeping: Thread[] } {
