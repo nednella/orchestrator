@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/nednella/orchestrator/compare/v0.7.3...v0.8.0) (2026-12-01)
+
+
+### Features
+
+* **ui:** keep sleeping threads in a collapsible section at the bottom of the sidebar ([c9a23b6](https://github.com/nednella/orchestrator/commit/c9a23b6672aab45eb66858072e3f6e2e909d1f7a))
+
+
+### Bug Fixes
+
+* **ui:** animate collapsible sections when they open and close ([2066d5f](https://github.com/nednella/orchestrator/commit/2066d5fc804efcfdd973cb82cd9e3b9cffed5a84))
+
 ## [0.7.3](https://github.com/nednella/orchestrator/compare/v0.7.2...v0.7.3) (2026-12-01)
 
 
