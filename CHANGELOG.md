@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.2](https://github.com/nednella/orchestrator/compare/v0.8.1...v0.8.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **ui:** hide the system scrollbar under code that does not scroll ([2eecbe2](https://github.com/nednella/orchestrator/commit/2eecbe273b9562f4be7a8f85f990be4baa8f71d4))
+
 ## [0.8.1](https://github.com/nednella/orchestrator/compare/v0.8.0...v0.8.1) (2026-12-01)
 
 
