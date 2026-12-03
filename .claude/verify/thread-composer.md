@@ -6,11 +6,11 @@ Under a thread's chat sits its composer, the same editor as Home's. Enter sends.
 
 ## How a user reaches it
 
-Click a thread in the left sidebar. The PR buttons are on the Details panel's PR tab of a thread whose PR needs attention (`#444 checkout route` in the mock).
+Click a thread in the left sidebar: the composer takes the focus, with the caret at the end of a saved draft. A subagent's view has no composer. The PR buttons are on the Details panel's PR tab of a thread whose PR needs attention (`#444 checkout route` in the mock).
 
 ## How to drive it
 
-`npx vite` in `desktop/frontend`, with `?chatcases` so `Where do we set the cache headers?` is an idle thread. In the mock a message that says "slow" streams its reply over 8 s, which leaves time to queue another, press Esc or click Stop; a message that is just "exit" ends the thread. `#444 checkout route` waits on a Bash approval. Attach an image with `agent-browser upload 'input[type=file]' <png>`; each attached image has a "Remove image" button. Click into the editor (`.composer-editor`) before typing; the Stop button is `[data-stop]`. To hold or fail a send, replace `chatSend` on the `api` object from `await import('/src/api.ts')`.
+`npx vite` in `desktop/frontend`, with `?chatcases` so `Where do we set the cache headers?` is an idle thread. In the mock a message that says "slow" streams its reply over 8 s, which leaves time to queue another, press Esc or click Stop; a message that is just "exit" ends the thread. `#444 checkout route` waits on a Bash approval. Attach an image with `agent-browser upload 'input[type=file]' <png>`; each attached image has a "Remove image" button. Opening a thread puts the focus in the editor (`.composer-editor`); the Stop button is `[data-stop]`. To hold or fail a send, replace `chatSend` on the `api` object from `await import('/src/api.ts')`.
 
 ## What goes wrong
 

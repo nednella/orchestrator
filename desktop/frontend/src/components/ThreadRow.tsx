@@ -29,7 +29,7 @@ type ThreadRowProps = { thread: Thread; needs: Thread | undefined; selected: boo
 const isMenuKey = (e: KeyboardEvent) => e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')
 
 function ThreadRowView({ thread, needs, selected, cursor, menuRequest }: ThreadRowProps) {
-  const a = useOrchestrator('select', 'showHome', 'focus', 'renameThread', 'wakeThread', 'deleteThread', 'report')
+  const a = useOrchestrator('select', 'showHome', 'renameThread', 'wakeThread', 'deleteThread', 'report')
   const latest = useLatestOrchestrator()
   const row = useRef<HTMLDivElement>(null)
   const [menuAt, setMenuAt] = useState<Point | null>(null)
@@ -77,7 +77,6 @@ function ThreadRowView({ thread, needs, selected, cursor, menuRequest }: ThreadR
   const toggle = () => {
     if (open) return a.showHome(thread.project)
     a.select(thread.id)
-    a.focus('thread')
   }
   const askDelete = () => a.report(() => confirmDelete(thread, () => latest().threads, a.deleteThread))
   const line2 = settled || thread.branch !== '' || spend !== '' || thread.memory > 0 || threadGoal(thread) !== null || thread.cleanup === 'blocked' || thread.cleanup === 'ask'

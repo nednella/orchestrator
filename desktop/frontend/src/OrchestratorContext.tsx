@@ -822,7 +822,7 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
       setThreads((list) => (list.some((s) => s.id === created.id) ? list.map((s) => (s.id === created.id ? created : s)) : [...list, created]))
       if (!background && created.project === projectRef.current?.key) {
         selectId(created.id)
-        focus('thread')
+        focus('composer')
       }
       return created
     },
@@ -843,7 +843,7 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
       const owner = target.project !== projectRef.current?.key ? projectsRef.current.find((p) => p.key === target.project) : undefined
       if (!owner) {
         selectId(id)
-        focus('thread')
+        focus('composer')
         return
       }
       report(async () => {
@@ -851,7 +851,7 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
         if (projectRef.current?.key !== owner.key) return
         if (!threadsRef.current.some((s) => s.id === id)) return remember(viewOf(selectedRef.current, owner.key))
         selectId(id)
-        focus('thread')
+        focus('composer')
       })
     },
     [selectId, focus, report, enterFrom, remember, pushToast],
@@ -880,7 +880,7 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
             return
           }
           selectId(threadOf(view))
-          focus('thread')
+          focus(view.kind === 'agent' ? 'thread' : 'composer')
         })
       }
       if (owner.key === projectRef.current?.key) return show()

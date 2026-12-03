@@ -115,7 +115,8 @@ export function ComposerEditor({ inputRef, value, label, placeholder = PROMPT_PL
     () => ({
       focus: (at) => {
         caretAtEnd.current = at === 'end'
-        editor?.commands.focus(at)
+        // A caret never placed sits at the start of the draft; typing goes on after it.
+        editor?.commands.focus(at ?? (focused.current ? undefined : 'end'))
       },
       caretOnFirstLine: () => onEdgeLine(editor, 'first'),
       caretOnLastLine: () => onEdgeLine(editor, 'last'),
