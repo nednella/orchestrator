@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.3](https://github.com/nednella/orchestrator/compare/v0.8.2...v0.8.3) (2026-12-03)
+
+
+### Bug Fixes
+
+* **ui:** focus the composer when a thread opens ([af22a32](https://github.com/nednella/orchestrator/commit/af22a3204605eb4170db240c69d9d184648b2de0))
+
 ## [0.8.2](https://github.com/nednella/orchestrator/compare/v0.8.1...v0.8.2) (2026-12-03)
 
 
