@@ -52,12 +52,17 @@ export function ThreadSidebar() {
     setSleepingToggled({ ...sleepingToggled, [projectName]: !sleepingOpen })
   }
 
+  // select comes last, so the focus it asks for in the composer is the one that counts.
+  const openThread = (id: string) => {
+    focusPanel('centre')
+    select(id)
+  }
+
   const nav = useListNav(
     rows.map((s) => s.id),
     {
       onEnter(index) {
-        select(rows[index].id)
-        focusPanel('centre')
+        openThread(rows[index].id)
       },
     },
   )
@@ -96,8 +101,7 @@ export function ThreadSidebar() {
     if (e.key !== 'Enter') return
     const first = threads.find((s) => s.state !== 'settled')
     if (!first) return
-    select(first.id)
-    focusPanel('centre')
+    openThread(first.id)
   }
 
   const threadRow = (s: Thread) => (

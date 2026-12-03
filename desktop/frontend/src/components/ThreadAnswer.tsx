@@ -8,19 +8,13 @@ import { useAnswering } from '../useAnswering'
 type ThreadAnswerProps = { thread: Thread; pending: Pending }
 
 export function ThreadAnswer({ thread, pending }: ThreadAnswerProps) {
-  const a = useOrchestrator('answer', 'select', 'focus')
+  const a = useOrchestrator('answer', 'select')
   const { busy, send } = useAnswering()
 
   if (pending.kind !== 'tool') {
     return (
       <span className="relative z-[1] flex">
-        <button
-          className="btn btn-primary h-[1.375rem] px-2 text-label"
-          onClick={() => {
-            a.select(thread.id)
-            a.focus('thread')
-          }}
-        >
+        <button className="btn btn-primary h-[1.375rem] px-2 text-label" onClick={() => a.select(thread.id)}>
           Answer
         </button>
       </span>

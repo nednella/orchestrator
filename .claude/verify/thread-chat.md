@@ -6,7 +6,7 @@ A thread shows its chat in the centre instead of its terminal: a column of the u
 
 ## How a user reaches it
 
-Click a thread in the left sidebar, such as `#444 checkout route`. Selecting it puts the focus in the chat's scroll area, so PageUp, PageDown and the arrow keys scroll it.
+Click a thread in the left sidebar, such as `#444 checkout route`. Selecting it puts the focus in its composer; click in the chat to scroll it with PageUp, PageDown and the arrow keys.
 
 ## How to drive it
 
