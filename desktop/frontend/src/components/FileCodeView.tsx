@@ -9,7 +9,10 @@ type FileCodeViewProps = { path: string; text: string; wrap: boolean; place?: Fi
 
 export const CODE_THEMES = { dark: 'pierre-dark', light: 'pierre-light' } as const
 
+// The app's scrollbar-color is inherited into the code's shadow root, where it would turn off the package's own
+// ::-webkit-scrollbar rules and show the system's scrollbar under code that does not scroll.
 export const CODE_LOOK = {
+  scrollbarColor: 'auto',
   '--diffs-bg': 'transparent',
   '--diffs-fg': 'var(--text)',
   '--diffs-fg-number': 'var(--text-dim)',
