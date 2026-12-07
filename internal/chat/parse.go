@@ -8,19 +8,22 @@ import (
 )
 
 type line struct {
-	Type           string          `json:"type"`
-	Subtype        string          `json:"subtype"`
-	SessionID      string          `json:"session_id"`
-	Cwd            string          `json:"cwd"`
-	OriginalCwd    string          `json:"original_cwd"`
-	Model          string          `json:"model"`
-	UUID           string          `json:"uuid"`
-	APIMessageID   string          `json:"api_message_id"`
-	Event          json.RawMessage `json:"event"`
-	Message        json.RawMessage `json:"message"`
-	RequestID      string          `json:"request_id"`
-	Request        json.RawMessage `json:"request"`
-	IsError        bool            `json:"is_error"`
+	Type         string          `json:"type"`
+	Subtype      string          `json:"subtype"`
+	SessionID    string          `json:"session_id"`
+	Cwd          string          `json:"cwd"`
+	OriginalCwd  string          `json:"original_cwd"`
+	Model        string          `json:"model"`
+	UUID         string          `json:"uuid"`
+	APIMessageID string          `json:"api_message_id"`
+	Event        json.RawMessage `json:"event"`
+	Message      json.RawMessage `json:"message"`
+	RequestID    string          `json:"request_id"`
+	Request      json.RawMessage `json:"request"`
+	IsError      bool            `json:"is_error"`
+	// APIError is an assistant line's reason for being Claude's report of a failed API call, as authentication_failed,
+	// not a reply; other lines may carry an error of another shape.
+	APIError       json.RawMessage `json:"error"`
 	TotalCost      float64         `json:"total_cost_usd"`
 	IsReplay       bool            `json:"isReplay"`
 	Response       json.RawMessage `json:"response"`
@@ -218,13 +221,15 @@ func parseAssistant(l line) ([]Event, error) {
 	if err != nil {
 		return nil, err
 	}
+	var apiError string
+	_ = json.Unmarshal(l.APIError, &apiError)
 	var events []Event
 	for _, b := range content {
 		switch b.Type {
 		case "thinking":
 			events = append(events, Event{Kind: KindThought, ID: id, Text: b.Thinking})
 		case "text":
-			events = append(events, Event{Kind: KindMessage, ID: id, UUID: l.UUID, Text: b.Text})
+			events = append(events, Event{Kind: KindMessage, ID: id, UUID: l.UUID, Text: b.Text, APIError: apiError})
 		case "tool_use":
 			events = append(events, Event{Kind: KindToolUse, ID: b.ID, UUID: l.UUID, Tool: b.Name, Input: b.Input})
 		}
