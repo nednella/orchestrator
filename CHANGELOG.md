@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0](https://github.com/nednella/orchestrator/compare/v0.8.3...v0.9.0) (2026-12-07)
+
+
+### Features
+
+* **auth:** sign in to Claude from a thread's composer ([90e6dde](https://github.com/nednella/orchestrator/commit/90e6dde2d82446296d4e11511a2a104ae163c74c))
+* **chat:** mark a reply that is an API error ([95d73e3](https://github.com/nednella/orchestrator/commit/95d73e396d6a1a1f386cadfc28af259eede7aa2c))
+
 ## [0.8.3](https://github.com/nednella/orchestrator/compare/v0.8.2...v0.8.3) (2026-12-03)
 
 
