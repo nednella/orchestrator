@@ -2,7 +2,7 @@ import type { Command, Timeline } from './chatTimeline'
 import type { ChatEvent } from './types'
 
 export type EscapeAction = 'close-overlay' | 'close-picker' | 'send-now' | 'interrupt' | 'blur' | 'none'
-export type ComposerAction = 'send' | 'queue' | 'deny' | 'stop'
+export type ComposerAction = 'send' | 'queue' | 'deny' | 'deny-child' | 'stop'
 
 // escapeAction is what Esc does in a thread's chat: it closes what is open over the chat first, then stops a running
 // turn only once, so that Claude takes in the queued messages at once or, with none queued, waits.
@@ -23,10 +23,12 @@ export function stopHeld({ turnOpen, starting, stopAsked, lastEnd, sending = fal
 }
 
 // composerAction is what the composer's button does: with the turn open and nothing typed it stops the turn, and a
-// message denies the approval that waits, or is queued while the turn runs.
-export function composerAction({ turnOpen, pending }: Pick<Timeline, 'turnOpen' | 'pending'>, draftEmpty: boolean): ComposerAction {
+// message denies the approval that waits, or is queued while the turn runs. A descendant's question that waits takes the
+// message instead, after the thread's own approval, even while the turn runs.
+export function composerAction({ turnOpen, pending }: Pick<Timeline, 'turnOpen' | 'pending'>, draftEmpty: boolean, childQuestion = false): ComposerAction {
   if (turnOpen && draftEmpty) return 'stop'
   if (pending) return 'deny'
+  if (childQuestion) return 'deny-child'
   return turnOpen ? 'queue' : 'send'
 }
 

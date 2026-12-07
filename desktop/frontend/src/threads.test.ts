@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { STATE_LABEL } from './stateMeta.ts'
-import { cleanupNote, workingSinceOf, threadGoal, descendantsOf, firstThread, goneThreads, isTopLevel, nextThread, projectCounts, shortAgo, sidebarThreads, sortThreads, splitSideChats, splitSleeping, threadTreeOf, urgentThreads, stateByProject } from './threads.ts'
+import { cleanupNote, workingSinceOf, threadGoal, descendantsOf, firstThread, goneThreads, isTopLevel, nextThread, projectCounts, shortAgo, sidebarThreads, sortThreads, splitSideChats, splitSleeping, threadTreeOf, urgentThreads, stateByProject, questionDescendant, waitingDescendants } from './threads.ts'
 import type { Project } from './types.ts'
-import type { PR, Thread, State } from './types.ts'
+import type { PR, Pending, Thread, State } from './types.ts'
 
 function thread(id: string, state: State, lastEventAt = 0, parent = ''): Thread {
   return {
@@ -179,6 +179,19 @@ test('a waiting grandchild puts its top thread in attention', () => {
     descendantsOf('lead', threads).map((s) => s.id),
     ['child', 'grandchild'],
   )
+})
+
+const asking = (kind: Pending['kind']): Pending => ({ id: 'p/x', request: 'r', tool: 'Bash', summary: '', kind, input: {}, inputTooLarge: false })
+
+test('questionDescendant is the first descendant in the chat order that waits on a question', () => {
+  const threads = [thread('lead', 'idle'), thread('a', 'waiting', 0, 'lead'), thread('b', 'waiting', 0, 'lead'), thread('c', 'waiting', 0, 'b'), thread('other', 'waiting')]
+  const pending = { a: asking('tool'), b: asking('question'), c: asking('question'), other: asking('question') }
+  assert.deepEqual(
+    waitingDescendants('lead', threads, pending).map((s) => s.id),
+    ['a', 'b', 'c'],
+  )
+  assert.equal(questionDescendant('lead', threads, pending)?.id, 'b')
+  assert.equal(questionDescendant('lead', threads, { a: asking('plan') }), undefined)
 })
 
 test('a thread that waits needs the owner before its children', () => {

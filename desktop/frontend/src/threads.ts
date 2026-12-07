@@ -1,4 +1,4 @@
-import type { PR, Project, Thread, State } from './types'
+import type { PR, Pending, Project, Thread, State } from './types'
 
 export type ThreadSections = { waiting: Thread[]; working: Thread[]; idle: Thread[]; settled: Thread[] }
 
@@ -47,6 +47,16 @@ function descendantsIn(id: string, children: Map<string, Thread[]>): Thread[] {
 
 export function descendantsOf(id: string, threads: Thread[]): Thread[] {
   return descendantsIn(id, childrenOf(threads))
+}
+
+// waitingDescendants is the descendants of a thread that wait on the owner, in the order the thread's chat lists them.
+export function waitingDescendants(id: string, threads: Thread[], pending: Record<string, Pending>): Thread[] {
+  return descendantsOf(id, threads).filter((d) => pending[d.id])
+}
+
+// questionDescendant is the first of those that waits on a question.
+export function questionDescendant(id: string, threads: Thread[], pending: Record<string, Pending>): Thread | undefined {
+  return waitingDescendants(id, threads, pending).find((d) => pending[d.id].kind === 'question')
 }
 
 const nearestWaiting = (s: Thread, descendants: Thread[]) => (s.state === 'waiting' ? s : descendants.find((d) => d.state === 'waiting'))

@@ -60,6 +60,18 @@ test('composerAction: a message while an approval waits denies it', () => {
   assert.equal(composerAction(approving, true), 'stop')
 })
 
+test("composerAction: a descendant's question takes the message, even while the turn runs", () => {
+  assert.equal(composerAction(idle, false, true), 'deny-child')
+  assert.equal(composerAction(running, false, true), 'deny-child')
+  assert.equal(composerAction(idle, true, true), 'deny-child')
+})
+
+test("composerAction: the thread's own approval and an empty draft on a running turn win over a descendant's question", () => {
+  assert.equal(composerAction(approving, false, true), 'deny')
+  assert.equal(composerAction(running, true, true), 'stop')
+  assert.equal(composerAction(approving, true, true), 'stop')
+})
+
 test('unseenDrafts: drafts after the last user message and the seen mark', () => {
   const events = log(user('u1', 'Hi'), draft('one'), draft('two'))
   assert.deepEqual(
