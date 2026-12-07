@@ -128,6 +128,37 @@ func TestParseGivesTheErrorsOfAFailedStart(t *testing.T) {
 	}
 }
 
+func TestParseMarksAnAPIErrorMessage(t *testing.T) {
+	tests := []struct {
+		name string
+		line string
+		want string
+	}{
+		{"a failed API call", `{"type":"assistant","message":{"id":"m","content":[{"type":"text","text":"x"}]},"error":"authentication_failed","is_api_error_message":true}`, "authentication_failed"},
+		{"a reply", `{"type":"assistant","message":{"id":"m","content":[{"type":"text","text":"x"}]}}`, ""},
+		{"an error of another shape", `{"type":"assistant","message":{"id":"m","content":[{"type":"text","text":"x"}]},"error":{"code":1}}`, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			events, err := Parse([]byte(tt.line))
+			if err != nil || len(events) != 1 || events[0].APIError != tt.want {
+				t.Errorf("got %+v, %v; want apiError %q", events, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseSignedOutRecording(t *testing.T) {
+	events := parseFile(t, "signedout.jsonl")
+	msg, ok := first(events, KindMessage)
+	if !ok || msg.APIError != "authentication_failed" || msg.Text != "Not logged in · Please run /login" {
+		t.Errorf("message = %+v, %v", msg, ok)
+	}
+	if end, ok := first(events, KindTurnEnd); !ok || !end.Error {
+		t.Errorf("turn end = %+v, %v", end, ok)
+	}
+}
+
 func TestParseIgnoresUnknownTypes(t *testing.T) {
 	events, err := Parse([]byte(`{"type":"rate_limit_event"}`))
 	if err != nil || len(events) != 0 {

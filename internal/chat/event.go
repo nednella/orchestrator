@@ -125,6 +125,9 @@ type Event struct {
 	// carries side chats, and Result marks one that is a child's result.
 	Body   string `json:"body,omitempty"`
 	Result bool   `json:"result,omitempty"`
+	// APIError is set on a message that is Claude's report of a failed API call, not a reply: the reason it gives, as
+	// authentication_failed when the owner is not signed in.
+	APIError string `json:"apiError,omitempty"`
 	// Cwd, Origin and Model are an init's: the folder Claude works in, the folder it started in, which names its
 	// transcript's folder, and the model it runs. Its Text is the reason Claude gives for running without fast mode.
 	Cwd    string `json:"cwd,omitempty"`
