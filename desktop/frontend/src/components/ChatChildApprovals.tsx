@@ -1,5 +1,5 @@
 import { useOrchestrator, useOrchestratorSelector } from '../OrchestratorContext'
-import { descendantsOf } from '../threads'
+import { waitingDescendants } from '../threads'
 import { ChatApprovalCard } from './ChatApprovalCard'
 import { ChatPlanCard } from './ChatPlanCard'
 import { ChatQuestionCard } from './ChatQuestionCard'
@@ -11,8 +11,7 @@ type ChatChildApprovalsProps = { parent: string }
 export function ChatChildApprovals({ parent }: ChatChildApprovalsProps) {
   // One string of ids, so the list renders again only when who waits changes.
   const waiting = useOrchestratorSelector((a) =>
-    descendantsOf(parent, a.threads)
-      .filter((d) => a.pending[d.id])
+    waitingDescendants(parent, a.threads, a.pending)
       .map((d) => d.id)
       .join(' '),
   )

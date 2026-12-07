@@ -1,7 +1,7 @@
 import { X, Zap } from 'lucide-react'
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { Ref, RefObject } from 'react'
-import { useOrchestrator } from '../OrchestratorContext'
+import { useOrchestrator, useOrchestratorSelector } from '../OrchestratorContext'
 import type { ThreadDraft } from '../OrchestratorContext'
 import { accessDisabled } from '../access'
 import { api } from '../api'
@@ -17,6 +17,7 @@ import { openSignIn } from '../signInOpen'
 import { signOut } from '../signOut'
 import { sideChatCommands, sideChatQuestion, sideChatReason } from '../sideChat'
 import { attachedTo, detach, setAttached, useAttached } from '../sideChatStore'
+import { questionDescendant } from '../threads'
 import type { ChatEvent, Thread } from '../types'
 import { useFocusRequest } from '../useFocusRequest'
 import { usePendingImages } from '../usePendingImages'
@@ -56,7 +57,7 @@ type ThreadComposerProps = {
   onEscape(picker: boolean): EscapeAction
 }
 
-const SEND_LABEL: Record<ComposerAction, string> = { send: 'Send', queue: 'Queue', deny: 'Deny and send', stop: 'Stop' }
+const SEND_LABEL: Record<ComposerAction, string> = { send: 'Send', queue: 'Queue', deny: 'Deny and send', 'deny-child': 'Deny and send', stop: 'Stop' }
 
 export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thread, timeline, events, embedded = false, stopping, onStop, onSendNow, onEscape }: ThreadComposerProps) {
   const { threadDraft, setThreadDraft, setDraftsSeen, setAccess, report, pushToast, sideChats } = useOrchestrator('threadDraft', 'setThreadDraft', 'setDraftsSeen', 'setAccess', 'report', 'pushToast', 'sideChats')
@@ -132,7 +133,8 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
   )
 
   const empty = current.draft.text.trim() === '' && pending.images.length === 0
-  const action = composerAction(timeline, empty)
+  const asking = useOrchestratorSelector((a) => questionDescendant(id, a.threads, a.pending))
+  const action = composerAction(timeline, empty, asking !== undefined)
   const fastNote = fastModeNote(events, thread.fast && supportsFast(thread.model))
 
   // fast is the mode as the app sets it, so /fast reads it from the row.
@@ -183,7 +185,8 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
       return
     }
     const prefix = reply === null ? '' : replyPrefix(reply)
-    const withSideChats = question === null ? attached.map((s) => s.id) : []
+    const target = action === 'deny-child' && question === null && asking ? asking.id : id
+    const withSideChats = question === null && target === id ? attached.map((s) => s.id) : []
     setSending(true)
     const release = setTimeout(() => setSending(false), sendWait)
     const sent = latest.current.draft
@@ -195,7 +198,7 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
       try {
         if (question !== null) await sideChat.start(id, question === '' ? '' : prefix + question, images)
         else {
-          const { notice } = await api.chatSend(id, prefix + typed, images.map(({ base64, mime }) => ({ base64, mime })), withSideChats)
+          const { notice } = await api.chatSend(target, prefix + typed, images.map(({ base64, mime }) => ({ base64, mime })), withSideChats)
           if (notice) pushToast({ tone: 'warning', text: notice })
         }
       } catch (err) {
@@ -240,16 +243,19 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
       label="Message"
       canSend={!empty}
       sendLabel={SEND_LABEL[action]}
-      sendText={action === 'deny' ? SEND_LABEL.deny : undefined}
+      sendText={action === 'deny' || action === 'deny-child' ? SEND_LABEL[action] : undefined}
       drawer={pickList && <ComposerPickList label={pickList.label} rows={pickList.rows} cursor={highlighted} empty={pickList.empty} onPick={pickList.pick} />}
       banner={
-        (reply !== null || timeline.queued.length > 0 || fastNote !== '') && (
+        (reply !== null || timeline.queued.length > 0 || fastNote !== '' || action === 'deny-child') && (
           <>
             {fastNote !== '' && (
               <p className="flex items-center gap-2 px-3 py-1.5 text-small text-soft">
                 <Zap size={12} aria-hidden="true" className="flex-none" />
                 <span className="min-w-0 flex-1">{fastNote}</span>
               </p>
+            )}
+            {action === 'deny-child' && asking && (
+              <p className="px-3 py-1.5 text-small text-soft">Sends to {asking.title} and skips its question</p>
             )}
             {reply !== null && (
               <div className="flex items-center gap-2 px-3 py-1.5 text-small text-soft">
