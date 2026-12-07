@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { CentreBoundary } from './components/CentreBoundary'
 import { AddProjectDialog } from './components/AddProjectDialog'
 import { ConfirmHost } from './components/ConfirmHost'
+import { SignInModal } from './components/SignInModal'
 import { UsageModal } from './components/UsageModal'
 import { Divider } from './components/Divider'
 import { Home } from './components/Home'
@@ -65,6 +66,7 @@ export function App() {
         <Toasts />
       </div>
       <UsageModal />
+      <SignInModal />
       <ConfirmHost />
       <StartSplash />
     </NetworkContext.Provider>
