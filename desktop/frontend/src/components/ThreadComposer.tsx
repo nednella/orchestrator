@@ -5,6 +5,7 @@ import { useOrchestrator } from '../OrchestratorContext'
 import type { ThreadDraft } from '../OrchestratorContext'
 import { accessDisabled } from '../access'
 import { api } from '../api'
+import { authCommand, authCommands } from '../auth'
 import { composerAction, replyLabel, replyPrefix, sendText, unseenDrafts } from '../chatComposer'
 import type { ComposerAction, EscapeAction } from '../chatComposer'
 import type { Timeline } from '../chatTimeline'
@@ -12,6 +13,8 @@ import { EMPTY_DRAFT, appendText, draftOf, fromMarkdown } from '../composerMarkd
 import { pickCursor, pickListKey } from '../composerPick'
 import { fastCommand, fastCommands, fastModeNote } from '../fastMode'
 import { modelAlias, modelName, supportsFast } from '../model'
+import { openSignIn } from '../signInOpen'
+import { signOut } from '../signOut'
 import { sideChatCommands, sideChatQuestion, sideChatReason } from '../sideChat'
 import { attachedTo, detach, setAttached, useAttached } from '../sideChatStore'
 import type { ChatEvent, Thread } from '../types'
@@ -76,7 +79,7 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
     input,
     caret,
     off: dismissed,
-    commands: [...(embedded ? [] : sideChatCommands(sideReason)), ...fastCommands(), ...timeline.commands.filter((c) => c.name !== 'fast')],
+    commands: [...(embedded ? [] : sideChatCommands(sideReason)), ...fastCommands(), ...authCommands(), ...timeline.commands.filter((c) => c.name !== 'fast' && c.name !== 'login' && c.name !== 'logout')],
     noCommands: 'Commands load when the thread starts',
     listFiles,
     onPicked: () => setCursor(-1),
@@ -148,6 +151,16 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
     })
   }
 
+  // /login and /logout are the app's: a thread's Claude runs headless and refuses both.
+  const sendAuth = (to: 'login' | 'logout') => {
+    update({ ...latest.current, draft: EMPTY_DRAFT })
+    if (to === 'login') openSignIn()
+    else
+      report(async () => {
+        if (await signOut()) pushToast({ tone: 'success', text: 'Signed out of Claude' })
+      })
+  }
+
   // /side and /btw start a side chat with the rest of the message, and the images, as its first message. The side chats
   // added to the message go with it, and come back to the composer if it does not go.
   const send = () => {
@@ -157,6 +170,11 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
     const fastTo = images.length === 0 ? fastCommand(typed, thread.fast) : null
     if (fastTo !== null) {
       sendFast(fastTo)
+      return
+    }
+    const authTo = images.length === 0 ? authCommand(typed) : null
+    if (authTo !== null) {
+      sendAuth(authTo)
       return
     }
     const question = embedded ? null : sideChatQuestion(typed)

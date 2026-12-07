@@ -39,9 +39,9 @@ var probeArgv = []string{"claude", "-p", "--input-format", "stream-json", "--out
 type Starter func(ctx context.Context, dir string, argv []string) (stdin io.WriteCloser, stdout io.Reader, wait func() error, err error)
 
 // Exec is the Starter that runs the command, with only the environment Claude needs to start and find its login, made
-// from env, in a process group of its own that is killed when ctx ends. The command is the one on env's PATH. wait kills
-// what is left of the group once the command has exited, so nothing it started outlives it; its error names the first
-// line of the command's stderr.
+// from env, with TMPDIR and CLAUDE_CODE_TMPDIR set to dir unless it is empty, in a process group of its own that is
+// killed when ctx ends. The command is the one on env's PATH. wait kills what is left of the group once the command has
+// exited, so nothing it started outlives it; its error names the first line of the command's stderr.
 func Exec(env []string) Starter {
 	return func(ctx context.Context, dir string, argv []string) (io.WriteCloser, io.Reader, func() error, error) {
 		return execIn(ctx, env, dir, argv)
@@ -58,7 +58,10 @@ func execIn(ctx context.Context, env []string, dir string, argv []string) (io.Wr
 	}
 	cmd := exec.CommandContext(ctx, program, argv[1:]...)
 	cmd.Dir = dir
-	cmd.Env = append(agent.ClaudeHeadless.Env(env), "TMPDIR="+dir, "CLAUDE_CODE_TMPDIR="+dir)
+	cmd.Env = agent.ClaudeHeadless.Env(env)
+	if dir != "" {
+		cmd.Env = append(cmd.Env, "TMPDIR="+dir, "CLAUDE_CODE_TMPDIR="+dir)
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = waitDelay
@@ -81,12 +84,23 @@ func execIn(ctx context.Context, env []string, dir string, argv []string) (io.Wr
 		syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		if err != nil {
 			first, _, _ := strings.Cut(strings.TrimSpace(stderr.String()), "\n")
-			return fmt.Errorf("%s: %w: %s", argv[0], err, first)
+			return &ExitError{Command: argv[0], Err: err, Stderr: first}
 		}
 		return nil
 	}
 	return stdin, stdout, wait, nil
 }
+
+// ExitError is a command a Starter ran that failed, with the first line it wrote on stderr.
+type ExitError struct {
+	Command string
+	Err     error
+	Stderr  string
+}
+
+func (e *ExitError) Error() string { return fmt.Sprintf("%s: %v: %s", e.Command, e.Err, e.Stderr) }
+
+func (e *ExitError) Unwrap() error { return e.Err }
 
 // probe starts Claude in dir, emptied first, sends it only the get_usage control request and returns its answer. It
 // reads Claude's lines until the answer, for at most 15 s, then closes Claude's stdin, waits for its exit and empties

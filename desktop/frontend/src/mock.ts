@@ -6,7 +6,7 @@ import { branchFromTitle, freeBranch } from './branch'
 import { EFFORTS, effortsOf, supportsFast } from './model'
 import { folderName } from './projectPath'
 import { PROJECT_COLORS, tileHue } from './projectTile'
-import type { Access, BrowserState, Changes, ChatImage, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, Digest, DigestItem, DigestSchedule, EventMap, Evidence, Issue, LightTheme, Ledger, LedgerRow, Limits, Memory, Note, BranchStatus, Place, PR, Project, Release, RepoPull, RepoPulls, Server, Thread, Settings, Snapshot, State, ThemeSetting, UpdateState, UsageRow, WorkRow } from './types'
+import type { Access, AuthLogin, AuthStatus, BrowserState, Changes, ChatImage, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, Digest, DigestItem, DigestSchedule, EventMap, Evidence, Issue, LightTheme, Ledger, LedgerRow, Limits, Memory, Note, BranchStatus, Place, PR, Project, Release, RepoPull, RepoPulls, Server, Thread, Settings, Snapshot, State, ThemeSetting, UpdateState, UsageRow, WorkRow } from './types'
 
 type Handler = (payload: never) => void
 
@@ -1252,6 +1252,32 @@ export function createMock(params: URLSearchParams) {
   }
   let limits = limitsNow()
 
+  let account: AuthStatus = { loggedIn: true, method: 'claude.ai', email: 'owner@example.com' }
+  let signIn: { timer: ReturnType<typeof setTimeout> } | null = null
+
+  function setLogin(next: AuthLogin) {
+    emit('auth:login', next)
+    if (next.state !== 'starting' && next.state !== 'waiting') signIn = null
+  }
+
+  function finishLogin() {
+    if (!signIn) return
+    clearTimeout(signIn.timer)
+    account = { loggedIn: true, method: 'claude.ai', email: 'owner@example.com' }
+    setLogin({ state: 'done', url: '', error: '' })
+  }
+
+  async function login() {
+    if (signIn) throw 'A sign-in is already running'
+    signIn = { timer: setTimeout(() => {}, 0) }
+    setLogin({ state: 'starting', url: '', error: '' })
+    setTimeout(() => {
+      if (!signIn) return
+      setLogin({ state: 'waiting', url: 'https://claude.ai/oauth/authorize?client_id=mock&state=mock', error: '' })
+      signIn.timer = setTimeout(finishLogin, 6000)
+    }, 600)
+  }
+
   const issueRefreshes = { count: 0 }
   Object.assign(window, { issueRefreshes })
 
@@ -1888,6 +1914,21 @@ export function createMock(params: URLSearchParams) {
       if (flags.whatsNew === 'offline') throw 'The release notes could not be read. Check the connection'
       if (flags.whatsNew === 'none') throw `There are no release notes for ${RELEASE_NOTES.version}`
       return RELEASE_NOTES
+    },
+    Status: async () => ({ ...account }),
+    Login: login,
+    LoginCode: async (code: string) => {
+      if (!signIn) throw 'No sign-in is running'
+      if (code.trim() === '') throw 'Paste the code the sign-in page shows'
+      finishLogin()
+    },
+    LoginCancel: async () => {
+      if (!signIn) return
+      clearTimeout(signIn.timer)
+      setLogin({ state: 'cancelled', url: '', error: '' })
+    },
+    Logout: async () => {
+      account = { loggedIn: false, method: '', email: '' }
     },
     Limits: async () => limits,
     RefreshLimits: async () => {

@@ -3,12 +3,14 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 import type { Ref } from 'react'
 import { ACCESS_LABEL } from '../access'
 import { useOrchestrator } from '../OrchestratorContext'
+import { authFailed, refusedCommand } from '../auth'
 import { useShowAgents } from '../chatAgents'
 import { jumpOffset } from '../chatMinimap'
 import { ANCHOR_SLACK, followScroll, keepScroll, keptScroll, stillFollows } from '../chatScroll'
 import type { ChildItem, TimelineItem } from '../chatTimeline'
 import { ChatAgentRow } from './ChatAgentRow'
 import { ChatApprovalCard } from './ChatApprovalCard'
+import { ChatAuthNote } from './ChatAuthNote'
 import { ChatChildCard } from './ChatChildCard'
 import { ChatForkDivider } from './ChatForkDivider'
 import { ChatLineageDivider } from './ChatLineageDivider'
@@ -20,6 +22,7 @@ import { ChatNotice } from './ChatNotice'
 import { ChatPlanCard } from './ChatPlanCard'
 import { ChatQuestionCard } from './ChatQuestionCard'
 import { ChatQuoteButton } from './ChatQuoteButton'
+import { ChatRefusedNote } from './ChatRefusedNote'
 import { ChatReplyRow } from './ChatReplyRow'
 import { ChatSetupRow } from './ChatSetupRow'
 import { ChatStartFailed } from './ChatStartFailed'
@@ -76,7 +79,14 @@ function rowOf(items: TimelineItem[], index: number, thread: string, folder: str
       )
     case 'reply': {
       const next = items[index + 1]
-      return <ChatReplyRow thread={thread} uuid={item.uuid} text={item.text} at={item.at} streaming={item.streaming} ended={item.ended} toolsAfter={next?.kind === 'work' && next.endedAt === null} onReply={onReply} onFork={onFork} />
+      const refused = item.streaming ? '' : refusedCommand(item.text)
+      return (
+        <>
+          <ChatReplyRow thread={thread} uuid={item.uuid} text={item.text} at={item.at} streaming={item.streaming} ended={item.ended} toolsAfter={next?.kind === 'work' && next.endedAt === null} onReply={onReply} onFork={onFork} />
+          {authFailed(item.apiError) && <ChatAuthNote />}
+          {refused !== '' && <ChatRefusedNote command={refused} />}
+        </>
+      )
     }
     case 'notice':
       return <ChatNotice text={item.text} error={item.error} />

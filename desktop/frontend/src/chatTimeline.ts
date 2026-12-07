@@ -42,7 +42,7 @@ export type TimelineItem =
   // uuid is that of the reply's last logged block, which a fork from the reply ends at; '' when none or when the reply
   // is from before the last compaction. at is when its last block came. ended is set on the reply a turn stopped or
   // failed on: the turn's last part.
-  | { kind: 'reply'; key: string; at: number; id: string; uuid: string; text: string; streaming: boolean; ended?: TurnEnd }
+  | { kind: 'reply'; key: string; at: number; id: string; uuid: string; text: string; streaming: boolean; ended?: TurnEnd; apiError?: string }
   // work is a finished turn's fold, or in the turn that runs each run of its calls and thoughts, endedAt null.
   | { kind: 'work'; key: string; startedAt: number; endedAt: number | null; calls: ToolCall[]; steps: WorkStep[] }
   // working heads the turn that runs with how long it has worked, where its fold shows once it ends.
@@ -82,7 +82,7 @@ type Notice = Extract<TimelineItem, { kind: 'notice' }>
 type Restart = Extract<TimelineItem, { kind: 'restart' }>
 type ApprovalItem = Extract<TimelineItem, { kind: 'approval' }>
 type AskItem = Extract<TimelineItem, { kind: 'question' | 'plan' }>
-type Reply = { kind: 'reply'; key: string; at: number; id: string; uuid: string; blocks: string[] }
+type Reply = { kind: 'reply'; key: string; at: number; id: string; uuid: string; blocks: string[]; apiError?: string }
 type ReplyItem = Extract<TimelineItem, { kind: 'reply' }>
 type MessageItem = Extract<TimelineItem, { kind: 'user' | 'childResult' }>
 type Thought = { kind: 'thought'; key: string; id: string; text: string }
@@ -367,7 +367,8 @@ export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
           reply.blocks.push(e.text ?? '')
           reply.uuid = uuid || reply.uuid
           reply.at = e.at
-        } else t.parts.push({ kind: 'reply', key: `reply-${id}`, at: e.at, id, uuid, blocks: [e.text ?? ''] })
+          if (e.apiError) reply.apiError = e.apiError
+        } else t.parts.push({ kind: 'reply', key: `reply-${id}`, at: e.at, id, uuid, blocks: [e.text ?? ''], ...(e.apiError ? { apiError: e.apiError } : {}) })
         return
       }
       case 'thought': {
@@ -683,7 +684,7 @@ function unfolded(turn: Turn, live: Record<string, string>, thinking: Record<str
 }
 
 function replyItem(r: Reply, streamed: string, ended?: TurnEnd): TimelineItem {
-  return { kind: 'reply', key: r.key, at: r.at, id: r.id, uuid: r.uuid, text: [...r.blocks, ...(streamed ? [streamed] : [])].join('\n\n'), streaming: streamed !== '', ...(ended ? { ended } : {}) }
+  return { kind: 'reply', key: r.key, at: r.at, id: r.id, uuid: r.uuid, text: [...r.blocks, ...(streamed ? [streamed] : [])].join('\n\n'), streaming: streamed !== '', ...(ended ? { ended } : {}), ...(r.apiError ? { apiError: r.apiError } : {}) }
 }
 
 // pendingOf describes the approval a thread waits on, as the chat service does.

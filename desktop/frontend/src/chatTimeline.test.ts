@@ -1096,3 +1096,9 @@ test('evidenceOf reads the id from the answer of a tool that files evidence only
   assert.equal(call('mcp__orchestrator__show', 'filed as evidence'), '')
   assert.equal(call('mcp__orchestrator__show', null), '')
 })
+
+test('a reply keeps the API error of its message', () => {
+  const events = log(user('u1', 'hi'), { kind: 'message', id: 'm1', text: 'Not logged in · Please run /login', apiError: 'authentication_failed' }, turnEnd(true))
+  const reply = only(loggedTimeline(events).items, 'reply')[0]
+  assert.equal(reply.apiError, 'authentication_failed')
+})

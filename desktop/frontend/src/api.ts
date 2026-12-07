@@ -2,7 +2,7 @@ import { chatMediaURL } from './chatEvents'
 import type { Command } from './chatTimeline'
 import { createMock } from './mock'
 import { openTermStream } from './termStream'
-import type { Access, BrowserState, ChatEvent, ChatImage, ChatSent, Changes, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, DataDirChoice, Digest, DigestSchedule, EventMap, Evidence, FilesRewind, FolderListing, Issue, IssueDetail, FileChip, FileContent, FileListing, Ledger, LightTheme, Limits, Memory, ModelChoice, NewProject, NewProjectOptions, Note, Pending, Place, Release, RepoPulls, Server, Thread, Settings, Snapshot, ThemeName, ThemeSetting, UpdateState } from './types'
+import type { Access, AuthStatus, BrowserState, ChatEvent, ChatImage, ChatSent, Changes, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, DataDirChoice, Digest, DigestSchedule, EventMap, Evidence, FilesRewind, FolderListing, Issue, IssueDetail, FileChip, FileContent, FileListing, Ledger, LightTheme, Limits, Memory, ModelChoice, NewProject, NewProjectOptions, Note, Pending, Place, Release, RepoPulls, Server, Thread, Settings, Snapshot, ThemeName, ThemeSetting, UpdateState } from './types'
 
 type Backend = {
   Snapshot(): Promise<Snapshot>
@@ -132,6 +132,11 @@ type Backend = {
   SetProjectsDir(dir: string): Promise<Settings>
   PickDataDir(): Promise<DataDirChoice>
   SetDataDir(dir: string, withData: boolean): Promise<void>
+  Status(): Promise<AuthStatus>
+  Login(): Promise<void>
+  LoginCode(code: string): Promise<void>
+  LoginCancel(): Promise<void>
+  Logout(): Promise<void>
 }
 
 type Unsubscribe = () => void
@@ -164,6 +169,7 @@ const namespaces = {
   update: ['AppVersion', 'UpdateState', 'CheckUpdate', 'DownloadUpdate', 'InstallUpdate', 'NewReleaseNotes', 'ReleaseNotes'],
   limits: ['Limits', 'RefreshLimits'],
   awake: ['Awake'],
+  auth: ['Status', 'Login', 'LoginCode', 'LoginCancel', 'Logout'],
   settings: ['Settings', 'SetTheme', 'SetThemes', 'SetAccents', 'ShowDockIcon', 'SetCleanup', 'SetTextScale', 'SetKeepAwake', 'SetBrowserEnabled', 'SetDigestSchedule', 'SetThreadPlace', 'SetThreadAccess', 'SetProjectsDir', 'PickDataDir', 'SetDataDir'],
 }
 
@@ -336,6 +342,13 @@ export const api = {
   installUpdate: () => backend.InstallUpdate(),
   newReleaseNotes: () => backend.NewReleaseNotes(),
   releaseNotes: () => backend.ReleaseNotes(),
+  authStatus: () => backend.Status(),
+  // login starts the sign-in and returns once it runs; its progress comes as the auth:login event.
+  login: () => backend.Login(),
+  // loginCode gives the sign-in the code its page shows, for a page that shows one instead of finishing on its own.
+  loginCode: (code: string) => backend.LoginCode(code),
+  loginCancel: () => backend.LoginCancel(),
+  logout: () => backend.Logout(),
   limits: () => backend.Limits(),
   // Reads the limits now: from a live thread, else by a short probe when the values are over 5 minutes old.
   refreshLimits: () => backend.RefreshLimits(),

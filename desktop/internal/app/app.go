@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nednella/orchestrator/desktop/auth"
 	"github.com/nednella/orchestrator/desktop/awake"
 	"github.com/nednella/orchestrator/desktop/browser"
 	"github.com/nednella/orchestrator/desktop/chat"
@@ -175,6 +176,7 @@ func New(c Config, h Host, runner run.Runner, stream run.Streamer, claude run.En
 		stats.NewService(stats.NewBooks(events, c.Registry)),
 		update.NewService(a.updates, ctx),
 		limits.NewService(a.limits, ctx),
+		auth.NewService(limits.Exec(c.Env), h.Emit, ctx),
 		settings.NewService(c.Registry, sess, c.DataDir, c.DataDirFixed, h.PickDir, a.updates.Relaunch, h.DockIcon),
 	}
 	return a

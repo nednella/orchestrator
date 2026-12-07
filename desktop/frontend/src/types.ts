@@ -507,6 +507,8 @@ export type ChatEvent = {
   model?: string
   // cut is set on a tool call or result whose text the app cut at 64 KB for the window; the text ends with "(cut at 64 KB)".
   cut?: boolean
+  // apiError is the error Claude's API gave for a message, as 'authentication_failed' for a turn run signed out.
+  apiError?: string
 }
 
 // ChatImage is an image attached to a message: its bytes in base64 and its type.
@@ -543,6 +545,12 @@ export type Warning = {
   message: string
 }
 
+// AuthStatus is whether Claude is signed in, with the sign-in method and the account's email ('' when signed out).
+export type AuthStatus = { loggedIn: boolean; method: string; email: string }
+
+// AuthLogin is where a sign-in stands. url is the link the sign-in prints for when the browser did not open.
+export type AuthLogin = { state: 'starting' | 'waiting' | 'done' | 'failed' | 'cancelled'; url: string; error: string }
+
 export type EventMap = {
   // A thread's own events; its id holds a slash, which keeps 'chat:pending' out of the pattern.
   [k: `chat:${string}/${string}`]: ChatUpdate
@@ -575,4 +583,5 @@ export type EventMap = {
   }
   update: UpdateState
   limits: Limits
+  'auth:login': AuthLogin
 }
