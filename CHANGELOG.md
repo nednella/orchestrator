@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/nednella/orchestrator/compare/v0.9.0...v0.9.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **chat:** send a reply to the child whose question waits above the composer ([e1daee0](https://github.com/nednella/orchestrator/commit/e1daee050191de616a915018f0c6f9b2bc35f04b))
+
 ## [0.9.0](https://github.com/nednella/orchestrator/compare/v0.8.3...v0.9.0) (2026-12-07)
 
 
