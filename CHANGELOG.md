@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/nednella/orchestrator/compare/v0.9.1...v0.10.0) (2026-12-09)
+
+
+### Features
+
+* **chat:** show the owner's messages as markdown ([a866ffa](https://github.com/nednella/orchestrator/commit/a866ffae9486d4fdc83e2b87f07683235a516eb6))
+
+
+### Bug Fixes
+
+* **layout:** keep the divider grip off the chat's scrollbar ([7699e7c](https://github.com/nednella/orchestrator/commit/7699e7ce134820f4eaf48d936556aa8b5e5b7a8e))
+
 ## [0.9.1](https://github.com/nednella/orchestrator/compare/v0.9.0...v0.9.1) (2026-12-08)
 
 
