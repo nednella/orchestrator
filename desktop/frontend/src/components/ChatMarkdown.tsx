@@ -5,7 +5,7 @@ import type { Components, UrlTransform } from 'react-markdown'
 import { useOrchestrator } from '../OrchestratorContext'
 import { api } from '../api'
 import { createChipScope } from '../chipScope'
-import { codeLanguage, lastLine, markdownProps, settled, textCache, WEB_LINK } from '../chatMarkdown'
+import { codeLanguage, lastLine, markdownProps, settled, textCache, typedMarkdownProps, WEB_LINK } from '../chatMarkdown'
 import { ChatChips, InsideLink, WritingLine } from '../fileChips'
 import { codeRef, linkRef } from '../filePaths'
 import { filesKey, imageTarget, linkTarget, pickFile, planPath } from '../filesView'
@@ -20,8 +20,8 @@ import { FileMarkdownImage } from './FileMarkdownImage'
 // file is the file the text is, when the Files view shows it: its Files view's key, and its path, which its relative
 // links start from. Without one, a link opens in the open thread's Files view, from its folder. A page is set in the
 // larger type of a document to read, not of a chat reply. With a thread, the files its text names, in links and in code,
-// are chips that open them, as the thread's folder has them.
-type ChatMarkdownProps = { text: string; streaming?: boolean; file?: { key: string; path: string }; page?: boolean; thread?: string }
+// are chips that open them, as the thread's folder has them. Typed text keeps its new lines and tags as they were typed.
+type ChatMarkdownProps = { text: string; streaming?: boolean; file?: { key: string; path: string }; page?: boolean; thread?: string; typed?: boolean }
 
 const textOf = (node: ReactNode): string =>
   Children.toArray(node)
@@ -109,33 +109,39 @@ const pageComponents: Components = {
 
 const pageUrlTransform: UrlTransform = (url, key, node) => (key === 'src' && node.tagName === 'img' && imageTarget('', url) !== null ? url : urlTransform(url, key, node))
 
-const parse = (text: string, page = false) =>
-  Markdown(page ? { ...markdownProps, disallowedElements: [], unwrapDisallowed: false, urlTransform: pageUrlTransform, components: pageComponents, children: text } : { ...markdownProps, urlTransform, components, children: text })
+type Kind = 'reply' | 'page' | 'typed'
+
+const parse = (text: string, kind: Kind) =>
+  Markdown(
+    kind === 'page'
+      ? { ...markdownProps, disallowedElements: [], unwrapDisallowed: false, urlTransform: pageUrlTransform, components: pageComponents, children: text }
+      : { ...(kind === 'typed' ? typedMarkdownProps : markdownProps), urlTransform, components, children: text },
+  )
 
 // A row the virtualised list mounts again finds its blocks here instead of parsing them again.
-const parsed = textCache<ReactElement>(500_000)
-const parsedPages = textCache<ReactElement>(500_000)
+const parsed = { reply: textCache<ReactElement>(500_000), page: textCache<ReactElement>(500_000), typed: textCache<ReactElement>(500_000) }
 
-function parseCached(text: string, page: boolean) {
-  const cache = page ? parsedPages : parsed
+function parseCached(text: string, kind: Kind) {
+  const cache = parsed[kind]
   const hit = cache.get(text)
   if (hit) return hit
-  const tree = parse(text, page)
+  const tree = parse(text, kind)
   cache.set(text, tree)
   return tree
 }
 
 // line is the last line of the text as it is written, 0 for a block that is done.
-type MarkdownBlockProps = { text: string; line: number; page: boolean }
+type MarkdownBlockProps = { text: string; line: number; kind: Kind }
 
 // The block still being written changes on every update, so it is neither cached nor kept.
-const MarkdownBlock = memo(function MarkdownBlock({ text, line, page }: MarkdownBlockProps) {
-  return line > 0 ? <WritingLine.Provider value={line}>{parse(text, page)}</WritingLine.Provider> : parseCached(text, page)
+const MarkdownBlock = memo(function MarkdownBlock({ text, line, kind }: MarkdownBlockProps) {
+  return line > 0 ? <WritingLine.Provider value={line}>{parse(text, kind)}</WritingLine.Provider> : parseCached(text, kind)
 })
 
 // A reply renders block by block: a streaming update parses only its last block, and the finished reply takes its other
 // blocks from the cache, with the same markup a parse of the whole text gives.
-export const ChatMarkdown = memo(function ChatMarkdown({ text, streaming = false, file, page = false, thread }: ChatMarkdownProps) {
+export const ChatMarkdown = memo(function ChatMarkdown({ text, streaming = false, file, page = false, thread, typed = false }: ChatMarkdownProps) {
+  const kind: Kind = page ? 'page' : typed ? 'typed' : 'reply'
   const blocks = markdownBlocks(text)
   const last = blocks.length - 1
   const [scope] = useState(createChipScope)
@@ -144,7 +150,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({ text, streaming = false
     <ChatChips.Provider value={chats}>
       <FileLinks.Provider value={file ?? null}>
         <div className={page ? 'markdown markdown-page' : 'markdown text-body'}>
-          {blocks.map((block, i) => (streaming && i === last ? <MarkdownBlock key={i} text={steadyBlock(block)} line={lastLine(block)} page={page} /> : <MarkdownBlock key={i} text={block} line={0} page={page} />))}
+          {blocks.map((block, i) => (streaming && i === last ? <MarkdownBlock key={i} text={steadyBlock(block)} line={lastLine(block)} kind={kind} /> : <MarkdownBlock key={i} text={block} line={0} kind={kind} />))}
         </div>
       </FileLinks.Provider>
     </ChatChips.Provider>

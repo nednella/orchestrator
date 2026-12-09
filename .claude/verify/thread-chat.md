@@ -2,7 +2,7 @@
 
 ## What exists
 
-A thread shows its chat in the centre instead of its terminal: a column of the user's messages (right, in a raised box), Claude's replies as markdown, and small centred lines for notices, work, approvals, questions and plans (the cards for these come later). The list is virtualised. A thread opens at the bottom, follows a streaming reply while the reader is at the bottom (within 48 px), and stops following when the reader scrolls up; a "Jump to latest" pill then shows once new items arrive below. Each thread keeps where it was left, in memory, for the latest 20 threads. A turn's steps show as a rail: each thought (hollow dot, its first paragraph, a click opens the whole block) or message (solid dot) with the tool calls after it as one line ("Ran 2 commands · Read 1 file", red when a call failed, spinning while one runs, a click opens a row per call); the live thought has an orange dot. A finished turn folds the rail under "Worked for", and a subagent card shows its steps the same way.
+A thread shows its chat in the centre instead of its terminal: a column of the user's messages (right, in a raised box, as markdown that keeps each new line and shows a typed tag as text), Claude's replies as markdown, and small centred lines for notices, work, approvals, questions and plans (the cards for these come later). The list is virtualised. A thread opens at the bottom, follows a streaming reply while the reader is at the bottom (within 48 px), and stops following when the reader scrolls up; a "Jump to latest" pill then shows once new items arrive below. Each thread keeps where it was left, in memory, for the latest 20 threads. A turn's steps show as a rail: each thought (hollow dot, its first paragraph, a click opens the whole block) or message (solid dot) with the tool calls after it as one line ("Ran 2 commands · Read 1 file", red when a call failed, spinning while one runs, a click opens a row per call); the live thought has an orange dot. A finished turn folds the rail under "Worked for", and a subagent card shows its steps the same way.
 
 ## How a user reaches it
 
@@ -18,4 +18,5 @@ Click a thread in the left sidebar, such as `#444 checkout route`. Selecting it 
 - Opening a thread under strict mode must still land at the bottom: the virtualizer writes its old offset when it takes its scroll element back.
 - A scroll set from code fires a scroll event like a user's, so setting `scrollTop` up stops the follow.
 - Check all three themes.
+- To test how a user's markdown message shows, paste it: the composer's editor escapes some typed characters. Send `.ProseMirror` a `paste` event with the text, then press Enter.
 - A rail line that starts in empty space: a run of calls with no thought before it has no dot and no line.

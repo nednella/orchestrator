@@ -3,9 +3,10 @@ import { test } from 'node:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import Markdown from 'react-markdown'
-import { codeLanguage, lastLine, markdownProps, settled, textCache } from './chatMarkdown.ts'
+import { codeLanguage, lastLine, markdownProps, settled, textCache, typedMarkdownProps } from './chatMarkdown.ts'
 
 const render = (children: string) => renderToStaticMarkup(createElement(Markdown, { ...markdownProps, children }))
+const renderTyped = (children: string) => renderToStaticMarkup(createElement(Markdown, { ...typedMarkdownProps, children }))
 
 test('a GFM table renders a table', () => {
   assert.equal(/<table>/.test(render('| a | b |\n| - | - |\n| 1 | 2 |')), true)
@@ -68,4 +69,19 @@ test('only what is above the line being written is whole', () => {
   assert.equal(settled(2, 1), true)
   assert.equal(settled(2, 2), false)
   assert.equal(settled(2, undefined), false)
+})
+
+test('typed text keeps each new line', () => {
+  assert.equal(renderTyped('one\ntwo\n\nthree'), '<p>one<br/>\ntwo</p>\n<p>three</p>')
+  assert.equal(renderTyped('- **a**\n  b'), '<ul>\n<li><strong>a</strong><br/>\nb</li>\n</ul>')
+})
+
+test('typed text keeps the new lines of a code block as they are', () => {
+  assert.equal(renderTyped('```\na\nb\n```'), '<pre><code>a\nb\n</code></pre>')
+})
+
+test('typed text shows a tag as text', () => {
+  assert.equal(renderTyped('use <thread> here'), '<p>use &lt;thread&gt; here</p>')
+  assert.equal(renderTyped('<div>\nhi\n</div>'), '<p>&lt;div&gt;<br/>\nhi<br/>\n&lt;/div&gt;</p>')
+  assert.equal(/<script/.test(renderTyped('<script>alert(1)</script>')), false)
 })
