@@ -17,4 +17,5 @@ Start the real app in a browser with the isolation env from `docs/testing.md`: `
 - [Sidebar bottom bar](sidebar-bottom-bar.md): the icon buttons under the thread list (Settings, Pull requests, Issues, Usage, News), the News dot for unseen items, and the More menu when they do not fit.
 - [Project rail](project-rail.md): the project tiles at the left edge, their waiting and working lights, also on the current project, and the switch on a click.
 - [Claude sign-in](claude-sign-in.md): `/login` and `/logout` in a thread's composer, the Sign in to Claude window, the Sign in notice under a signed-out reply and the note under a command Claude runs only in its terminal.
+- [Panel dividers](panel-dividers.md): the hairlines that resize the sidebar and the right panel, and their grip, which leaves the chat's scrollbar free.
 - [Thread browser](thread-browser.md): a thread's window in the project's Chrome for Testing, which the `browser` tool opens, and which a child keeps when the app puts it to sleep after its result.
