@@ -2130,7 +2130,7 @@
     display: flex;
   }
 
-  /* A hairline between two columns, with a wider grip than it shows. */
+  /* A hairline between two columns, with a wider grip than it shows. The grip reaches right only, since the column on the left has its scrollbar against the line. */
   .divider {
     position: relative;
     z-index: 3;
@@ -2144,7 +2144,7 @@
   .divider::before {
     content: '';
     position: absolute;
-    inset: 0 -4px;
+    inset: 0 -8px 0 0;
   }
 
   .divider::after {
