@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { fadeHeight, foldHeight, folds } from '../messageFold'
 import { ChatActionButton } from './ChatActionButton'
+import { ChatMarkdown } from './ChatMarkdown'
 
 // id is the message's own, '' when it has none.
 type ChatUserTextProps = { id: string; text: string }
@@ -12,7 +13,7 @@ const opened = new Set<string>()
 
 // The text of the owner's message, folded when it is long.
 export function ChatUserText({ text, id }: ChatUserTextProps) {
-  const body = useRef<HTMLParagraphElement>(null)
+  const body = useRef<HTMLDivElement>(null)
   const [long, setLong] = useState(false)
   const [open, setOpen] = useState(() => opened.has(id))
 
@@ -34,9 +35,9 @@ export function ChatUserText({ text, id }: ChatUserTextProps) {
 
   return (
     <>
-      <p ref={body} className="overflow-hidden text-body leading-[1.55] break-words whitespace-pre-wrap select-text" style={long && !open ? folded : undefined}>
-        {text}
-      </p>
+      <div ref={body} className="overflow-hidden" style={long && !open ? folded : undefined}>
+        <ChatMarkdown text={text} typed />
+      </div>
       {long && (
         <div className="mt-1.5 -ml-2 select-none">
           <ChatActionButton muted onClick={toggle}>

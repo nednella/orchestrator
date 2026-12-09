@@ -11,6 +11,26 @@ export const markdownProps: Options = {
   unwrapDisallowed: true,
 }
 
+type MarkdownNode = { type: string; value?: string; children?: MarkdownNode[] }
+
+const FLOW = new Set(['root', 'blockquote', 'listItem'])
+
+const typedLines = (text: string) => text.split(/\r?\n/).flatMap((value, i): MarkdownNode[] => [...(i > 0 ? [{ type: 'break' }] : []), ...(value ? [{ type: 'text', value }] : [])])
+
+function asTyped(node: MarkdownNode) {
+  if (!node.children) return
+  node.children = node.children.flatMap((child): MarkdownNode[] => {
+    if (child.type === 'html' && FLOW.has(node.type)) return [{ type: 'paragraph', children: typedLines(child.value ?? '') }]
+    if (child.type === 'text' || child.type === 'html') return typedLines(child.value ?? '')
+    asTyped(child)
+    return [child]
+  })
+}
+
+// The composer sends a new line as one newline, which markdown would join into the line before, and does not escape
+// `<`, so a tag the owner typed would be dropped as HTML. Typed text keeps both as they were typed.
+export const typedMarkdownProps: Options = { ...markdownProps, remarkPlugins: [remarkGfm, () => asTyped] }
+
 export function codeLanguage(className?: string): string {
   return /(?:^|\s)language-(\S+)/.exec(className ?? '')?.[1] ?? ''
 }
