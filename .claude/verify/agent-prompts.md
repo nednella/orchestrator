@@ -2,7 +2,7 @@
 
 ## What exists
 
-The texts in `internal/prompts/*.md` that orchestrator gives an agent: `base.md` and the texts for some threads (`read.md`, `child.md`, `fork.md` and the others) go into Claude's `--append-system-prompt` at each start and wake, and each `tool-<name>.md` is the description of an orchestrator tool. The owner never sees them in the app.
+The texts in `internal/prompts/*.md` that orchestrator gives an agent: `base.md` and the texts for some threads (`read.md`, `child.md`, `fork.md` and the others) go into Claude's `--append-system-prompt` at each start and wake (an orchestrator gets `orchestrator.md` in place of `read.md`, and its host runs with `--plan-only`, which answers `ExitPlanMode` with `plan-only.md`), and each `tool-<name>.md` is the description of an orchestrator tool. The owner never sees them in the app.
 
 ## How a user reaches it
 

@@ -44,6 +44,8 @@ var (
 	fork string
 	//go:embed child.md
 	child string
+	//go:embed orchestrator.md
+	orchestrator string
 	//go:embed plan-only.md
 	planOnly string
 	//go:embed delegated.md
@@ -142,6 +144,12 @@ func Fork(title string) string { return strings.Replace(body(fork), "{title}", q
 // started with delegate: its first message is its task, and its last reply of each turn is its result.
 func Child(parent string) string {
 	return strings.Replace(body(child), "{parent}", quotable(parent), 1)
+}
+
+// Orchestrator follows Base in the system prompt of an orchestrator, in place of Read: it plans, delegates and
+// reviews, and its children get up to grant access.
+func Orchestrator(grant string) string {
+	return strings.ReplaceAll(body(orchestrator), "{grant}", grant)
 }
 
 // PlanOnly is the reason the host refuses a plan-only thread's ExitPlanMode with.

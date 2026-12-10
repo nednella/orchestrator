@@ -97,7 +97,7 @@ func (st *starting) shownFiles() []string {
 }
 
 func (st *starting) placeholder() term.Info {
-	in := term.Info{Name: st.name, Title: st.title, Model: st.model.Model, Effort: st.model.Effort, Fast: st.model.Fast, Access: st.o.Access, Action: st.action, Fork: st.fork.of, Side: st.fork.side, Parent: st.o.Parent, Created: st.created}
+	in := term.Info{Name: st.name, Title: st.title, Model: st.model.Model, Effort: st.model.Effort, Fast: st.model.Fast, Access: st.o.Access, Action: st.action, Fork: st.fork.of, Side: st.fork.side, Grant: st.o.Grant, Parent: st.o.Parent, Created: st.created}
 	if st.issue > 0 {
 		in.Issue = strconv.Itoa(st.issue)
 	}
@@ -554,7 +554,7 @@ func (s *Threads) boot(ctx context.Context, st *starting) error {
 		s.progress(st, func() { st.noted = true })
 	}
 	title := s.titleOfStart(st)
-	if err := s.launch(tctx, st.p, st.name, title, st.proj, st.work.dir, st.work.branch, st.issue, st.model, st.fork.conversation, st.brief, st.handover, st.o.Access, st.action, st.fork, st.o.Parent); err != nil {
+	if err := s.launch(tctx, st.p, st.name, title, st.proj, st.work.dir, st.work.branch, st.issue, st.model, st.fork.conversation, st.brief, st.handover, st.o.Access, st.o.Grant, st.action, st.fork, st.o.Parent); err != nil {
 		// A stop may have cut tmux off after it made the session.
 		if ctx.Err() != nil {
 			killCtx, kill := context.WithTimeout(context.WithoutCancel(ctx), tmuxTimeout)
@@ -563,7 +563,7 @@ func (s *Threads) boot(ctx context.Context, st *starting) error {
 		}
 		return err
 	}
-	s.register(st.name, title, st.work, st.issue, st.model, st.created, st.o.Access, st.action, st.fork, st.o.Parent)
+	s.register(st.name, title, st.work, st.issue, st.model, st.created, st.o.Access, st.o.Grant, st.action, st.fork, st.o.Parent)
 	s.mu.Lock()
 	renamed := st.title
 	s.mu.Unlock()

@@ -246,6 +246,36 @@ func TestSideTag(t *testing.T) {
 	}
 }
 
+func TestGrantTag(t *testing.T) {
+	tmux := newTestTmux(t)
+	ctx := context.Background()
+	orchestrator, plain, odd := thread.Name{Project: "demo", Token: "a1"}, thread.Name{Project: "demo", Token: "b2"}, thread.Name{Project: "demo", Token: "c3"}
+	for _, n := range []thread.Name{orchestrator, plain, odd} {
+		if err := tmux.NewSession(ctx, n, "title", t.TempDir(), nil, []string{"sleep", "60"}, 100, 30); err != nil {
+			t.Fatal(err)
+		}
+		if err := tmux.SetAccess(ctx, n, thread.Read); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tmux.SetGrant(ctx, orchestrator, thread.Full); err != nil {
+		t.Fatal(err)
+	}
+	if err := tmux.SetGrant(ctx, odd, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	infos, err := list(tmux, ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[thread.Name]thread.Access{orchestrator: thread.Full, plain: "", odd: ""}
+	for _, in := range infos {
+		if in.Grant != want[in.Name] {
+			t.Errorf("%s: grant %q, want %q", in.Name, in.Grant, want[in.Name])
+		}
+	}
+}
+
 func TestListSkipsSessionsOrchestratorDidNotMake(t *testing.T) {
 	tmux := newTestTmux(t)
 	ctx := context.Background()

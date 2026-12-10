@@ -156,7 +156,7 @@ A thread reaches the app through the tools of its orchestrator MCP server, not t
 | `refresh` | none | reloads the issues and the pull requests |
 | `browser` | `action` (`open`, `screenshot` or `close`), `url`, `front`, `caption`, `full` | opens `url` in the thread's browser window, raised in front with `front`, or a blank tab with no `url`; files a screenshot of it as media, the whole page with `full`; or closes the window. A call may take 75 s |
 
-A Read thread runs every tool but `show`, `track` and `branch` without asking; for those three the owner gets an approval card. The orchestration tools, `delegate`, `threads`, `read`, `send`, `wait` and `stop`, start and follow child threads; each tool's text is in `internal/prompts/tool-<name>.md`.
+A Read thread runs every tool but `show`, `track` and `branch` without asking; for those three the owner gets an approval card. An orchestrator, which Home's Orchestrate mode starts, runs Read and stays in plan mode, but `delegate`, `send`, `new_thread` and `issue` treat it as having its grant, the access picked in the composer: its children get up to that access, and by default get it. The orchestration tools, `delegate`, `threads`, `read`, `send`, `wait` and `stop`, start and follow child threads; each tool's text is in `internal/prompts/tool-<name>.md`.
 
 ## Environment
 

@@ -13,7 +13,7 @@ import (
 
 func systemPrompt(t *testing.T, access thread.Access) string {
 	t.Helper()
-	argv := agent.Claude{}.Command(launchFor(project.Model{}, "", "", "", access, false, forkStart{}, "", 0, false))
+	argv := agent.Claude{}.Command(launchFor(project.Model{}, "", "", "", access, "", false, forkStart{}, "", 0, false))
 	i := slices.Index(argv, "--append-system-prompt")
 	if i < 0 {
 		t.Fatalf("argv = %q", argv)
