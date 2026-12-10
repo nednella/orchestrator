@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.12.0](https://github.com/nednella/orchestrator/compare/v0.11.0...v0.12.0) (2026-12-10)
+
+
+### Features
+
+* **context-card:** count the waiting children in the Lineage heading ([7541dcf](https://github.com/nednella/orchestrator/commit/7541dcf79f0ed3c116121f87e442353527f00b2d))
+* **context-card:** list a waiting child first, with its question ([b78dec5](https://github.com/nednella/orchestrator/commit/b78dec5344681b42ce84de41ec35331b589cab03))
+* **context-card:** right-click a child row for its menu ([bf6e9a4](https://github.com/nednella/orchestrator/commit/bf6e9a4da2b96d8b50c9596f6c85d830ea2dd9b3))
+* **context-card:** show a child's card in the chat from its menu ([a4afca1](https://github.com/nednella/orchestrator/commit/a4afca122ba14359f90a117a6205ed3b92ecd0d6))
+
 ## [0.11.0](https://github.com/nednella/orchestrator/compare/v0.10.1...v0.11.0) (2026-12-10)
 
 
