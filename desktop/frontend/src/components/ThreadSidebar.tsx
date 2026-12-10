@@ -4,13 +4,15 @@ import type { KeyboardEvent } from 'react'
 import { useOrchestrator } from '../OrchestratorContext'
 import { useLayout } from '../LayoutContext'
 import { readStored, writeStored } from '../storage'
-import { matchesThread, sleepingOpenKey, sortThreads, splitSleeping } from '../threads'
+import { isPinned, matchesThread, sleepingOpenKey, sortThreads, splitSleeping } from '../threads'
 import type { Thread } from '../types'
 import { useFocusRequest } from '../useFocusRequest'
 import { useListNav } from '../useListNav'
+import { usePinDrag } from '../usePinDrag'
 import { useScrollCursorIntoView } from '../useScrollCursorIntoView'
 import { Collapse } from './Collapse'
 import { SectionHeader } from './SectionHeader'
+import { SidebarDropLabel } from './SidebarDropLabel'
 import { ThreadRow } from './ThreadRow'
 
 // A request, from the keyboard, that the row of thread id opens its menu; n counts the requests.
@@ -37,6 +39,9 @@ export function ThreadSidebar() {
   const selectedRow = threadTree.top.get(selectedId ?? '')?.id
   const threads = useMemo(() => sortThreads(projectThreads.filter((s) => matchesThread(s, query)), threadTree), [projectThreads, threadTree, query])
   const { live, sleeping } = useMemo(() => splitSleeping(threads, threadTree), [threads, threadTree])
+  const pinned = useMemo(() => live.filter(isPinned), [live])
+  const active = useMemo(() => live.filter((s) => !isPinned(s)), [live])
+  const drag = usePinDrag(pinned)
 
   // A search shows every sleeping thread it matches, whatever the section's state.
   const searching = query.trim() !== ''
@@ -104,9 +109,18 @@ export function ThreadSidebar() {
     openThread(first.id)
   }
 
+  // A search shows the matches only, so a drop could not say where among all the pinned threads it goes.
+  const source = (s: Thread) => (searching ? {} : drag.source(s))
   const threadRow = (s: Thread) => (
-    <ThreadRow key={s.id} thread={s} needs={threadTree.attention.get(s.id)} selected={s.id === selectedRow} cursor={nav.cursorKey === s.id} menuRequest={menuRequest?.id === s.id ? menuRequest.n : 0} />
+    <ThreadRow thread={s} needs={threadTree.attention.get(s.id)} selected={s.id === selectedRow} cursor={nav.cursorKey === s.id} menuRequest={menuRequest?.id === s.id ? menuRequest.n : 0} />
   )
+  const gap = drag.drop !== null && drag.drop !== 'active' ? drag.drop.gap : -1
+  const dropLine = (i: number) => {
+    if (gap === i) return 'pin-drop-before'
+    if (gap === i + 1 && i === pinned.length - 1) return 'pin-drop-after'
+    return ''
+  }
+  const unpins = drag.drop === 'active' && drag.dragging?.pin !== ''
 
   return (
     <aside
@@ -138,13 +152,28 @@ export function ThreadSidebar() {
         </button>
       </div>
       <div ref={list} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pb-1">
-        {live.map(threadRow)}
+        {drag.dragging && <SidebarDropLabel name="Pinned" target={gap === 0 && pinned.length === 0} {...drag.zone({ gap: 0 })} />}
+        {pinned.map((s, i) => (
+          <div key={s.id} className={`relative ${dropLine(i)}`} {...source(s)} {...drag.pinnedRow(i)}>
+            {threadRow(s)}
+          </div>
+        ))}
+        {drag.dragging && <SidebarDropLabel name="Active" target={unpins} {...drag.zone('active')} />}
+        {active.map((s) => (
+          <div key={s.id} {...source(s)} {...drag.zone('active')}>
+            {threadRow(s)}
+          </div>
+        ))}
         {sleeping.length > 0 && (
           <div className="mt-auto pt-2">
             <SectionHeader name="Sleeping" count={sleeping.length} open={showSleeping} locked={searching} onToggle={toggleSleeping} />
             <Collapse open={showSleeping}>
               <div className="flex flex-col gap-0.5">
-                {sleepingRows.map(threadRow)}
+                {sleepingRows.map((s) => (
+                  <div key={s.id} {...source(s)}>
+                    {threadRow(s)}
+                  </div>
+                ))}
                 {hiddenSleeping > 0 && (
                   <button className="flex h-8 w-full items-center gap-2 px-3.5 text-left text-small text-dim hover:bg-hover hover:text-ink" onClick={() => setSleepingLimit(sleepingLimit + SLEEPING_PAGE)}>
                     <ChevronDown size={14} aria-hidden="true" />

@@ -835,6 +835,27 @@
     opacity: 0.55;
   }
 
+  /* Where a dragged thread lands among the pinned ones: a line in the gap, as wide as the rows. */
+  .pin-drop-before::before,
+  .pin-drop-after::after {
+    content: '';
+    position: absolute;
+    left: 0.375rem;
+    right: 0.375rem;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--accent);
+    pointer-events: none;
+  }
+
+  .pin-drop-before::before {
+    top: -2px;
+  }
+
+  .pin-drop-after::after {
+    bottom: -2px;
+  }
+
   /* The title's button covers the whole card, so a click anywhere on it opens the thread; the card's own buttons sit above. */
   .thread-card {
     position: relative;
