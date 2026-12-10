@@ -37,6 +37,9 @@ import { ImageViewer } from './ImageViewer'
 
 export type ChatTimelineEnd = { scrollToEnd(): void }
 
+// How long a card a jump shows stays marked; index.css fades the mark over the same time.
+const markMs = 1800
+
 // ChatEdit is Edit from here on the owner's messages: why it is off for the message with a uuid, '' when it is on, and
 // a way to ask for it, which stays the same from render to render so that the rows stay memoised.
 export type ChatEdit = { blocked(uuid: string): string; onOpen(uuid: string): void }
@@ -185,10 +188,18 @@ export function ChatTimeline({ id, items, folder, inset, endRef, onFollowing, on
   const rows = useCallback(() => virtualizer.measurementsCache, [virtualizer])
   const scrollToItem = useCallback((index: number) => virtualizer.scrollToIndex(index, { align: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), [virtualizer])
   useShowAgents(id, items)
+  const [marked, setMarked] = useState<string | null>(null)
   useChatJump(id, (jump) => {
     const index = jumpIndex(items, jump.child, jump.to)
-    if (index >= 0) scrollToItem(index)
+    if (index < 0) return
+    scrollToItem(index)
+    if (jump.to === 'card') setMarked(items[index].key)
   })
+  useEffect(() => {
+    if (marked === null) return
+    const timer = setTimeout(() => setMarked(null), markMs)
+    return () => clearTimeout(timer)
+  }, [marked])
 
   // No run-once guard: when the virtualizer lets go of its scroll element and takes it back, as in a strict-mode
   // remount, it writes the offset it last read, so the view must be put back again.
@@ -243,7 +254,7 @@ export function ChatTimeline({ id, items, folder, inset, endRef, onFollowing, on
       <div ref={scroller} onScroll={onScroll} data-chat-scroll tabIndex={-1} className="chat-scroll h-full overflow-y-auto outline-none">
         <div ref={lane} className="chat-column relative" style={{ height: total }}>
           {virtualizer.getVirtualItems().map((row) => (
-            <div key={row.key} data-index={row.index} ref={virtualizer.measureElement} className={`absolute top-0 left-0 w-full ${headsSteps(items, row.index) ? '' : 'pb-5'}`} style={{ transform: `translateY(${row.start}px)` }}>
+            <div key={row.key} data-index={row.index} data-marked={row.key === marked || undefined} ref={virtualizer.measureElement} className={`absolute top-0 left-0 w-full ${headsSteps(items, row.index) ? '' : 'pb-5'}`} style={{ transform: `translateY(${row.start}px)` }}>
               {rowOf(items, row.index, id, folder, onReply, onFork, setViewing, setViewingMedia, select, edit)}
             </div>
           ))}
