@@ -757,8 +757,8 @@ func (h *host) do(req request) (string, error) {
 func unknownOp(op string) error { return fmt.Errorf("unknown op %q", op) }
 
 // send gives the message to Claude and returns its id.
-// While an approval waits, the owner's message denies each waiting tool with the text as the reason and is not written
-// as a message, and a thread's is refused: only the owner answers an approval. While a turn runs, it is logged as queued
+// While an approval waits, the owner's message denies each waiting tool with the text, and the paths of its images, as
+// the reason and is not written as a message, and a thread's is refused: only the owner answers an approval. While a turn runs, it is logged as queued
 // and written at once: Claude takes it in at the turn's next step, or runs it as its own turn after this one, and its
 // echo then logs it as the user's. Logging and writing happen under stdinMu, so the log and stdin hold messages in the
 // same order. The lock order is stdinMu, then h.mu.
@@ -815,9 +815,6 @@ func (h *host) sendLocked(id string, m message, images []chat.Image) (lines [][]
 		if m.from != "" {
 			return nil, nil, errApprovalWaits
 		}
-		if len(m.files) > 0 {
-			return nil, nil, errors.New("Answer the approval before sending images")
-		}
 		// The text denies every approval that waits. When only subagents ask, it answers the first of them and starts no
 		// turn of the thread's own Claude.
 		parent, agent := h.approvals[0].ID, h.approvals[0].Agent
@@ -829,9 +826,9 @@ func (h *host) sendLocked(id string, m message, images []chat.Image) (lines [][]
 			if err := log(chat.Event{Kind: chat.KindAnswer, ID: a.ID, Text: "deny"}); err != nil {
 				return lines, logged, err
 			}
-			lines = append(lines, chat.Deny(a.ID, prompts.Denied(m.text)))
+			lines = append(lines, chat.Deny(a.ID, prompts.Denied(m.text, m.files)))
 		}
-		return lines, logged, log(chat.Event{Kind: chat.KindUser, ID: id, Text: m.text, Parent: parent, Agent: agent})
+		return lines, logged, log(chat.Event{Kind: chat.KindUser, ID: id, Text: m.text, Files: m.files, Parent: parent, Agent: agent})
 	}
 	text := m.text
 	if h.accessNote != "" {

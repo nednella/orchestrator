@@ -68,6 +68,8 @@ var (
 	denied string
 	//go:embed denied-no-reason.md
 	deniedNoReason string
+	//go:embed denied-images.md
+	deniedImages string
 	//go:embed tool-delegate.md
 	toolDelegate string
 	//go:embed tool-threads.md
@@ -192,8 +194,18 @@ func SideChat(title string, turns []SideChatTurn) string {
 // Handover ends the system prompt of a thread that another thread asked for, with the context that thread gave.
 func Handover(context string) string { return strings.Replace(body(handover), "{context}", context, 1) }
 
-// Denied is the reason a tool call is denied with when the user sends a message while it waits for their approval.
-func Denied(text string) string { return strings.Replace(body(denied), "{text}", text, 1) }
+// Denied is the reason a tool call is denied with when the user sends a message while it waits for their approval:
+// the text, then the paths of the images it carries, since a reason holds no image.
+func Denied(text string, images []string) string {
+	reason := strings.Replace(body(denied), "{text}", text, 1)
+	if len(images) == 0 {
+		return reason
+	}
+	if strings.TrimSpace(text) == "" {
+		reason = body(deniedNoReason)
+	}
+	return reason + "\n\n" + strings.Replace(body(deniedImages), "{files}", strings.Join(images, "\n"), 1)
+}
 
 // DeniedWithoutReason is the reason a tool call is denied with when the user gives none.
 func DeniedWithoutReason() string { return body(deniedNoReason) }

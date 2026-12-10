@@ -2130,10 +2130,6 @@ func TestSendDuringApprovalDeniesWithTheText(t *testing.T) {
 
 	sendMessage(t, h.socket, "ask")
 	waitKind(t, events, chat.KindApproval)
-	png := writePNG(t)
-	if _, err := SendMessage(ctxT(t), h.socket, Message{Text: "look", Files: []string{png}}); err == nil || !strings.Contains(err.Error(), "Answer the approval before sending images") {
-		t.Fatalf("send with an image = %v, want a refusal", err)
-	}
 	id := sendMessage(t, h.socket, "use ls instead")
 	if e := waitKind(t, events, chat.KindAnswer); e.ID != "r1" || e.Text != "deny" {
 		t.Fatalf("answer = %+v, want r1 deny", e)
@@ -2143,8 +2139,45 @@ func TestSendDuringApprovalDeniesWithTheText(t *testing.T) {
 	}
 	waitKind(t, events, chat.KindTurnEnd)
 
+	if got := denyReason(t, h.stdin); got != prompts.Denied("use ls instead", nil) {
+		t.Fatalf("deny reason = %q, want the text in its framing", got)
+	}
+	if lines := userLines(t, h.stdin); len(lines) != 1 {
+		t.Fatalf("%d user lines on stdin, want only the first", len(lines))
+	}
+}
+
+func TestSendWithImagesDuringApprovalDeniesWithTheirPaths(t *testing.T) {
+	t.Parallel()
+	h := startHost(t)
+	events := subscribe(t, h.socket, 0)
+	waitKind(t, events, chat.KindInit)
+
+	sendMessage(t, h.socket, "ask")
+	waitKind(t, events, chat.KindApproval)
+	png := writePNG(t)
+	id := sendMessage(t, h.socket, "", png)
+	if e := waitKind(t, events, chat.KindAnswer); e.ID != "r1" || e.Text != "deny" {
+		t.Fatalf("answer = %+v, want r1 deny", e)
+	}
+	if e := next(t, events); e.Kind != chat.KindUser || e.ID != id || e.Parent != "r1" || !slices.Equal(e.Files, []string{png}) {
+		t.Fatalf("event = %+v, want the user's message with parent r1 and its image", e)
+	}
+	waitKind(t, events, chat.KindTurnEnd)
+
+	if got := denyReason(t, h.stdin); got != prompts.Denied("", []string{png}) || !strings.Contains(got, png) {
+		t.Fatalf("deny reason = %q, want one that names %s", got, png)
+	}
+	if lines := userLines(t, h.stdin); len(lines) != 1 {
+		t.Fatalf("%d user lines on stdin, want only the first", len(lines))
+	}
+}
+
+// denyReason is the reason of the last deny written to Claude's stdin.
+func denyReason(t *testing.T, stdin string) string {
+	t.Helper()
 	var deny string
-	for _, l := range stdinLines(t, h.stdin) {
+	for _, l := range stdinLines(t, stdin) {
 		if strings.Contains(l, `"control_response"`) {
 			deny = l
 		}
@@ -2160,12 +2193,10 @@ func TestSendDuringApprovalDeniesWithTheText(t *testing.T) {
 	if err := json.Unmarshal([]byte(deny), &answer); err != nil {
 		t.Fatal(err)
 	}
-	if r := answer.Response.Response; r.Behavior != "deny" || r.Message != prompts.Denied("use ls instead") {
-		t.Fatalf("control_response = %s, want a deny with the text in its framing", deny)
+	if r := answer.Response.Response; r.Behavior != "deny" {
+		t.Fatalf("control_response = %s, want a deny", deny)
 	}
-	if lines := userLines(t, h.stdin); len(lines) != 1 {
-		t.Fatalf("%d user lines on stdin, want only the first", len(lines))
-	}
+	return answer.Response.Response.Message
 }
 
 func TestAnswerWithInputAllowsWithTheGivenInput(t *testing.T) {
