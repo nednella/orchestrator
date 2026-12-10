@@ -11,6 +11,7 @@ import type { ChildItem, TimelineItem } from '../chatTimeline'
 import { ChatAgentRow } from './ChatAgentRow'
 import { ChatApprovalCard } from './ChatApprovalCard'
 import { ChatAuthNote } from './ChatAuthNote'
+import { ChatChildAsk } from './ChatChildAsk'
 import { ChatChildCard } from './ChatChildCard'
 import { ChatForkDivider } from './ChatForkDivider'
 import { ChatLineageDivider } from './ChatLineageDivider'
@@ -139,6 +140,8 @@ function rowOf(items: TimelineItem[], index: number, thread: string, folder: str
       const title = items.find((i): i is ChildItem => i.kind === 'child' && i.child === item.child)?.title ?? 'Child thread'
       return <ChatChildCard id={item.child} title={title} result={item.text} />
     }
+    case 'childAsk':
+      return <ChatChildAsk id={item.child} />
   }
 }
 
