@@ -21,6 +21,7 @@ import { ClaudeMark } from './ClaudeMark'
 import { ContextCardRow } from './ContextCardRow'
 import { EditorMark } from './EditorMark'
 import { ServerMeta } from './ServerMeta'
+import { SleepingChildren } from './SleepingChildren'
 
 const CHECKS: Record<PR['checks'], string> = { none: '', pending: 'Checks running', passing: 'Checks passed', failing: 'Checks failed' }
 const RELATION_ICON = { parent: CornerLeftUp, fork: GitFork }
@@ -115,6 +116,8 @@ export function ThreadContextCard({ id, className }: ThreadContextCardProps) {
         const stop = { label: `Stop the server on port ${port}`, run: () => a.report(() => api.stopServer(thread.id, pid).then(refreshServers)) }
         return <ContextCardRow icon={<Globe size={16} aria-hidden="true" />} label={`localhost:${port}`} meta={<ServerMeta server={r.server} />} title={command} onClick={() => a.report(() => api.openServer(port))} stop={stop} />
       }
+      case 'sleepingChildren':
+        return <SleepingChildren children={r.children} />
       case 'agent': {
         const end = <span className={r.agent.state === 'failed' ? 'text-danger' : undefined}>{AGENT_STATE_LABEL[r.agent.state]}</span>
         const open = () => {

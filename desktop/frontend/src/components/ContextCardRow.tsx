@@ -6,8 +6,9 @@ import { FloatingTip } from './FloatingTip'
 import { StateDot } from './StateDot'
 
 // label wraps to two lines when wrap is set; meta is a muted line under it. dot is a thread's state on the icon, and
-// stop names what the row's stop button stops. below is shown under the row's line, outside its button, for content with
-// buttons of its own; the row then hovers as a whole. tip shows in a floating tip while the pointer rests on the row.
+// stop names what the row's stop button stops. expanded marks a row whose click opens or closes the rows under it.
+// below is shown under the row's line, outside its button, for content with buttons of its own; the row then hovers as
+// a whole. tip shows in a floating tip while the pointer rests on the row.
 type ContextCardRowProps = {
   icon: ReactNode
   label: ReactNode
@@ -18,12 +19,13 @@ type ContextCardRowProps = {
   title?: string
   tip?: string
   dot?: State
+  expanded?: boolean
   onClick?(): void
   onContextMenu?(e: MouseEvent): void
   stop?: { label: string; run(): void }
 }
 
-export function ContextCardRow({ icon, label, end, meta, below, wrap = false, title, tip, dot, onClick, onContextMenu, stop }: ContextCardRowProps) {
+export function ContextCardRow({ icon, label, end, meta, below, wrap = false, title, tip, dot, expanded, onClick, onContextMenu, stop }: ContextCardRowProps) {
   const { anchor, tipHandlers } = useDelayedTip()
   const body = (
     <>
@@ -47,7 +49,7 @@ export function ContextCardRow({ icon, label, end, meta, below, wrap = false, ti
   const line = (
     <div className={`flex min-h-8 items-center rounded-lg ${below ? '' : hover}`} title={below ? undefined : title} onContextMenu={below ? undefined : onContextMenu} {...(tip && !below ? tipHandlers : undefined)}>
       {onClick ? (
-        <button className={`${inner} focus-visible:outline-2 focus-visible:-outline-offset-2 active:scale-[0.97] motion-reduce:active:scale-100`} onClick={onClick}>
+        <button className={`${inner} focus-visible:outline-2 focus-visible:-outline-offset-2 active:scale-[0.97] motion-reduce:active:scale-100`} aria-expanded={expanded} onClick={onClick}>
           {body}
         </button>
       ) : (
