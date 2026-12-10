@@ -1,6 +1,7 @@
+import { approvalLine } from './chatQuestions.ts'
 import type { AgentItem } from './chatTimeline'
 import { folderName } from './terminalGroups.ts'
-import type { Changes, PR, Server, Thread } from './types'
+import type { Changes, Pending, PR, Server, Thread } from './types'
 
 const CARD_WIDTH = 280
 const CARD_GAP = 12
@@ -60,9 +61,10 @@ export function cardSections(s: Thread, f: CardFacts): CardSection[] {
   ]
   const thread = (relation: 'parent' | 'child' | 'fork', t: Thread): CardRow => ({ kind: 'thread', key: `${relation}-${t.id}`, relation, thread: t })
   const sleeping = f.children.filter((c) => c.state === 'settled')
+  const awake = f.children.filter((c) => c.state !== 'settled')
   const lineage: CardRow[] = [
     ...(f.parent ? [thread('parent', f.parent)] : []),
-    ...f.children.filter((c) => c.state !== 'settled').map((c) => thread('child', c)),
+    ...[...awake.filter((c) => c.state === 'waiting'), ...awake.filter((c) => c.state !== 'waiting')].map((c) => thread('child', c)),
     ...(sleeping.length > 0 ? [{ kind: 'sleepingChildren' as const, key: `sleeping-${s.id}`, children: sleeping }] : []),
     ...f.agents.map((a): CardRow => ({ kind: 'agent', key: `agent-${a.id}`, agent: a })),
     ...f.forks.map((fork) => thread('fork', fork)),
@@ -88,9 +90,19 @@ export function cardLineage(s: Thread, threads: Thread[]): Pick<CardFacts, 'pare
   }
 }
 
-// childWork is what a delegated child's row shows of its work: its current step, its PR and whether it has changes of its own.
-export function childWork(child: Thread): { step: string; pr: PR | null; ownChanges: boolean } {
-  return { step: child.state === 'working' ? child.detail : '', pr: child.pr, ownChanges: child.worktree !== '' }
+// childWork is what a delegated child's row shows of its work: its current step, what it asks the owner while it waits,
+// its PR and whether it has changes of its own. pending is the approval it waits on, if any.
+export function childWork(child: Thread, pending?: Pending): { step: string; question: string; pr: PR | null; ownChanges: boolean } {
+  return { step: child.state === 'working' ? child.detail : '', question: child.state === 'waiting' ? childQuestion(child, pending) : '', pr: child.pr, ownChanges: child.worktree !== '' }
+}
+
+// childQuestion is what a waiting child asks, from its approval, since the state's detail can lag behind: a tool
+// approval as the sidebar names it, a question or a plan by its first line. With no approval it is the reply that
+// ended in a question, which the detail holds.
+function childQuestion(child: Thread, pending: Pending | undefined): string {
+  if (!pending) return child.detail
+  if (pending.kind === 'tool') return approvalLine(pending)
+  return pending.summary || child.detail
 }
 
 // VS_CODE_APP is the config's name for VS Code, the editor_app it opens folders with by default.

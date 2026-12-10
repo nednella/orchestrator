@@ -5,9 +5,11 @@ import { ACCESS_LABEL } from '../access'
 import { useOrchestrator } from '../OrchestratorContext'
 import { authFailed, refusedCommand } from '../auth'
 import { useShowAgents } from '../chatAgents'
+import { jumpIndex } from '../chatJump'
 import { jumpOffset } from '../chatMinimap'
 import { ANCHOR_SLACK, followScroll, keepScroll, keptScroll, stillFollows } from '../chatScroll'
 import type { ChildItem, TimelineItem } from '../chatTimeline'
+import { useChatJump } from '../useChatJump'
 import { ChatAgentRow } from './ChatAgentRow'
 import { ChatApprovalCard } from './ChatApprovalCard'
 import { ChatAuthNote } from './ChatAuthNote'
@@ -183,6 +185,10 @@ export function ChatTimeline({ id, items, folder, inset, endRef, onFollowing, on
   const rows = useCallback(() => virtualizer.measurementsCache, [virtualizer])
   const scrollToItem = useCallback((index: number) => virtualizer.scrollToIndex(index, { align: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), [virtualizer])
   useShowAgents(id, items)
+  useChatJump(id, (jump) => {
+    const index = jumpIndex(items, jump.child, jump.to)
+    if (index >= 0) scrollToItem(index)
+  })
 
   // No run-once guard: when the virtualizer lets go of its scroll element and takes it back, as in a strict-mode
   // remount, it writes the offset it last read, so the view must be put back again.
