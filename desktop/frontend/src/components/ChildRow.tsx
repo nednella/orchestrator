@@ -69,7 +69,7 @@ export function ChildRow({ child, changes }: ChildRowProps) {
           setMenuAt({ x: e.clientX, y: e.clientY })
         }}
       />
-      {menuAt && <ChildMenu child={child} at={menuAt} onClose={() => setMenuAt(null)} />}
+      {menuAt && <ChildMenu child={child} at={menuAt} onClose={() => setMenuAt(null)} onShowInChat={() => showInChat({ thread: child.parent, child: child.id, to: 'card' })} />}
     </>
   )
 }
