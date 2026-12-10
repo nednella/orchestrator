@@ -6,6 +6,8 @@ The left sidebar lists the project's threads as rows. A row shows the state icon
 
 Sleeping threads are in a collapsible Sleeping section under the other rows, at the bottom of the sidebar when the list is short. Its header shows the count. It starts open, and each project saves its own open or closed state in `orchestrator.sidebar.sleepingOpen.<project name>` in local storage. It shows 10 rows, then a "Show N more" button that adds 25. A search opens it and shows every sleeping thread that matches; a sleeping thread with a waiting child stays in the top list.
 
+Pinned threads show first, in the owner's order, with a pin icon in the row's top line that turns into an unpin icon on hover. A pinned thread that sleeps shows with the sleeping ones and keeps its pin. The owner pins from the row's menu (*Pin thread*, *Unpin thread*), with ⌘⇧P for the open thread, or by dragging a row into, inside or out of the pinned rows; the `Pinned` and `Active` labels show only during a drag, and a 2px accent line marks the gap a drop goes into. Every unpin shows an `Unpinned` toast with Undo, which puts the pin back at its old place. Pinning a sleeping thread wakes it. The pins are in `~/.local/share/orchestrator/<key>/pins.json`.
+
 ## How a user reaches it
 
 It is always on screen in the left sidebar. Click anywhere on a row to open the thread, click it again to close it, and right-click a row for its menu. A click on a row's own buttons (Wake, Delete, an answer) does only that button's action.
@@ -13,6 +15,8 @@ It is always on screen in the left sidebar. Click anywhere on a row to open the 
 ## How to drive it
 
 The rows are front-end only, so the mock (`npx vite` in `desktop/frontend`) shows them with seeded threads, the first one open. Drive it with a private copy of `scripts/cdp.mjs`; hover needs a step that sends `Input.dispatchMouseEvent` of type `mouseMoved`, which the script does not have. Find the rows with `.thread-row` (`data-selected` marks the open one) and their titles with `.thread-open`. The Sleeping header is the sidebar's `.section-head`; the next element is its `.fold`.
+
+The real app shows the pin rules the mock does not: the owner's Sleep unpins, a pin wakes a sleeping thread, and `PinThread` refuses an order the front end does not make. Drive a drag with `eval`: make a `DataTransfer`, then dispatch `dragstart` on the source row's wrapper, `dragover` on the target half of a pinned row or on a label, then `drop` and `dragend`, each a `DragEvent` with that `dataTransfer` and real `clientY` values from the target's `getBoundingClientRect()`.
 
 ## What goes wrong
 
@@ -22,4 +26,6 @@ The rows are front-end only, so the mock (`npx vite` in `desktop/frontend`) show
 - The mock has fewer than 10 sleeping threads, so "Show N more" never shows there; lower `SLEEPING_FIRST` in `ThreadSidebar.tsx` for the check and put it back.
 - A closed section keeps its rows in the DOM, inert under a 0-height `.fold`: read `aria-expanded` and the fold's height, not the rows.
 - The mock puts "#437 coupon strip" to sleep a few seconds after each load, so the count changes by one.
+- The drop labels are not buttons: under the pointer they must show no hover background.
+- A drag onto a thread's own gap changes nothing and must send no `PinThread`.
 - The time and the working timer share the place at the row's right end: a change there must keep both visible on hover, on focus and under the list's keyboard cursor.
