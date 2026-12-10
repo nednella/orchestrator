@@ -42,6 +42,9 @@ type Config struct {
 	// written, and StopGrace how long Claude has to exit after SIGTERM before it gets SIGKILL. Zero is the default of
 	// 10 and 5 seconds; a test shortens them.
 	RequestTimeout, StopGrace time.Duration
+	// PlanOnly keeps Claude in plan mode, as an orchestrator runs: the host refuses its ExitPlanMode and any mode op but
+	// plan.
+	PlanOnly bool
 }
 
 const (
@@ -152,6 +155,8 @@ type host struct {
 	prompts []string
 	// rewinding is set while a rewind runs: the host then takes no message and no mode change.
 	rewinding bool
+	// planOnly keeps Claude in plan mode: Config.PlanOnly.
+	planOnly bool
 }
 
 // Run starts Claude and serves the socket until Claude exits, then returns Claude's exit error. Cancelling ctx stops Claude and the processes it started: SIGTERM, then SIGKILL after 5 s.
@@ -197,6 +202,7 @@ func Run(ctx context.Context, c Config) error {
 		queued:         map[string]message{},
 		replies:        map[string]chan chat.Event{},
 		prompts:        prompts,
+		planOnly:       c.PlanOnly,
 
 		subagentCalls: map[string]string{},
 	}
@@ -470,6 +476,10 @@ func (h *host) handleLine(line []byte) {
 				h.allowOrchestratorTool(e)
 				continue
 			}
+			if h.planOnly && e.Tool == "ExitPlanMode" {
+				h.refusePlanExit(e)
+				continue
+			}
 		}
 		if _, err := h.publish(e); err != nil {
 			fmt.Fprintf(h.echo, "host: %v\n", err)
@@ -497,6 +507,13 @@ func (h *host) allowsOrchestratorTool(tool string) bool {
 func (h *host) allowOrchestratorTool(e chat.Event) {
 	if err := h.write(chat.Allow(e.ID, e.Input)); err != nil {
 		fmt.Fprintf(h.echo, "host: allowing %s: %v\n", e.Tool, err)
+	}
+}
+
+// refusePlanExit answers Claude's ask to leave plan mode with no, and logs nothing: a plan-only thread edits nothing.
+func (h *host) refusePlanExit(e chat.Event) {
+	if err := h.write(chat.Deny(e.ID, prompts.PlanOnly())); err != nil {
+		fmt.Fprintf(h.echo, "host: refusing %s: %v\n", e.Tool, err)
 	}
 }
 
@@ -938,6 +955,7 @@ func (h *host) stillQueued(request string, held json.RawMessage) {
 
 var (
 	errModeDuringTurn     = errors.New("Change access when the turn ends")
+	errPlanOnly           = errors.New("An orchestrator stays in plan mode")
 	errRestarting         = errors.New("This thread is restarting")
 	errModeWhileSubagents = errors.New("Change access when the subagents end")
 	errRewinding          = errors.New("This thread is rewinding")
@@ -1008,6 +1026,9 @@ func (h *host) busyLocked() bool {
 func (h *host) setMode(mode string) error {
 	if mode != "plan" && mode != "default" {
 		return fmt.Errorf("the mode op takes plan or default, not %q", mode)
+	}
+	if h.planOnly && mode != "plan" {
+		return errPlanOnly
 	}
 	id := h.nextID()
 	got := make(chan chat.Event, 1)

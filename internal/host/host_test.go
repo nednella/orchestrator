@@ -331,6 +331,10 @@ func fakeClaude(in io.Reader, out io.Writer, stdinLog string) {
 				print(map[string]any{"type": "control_request", "request_id": "r1", "request": map[string]any{
 					"subtype": "can_use_tool", "tool_name": "mcp__orchestrator__show", "input": map[string]any{"text": "done"},
 				}})
+			case "exit plan":
+				print(map[string]any{"type": "control_request", "request_id": "r1", "request": map[string]any{
+					"subtype": "can_use_tool", "tool_name": "ExitPlanMode", "input": map[string]any{"plan": "do it"},
+				}})
 			case "not orchestrator":
 				print(map[string]any{"type": "control_request", "request_id": "r1", "request": map[string]any{
 					"subtype": "can_use_tool", "tool_name": "mcp__orchestrator__delete_files", "input": map[string]any{},
@@ -1043,6 +1047,53 @@ func TestOrchestratorToolRunsWithoutAnApproval(t *testing.T) {
 	}
 	if !strings.Contains(allow, `"request_id":"r1"`) || !strings.Contains(allow, `"behavior":"allow"`) || !strings.Contains(allow, `"updatedInput":{"task":"fix it"}`) {
 		t.Fatalf("control_response = %s, want allow with the tool's input", allow)
+	}
+}
+
+func TestPlanOnlyHostRefusesToLeavePlanMode(t *testing.T) {
+	t.Parallel()
+	h := startHostTuned(t, "", nil, func(c *Config) { c.PlanOnly = true }, "ORC_FAKE_MODE=plan")
+	events := subscribe(t, h.socket, 0)
+	waitKind(t, events, chat.KindInit)
+
+	if err := Send(ctxT(t), h.socket, "exit plan"); err != nil {
+		t.Fatal(err)
+	}
+	if e := waitKind(t, events, chat.KindTurnEnd); !e.Error {
+		t.Fatal("the turn ended as if Claude left plan mode")
+	}
+	if asked := logged(t, h.log, chat.KindApproval, chat.KindAnswer); len(asked) > 0 {
+		t.Errorf("logged %+v, want no approval for the owner", asked)
+	}
+	var deny string
+	for _, l := range stdinLines(t, h.stdin) {
+		if strings.Contains(l, `"control_response"`) {
+			deny = l
+		}
+	}
+	want, _ := json.Marshal(prompts.PlanOnly())
+	if !strings.Contains(deny, `"request_id":"r1"`) || !strings.Contains(deny, `"behavior":"deny"`) || !strings.Contains(deny, `"message":`+string(want)) {
+		t.Fatalf("control_response = %s, want a deny with the plan-only reason", deny)
+	}
+	if err := SetMode(ctxT(t), h.socket, "default"); err == nil || !strings.HasSuffix(err.Error(), ": An orchestrator stays in plan mode") {
+		t.Errorf("mode default: %v", err)
+	}
+	if got := modeRequests(t, h.stdin); len(got) != 0 {
+		t.Errorf("stdin = %q, want no mode request", got)
+	}
+}
+
+func TestExitPlanModeAsksTheOwner(t *testing.T) {
+	t.Parallel()
+	h := startHost(t, "ORC_FAKE_MODE=plan")
+	events := subscribe(t, h.socket, 0)
+	waitKind(t, events, chat.KindInit)
+
+	if err := Send(ctxT(t), h.socket, "exit plan"); err != nil {
+		t.Fatal(err)
+	}
+	if e := waitKind(t, events, chat.KindApproval); e.Tool != "ExitPlanMode" {
+		t.Fatalf("approval for %q, want the owner asked for ExitPlanMode", e.Tool)
 	}
 }
 

@@ -16,8 +16,9 @@ import (
 // command.
 func newHostCmd() *cobra.Command {
 	var logPath, socket string
+	var planOnly bool
 	cmd := &cobra.Command{
-		Use:    "host --log <path> --socket <path> -- <command> [args...]",
+		Use:    "host --log <path> --socket <path> [--plan-only] -- <command> [args...]",
 		Short:  "Run an agent headless and serve its chat (called by the app)",
 		Hidden: true,
 		Args:   cobra.MinimumNArgs(1),
@@ -39,11 +40,13 @@ func newHostCmd() *cobra.Command {
 				Env:        os.Environ(),
 				Echo:       cmd.OutOrStdout(),
 				Interrupts: interrupts,
+				PlanOnly:   planOnly,
 			})
 		},
 	}
 	cmd.Flags().StringVar(&logPath, "log", "", "chat log file")
 	cmd.Flags().StringVar(&socket, "socket", "", "unix socket to serve")
+	cmd.Flags().BoolVar(&planOnly, "plan-only", false, "keep the agent in plan mode, as an orchestrator runs")
 	cmd.MarkFlagRequired("log")
 	cmd.MarkFlagRequired("socket")
 	return cmd

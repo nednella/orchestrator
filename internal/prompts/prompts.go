@@ -44,6 +44,8 @@ var (
 	fork string
 	//go:embed child.md
 	child string
+	//go:embed plan-only.md
+	planOnly string
 	//go:embed delegated.md
 	delegated string
 	//go:embed from-thread.md
@@ -141,6 +143,9 @@ func Fork(title string) string { return strings.Replace(body(fork), "{title}", q
 func Child(parent string) string {
 	return strings.Replace(body(child), "{parent}", quotable(parent), 1)
 }
+
+// PlanOnly is the reason the host refuses a plan-only thread's ExitPlanMode with.
+func PlanOnly() string { return body(planOnly) }
 
 // Delegated is the first message of a child thread: the task that the thread called parent gave it.
 func Delegated(parent, task string) string {
