@@ -68,6 +68,8 @@ export type TimelineItem =
   | { kind: 'forked'; key: string; fork: string; title: string }
   // lineage heads a delegated child's chat with the thread that started it.
   | { kind: 'lineage'; key: string; parent: string; title: string }
+  // childAsk is what a descendant waits on the owner for, at the end of its ancestor's chat, answered from there.
+  | { kind: 'childAsk'; key: string; child: string }
 
 // TurnEnd is how a turn ended that did not finish: stopped by the owner or Claude's exit, or failed.
 export type TurnEnd = 'stopped' | 'failed'

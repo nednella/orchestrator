@@ -7,6 +7,7 @@ import { escapeAction, lastTurnEnd, quoteMarkdown, stopHeld } from '../chatCompo
 import type { EscapeAction } from '../chatComposer'
 import { forkDividers, forksKey, lineageDivider } from '../chatDividers'
 import { editBlocked, editRequest, laterMessages, undoRequest } from '../chatEdit'
+import type { TimelineItem } from '../chatTimeline'
 import { relative } from '../chatTools'
 import { askConfirm } from '../confirm'
 import { appendText, fromMarkdown } from '../composerMarkdown'
@@ -17,9 +18,9 @@ import type { FilesRewind, Thread } from '../types'
 import { withHeldError } from '../heldLine'
 import { withSetup } from '../setupLine'
 import { startTimeline } from '../startTimeline'
+import { waitingDescendants } from '../threads'
 import { useChat } from '../useChat'
 import { isTyping } from '../useListNav'
-import { ChatChildApprovals } from './ChatChildApprovals'
 import { ChatColumnHandle } from './ChatColumnHandle'
 import { ChatEndPill } from './ChatEndPill'
 import { ChatNotice } from './ChatNotice'
@@ -63,12 +64,19 @@ export function ChatView({ thread, embedded = false, onAsked }: ChatViewProps) {
   const forks = useOrchestratorSelector((s) => forksKey(thread.id, s.threads))
   const { id: threadId, forkOf, forkAt, parent } = thread
   const parentTitle = useOrchestratorSelector((s) => (parent ? s.threads.find((x) => x.id === parent)?.title : undefined))
+  // One string of ids, so the chat builds its rows again only when who waits changes.
+  const waiting = useOrchestratorSelector((s) =>
+    waitingDescendants(threadId, s.threads, s.pending)
+      .map((d) => d.id)
+      .join(' '),
+  )
   const shown = useMemo(() => {
     if (embedded) return timeline.items
     const items = forkDividers({ id: threadId, forkOf, forkAt }, JSON.parse(forks), timeline.items)
     const lineage = lineageDivider({ parent }, parentTitle === undefined ? undefined : { id: parent, title: parentTitle })
-    return lineage ? [lineage, ...items] : items
-  }, [embedded, threadId, forkOf, forkAt, forks, timeline.items, parent, parentTitle])
+    const asks: TimelineItem[] = waiting ? waiting.split(' ').map((child) => ({ kind: 'childAsk', key: `child-ask-${child}`, child })) : []
+    return [...(lineage ? [lineage] : []), ...items, ...asks]
+  }, [embedded, threadId, forkOf, forkAt, forks, timeline.items, parent, parentTitle, waiting])
 
   // The right panel's Side chat row says why this thread cannot start one, which only its chat tells.
   useEffect(() => {
@@ -255,7 +263,6 @@ export function ChatView({ thread, embedded = false, onAsked }: ChatViewProps) {
                 <ChatNotice text={error} error />
               </div>
             )}
-            {!embedded && <ChatChildApprovals parent={thread.id} />}
             <ThreadComposer inputRef={input} draftRef={draft} reply={reply} onReply={setReply} thread={thread} timeline={timeline} events={events} embedded={embedded} stopping={stopping} onStop={stop} onSendNow={sendNow} onEscape={escape} />
           </div>
         </div>
