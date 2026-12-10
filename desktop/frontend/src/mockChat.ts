@@ -673,6 +673,33 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
     turn.forEach((e) => append(id, e))
   }
 
+  // endedAgents fills a chat's log with one turn that starts the two subagents of backgroundAgents in the background, and
+  // the turn that reports them once both ended.
+  function endedAgents(id: string) {
+    const at = Date.now() - 58 * minute
+    const turns: Draft[] = [
+      { kind: 'start', at },
+      { kind: 'commands', input: commands, at },
+      { kind: 'user', id: 'u-1', text: 'How many checkout pages and tests do we have?', at },
+      { kind: 'init', id: 'mock-session', at },
+      ...backgroundAgents.flatMap((a, i): Draft[] => [
+        { kind: 'tool_use', id: `toolu_a${i}`, tool: 'Agent', input: { description: a.description, subagent_type: a.type, prompt: a.prompt, ...(a.model ? { model: a.model } : {}) }, at },
+        { kind: 'task_start', id: `task-a${i}`, parent: `toolu_a${i}`, tool: 'local_agent', text: a.description, at },
+        { kind: 'tool_result', parent: `toolu_a${i}`, text: 'Async agent launched successfully.', at },
+      ]),
+      { kind: 'message', id: 'msg_1', uuid: 'r-1', text: 'Both subagents are running. I will report what they find.', at: at + 5_000 },
+      { kind: 'turn_end', cost: 0.02, at: at + 5_000 },
+      ...backgroundAgents.flatMap((a, i): Draft[] => [
+        { kind: 'message', id: `msg_a${i}`, text: a.report, agent: `toolu_a${i}`, at: at + 40_000 },
+        { kind: 'task_end', parent: `toolu_a${i}`, text: a.report, at: at + 40_000 },
+      ]),
+      { kind: 'tasks', input: [], at: at + 40_000 },
+      { kind: 'message', id: 'msg_2', uuid: 'r-2', text: backgroundAgents.map((a) => a.report).join(' '), at: at + 45_000 },
+      { kind: 'turn_end', cost: 0.01, at: at + 45_000 },
+    ]
+    turns.forEach((e) => append(id, e))
+  }
+
   function task(id: string, text: string) {
     const at = Date.now() - 9 * minute
     const turns: Draft[] = [
@@ -1094,5 +1121,5 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
   // mode logs Claude's new permission mode, as the host does once Claude changes it.
   const mode = (id: string, text: string) => append(id, { kind: 'mode', text })
 
-  return { backend, seed, ask, delegations, filings, task, fork, latestReply, sideChatAsked, sideChatBlock, forget, end, start, busy, turnRuns, mode, breakLog, mediaURL, checkImages, saveImages: save }
+  return { backend, seed, ask, delegations, filings, endedAgents, task, fork, latestReply, sideChatAsked, sideChatBlock, forget, end, start, busy, turnRuns, mode, breakLog, mediaURL, checkImages, saveImages: save }
 }

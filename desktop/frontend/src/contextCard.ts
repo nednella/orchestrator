@@ -38,7 +38,7 @@ export type CardRow =
   | { kind: 'issue'; key: string; number: number; title: string }
   | { kind: 'server'; key: string; server: Server }
   | { kind: 'thread'; key: string; relation: 'parent' | 'child' | 'fork'; thread: Thread }
-  | { kind: 'sleepingChildren'; key: string; children: Thread[] }
+  | { kind: 'finished'; key: string; children: Thread[]; agents: AgentItem[] }
   | { kind: 'agent'; key: string; agent: AgentItem }
   | { kind: 'sideChat'; key: string; thread: Thread }
 
@@ -62,11 +62,12 @@ export function cardSections(s: Thread, f: CardFacts): CardSection[] {
   const thread = (relation: 'parent' | 'child' | 'fork', t: Thread): CardRow => ({ kind: 'thread', key: `${relation}-${t.id}`, relation, thread: t })
   const sleeping = f.children.filter((c) => c.state === 'settled')
   const awake = f.children.filter((c) => c.state !== 'settled')
+  const ended = f.agents.filter((a) => a.state !== 'running')
   const lineage: CardRow[] = [
     ...(f.parent ? [thread('parent', f.parent)] : []),
     ...[...awake.filter((c) => c.state === 'waiting'), ...awake.filter((c) => c.state !== 'waiting')].map((c) => thread('child', c)),
-    ...(sleeping.length > 0 ? [{ kind: 'sleepingChildren' as const, key: `sleeping-${s.id}`, children: sleeping }] : []),
-    ...f.agents.map((a): CardRow => ({ kind: 'agent', key: `agent-${a.id}`, agent: a })),
+    ...f.agents.filter((a) => a.state === 'running').map((a): CardRow => ({ kind: 'agent', key: `agent-${a.id}`, agent: a })),
+    ...(sleeping.length + ended.length > 0 ? [{ kind: 'finished' as const, key: `finished-${s.id}`, children: sleeping, agents: ended }] : []),
     ...f.forks.map((fork) => thread('fork', fork)),
   ]
   const sections: CardSection[] = [

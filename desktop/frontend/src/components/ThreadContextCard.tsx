@@ -10,18 +10,18 @@ import { askToReadIssue } from '../issueReadRequest'
 import { PR_ICON, PR_STATE } from '../prState'
 import { useLayout } from '../LayoutContext'
 import type { PanelViewId } from '../panelTabs'
-import { AGENT_STATE_LABEL, STATE_LABEL } from '../stateMeta'
+import { STATE_LABEL } from '../stateMeta'
 import type { PR } from '../types'
 import { useCardFacts } from '../useCardFacts'
 import { useCopied } from '../useCopied'
 import { useSideChat } from '../useSideChat'
+import { AgentRow } from './AgentRow'
 import { ChecksMark } from './ChecksMark'
 import { ChildWorkRow } from './ChildWorkRow'
-import { ClaudeMark } from './ClaudeMark'
 import { ContextCardRow } from './ContextCardRow'
 import { EditorMark } from './EditorMark'
+import { FinishedRows } from './FinishedRows'
 import { ServerMeta } from './ServerMeta'
-import { SleepingChildren } from './SleepingChildren'
 
 const CHECKS: Record<PR['checks'], string> = { none: '', pending: 'Checks running', passing: 'Checks passed', failing: 'Checks failed' }
 const RELATION_ICON = { parent: CornerLeftUp, fork: GitFork }
@@ -31,8 +31,8 @@ type ThreadContextCardProps = { id: string; className: string }
 // ThreadContextCard is what the thread works with, at a glance: where it runs, its branch, PR and issue, its servers
 // and the threads and subagents around it, and its side chats.
 export function ThreadContextCard({ id, className }: ThreadContextCardProps) {
-  const a = useOrchestrator('select', 'report', 'openInEditor', 'openAgent', 'openPR')
-  const { showPanelView, focusPanel } = useLayout()
+  const a = useOrchestrator('select', 'report', 'openInEditor', 'openPR')
+  const { showPanelView } = useLayout()
   const sideChat = useSideChat()
   const { thread, sections, refreshServers } = useCardFacts(id)
   const [copied, copyBranch] = useCopied(thread?.branch ?? '')
@@ -116,16 +116,10 @@ export function ThreadContextCard({ id, className }: ThreadContextCardProps) {
         const stop = { label: `Stop the server on port ${port}`, run: () => a.report(() => api.stopServer(thread.id, pid).then(refreshServers)) }
         return <ContextCardRow icon={<Globe size={16} aria-hidden="true" />} label={`localhost:${port}`} meta={<ServerMeta server={r.server} />} title={command} onClick={() => a.report(() => api.openServer(port))} stop={stop} />
       }
-      case 'sleepingChildren':
-        return <SleepingChildren children={r.children} />
-      case 'agent': {
-        const end = <span className={r.agent.state === 'failed' ? 'text-danger' : undefined}>{AGENT_STATE_LABEL[r.agent.state]}</span>
-        const open = () => {
-          a.openAgent(thread.id, r.agent.id)
-          focusPanel('centre')
-        }
-        return <ContextCardRow icon={<ClaudeMark size={16} />} label={r.agent.description} end={end} onClick={open} />
-      }
+      case 'finished':
+        return <FinishedRows thread={thread.id} children={r.children} agents={r.agents} />
+      case 'agent':
+        return <AgentRow thread={thread.id} agent={r.agent} />
       case 'thread': {
         if (r.relation === 'child') return <ChildWorkRow child={r.thread} />
         const RelationIcon = RELATION_ICON[r.relation]

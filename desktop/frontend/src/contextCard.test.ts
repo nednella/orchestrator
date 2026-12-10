@@ -117,7 +117,7 @@ test('lineage counts the running', () => {
   assert.equal(lineage?.heading, 'Lineage · 2 running')
   assert.deepEqual(
     lineage?.rows.map((row) => row.key),
-    ['parent-shop/lead2345', 'child-shop/kid22345', 'child-shop/kid32345', 'agent-a1', 'agent-a2', 'fork-shop/fork2345'],
+    ['parent-shop/lead2345', 'child-shop/kid22345', 'child-shop/kid32345', 'agent-a1', 'finished-shop/abcd2345', 'fork-shop/fork2345'],
   )
 })
 
@@ -137,11 +137,11 @@ test('a waiting child comes first, the others in start order', () => {
   const lineage = cardSections(thread(), facts({ children: [works, idle, waits, asleep, waitsToo] })).find((section) => section.key === 'lineage')
   assert.deepEqual(
     lineage?.rows.map((row) => row.key),
-    ['child-shop/kid42345', 'child-shop/kid62345', 'child-shop/kid22345', 'child-shop/kid32345', 'sleeping-shop/abcd2345'],
+    ['child-shop/kid42345', 'child-shop/kid62345', 'child-shop/kid22345', 'child-shop/kid32345', 'finished-shop/abcd2345'],
   )
 })
 
-test('sleeping children fold into one row after the running ones', () => {
+test('sleeping children fold into one finished row after the running ones', () => {
   const asleep = thread({ id: 'shop/kid22345', state: 'settled' })
   const works = thread({ id: 'shop/kid32345', state: 'working' })
   const later = thread({ id: 'shop/kid42345', state: 'settled' })
@@ -149,15 +149,33 @@ test('sleeping children fold into one row after the running ones', () => {
   const lineage = cardSections(thread(), f).find((section) => section.key === 'lineage')
   assert.deepEqual(
     lineage?.rows.map((row) => row.key),
-    ['child-shop/kid32345', 'sleeping-shop/abcd2345', 'agent-a1'],
+    ['child-shop/kid32345', 'agent-a1', 'finished-shop/abcd2345'],
   )
-  assert.deepEqual(lineage?.rows[1], { kind: 'sleepingChildren', key: 'sleeping-shop/abcd2345', children: [asleep, later] })
+  assert.deepEqual(lineage?.rows[2], { kind: 'finished', key: 'finished-shop/abcd2345', children: [asleep, later], agents: [] })
   const awake = cardSections(thread(), facts({ children: [works] })).find((section) => section.key === 'lineage')
   assert.deepEqual(
     awake?.rows.map((row) => row.kind),
     ['thread'],
-    'no fold while no child sleeps',
+    'no fold while nothing has finished',
   )
+})
+
+test('ended subagents fold in with the sleeping children, and running ones stay open', () => {
+  const asleep = thread({ id: 'shop/kid22345', state: 'settled' })
+  const works = thread({ id: 'shop/kid32345', state: 'working' })
+  const done = agent('a1', 'done')
+  const runs = agent('a2', 'running')
+  const failed = agent('a3', 'failed')
+  const stopped = agent('a4', 'stopped')
+  const f = facts({ children: [asleep, works], agents: [done, runs, failed, stopped], forks: [thread({ id: 'shop/fork2345' })] })
+  const lineage = cardSections(thread(), f).find((section) => section.key === 'lineage')
+  assert.deepEqual(
+    lineage?.rows.map((row) => row.key),
+    ['child-shop/kid32345', 'agent-a2', 'finished-shop/abcd2345', 'fork-shop/fork2345'],
+  )
+  assert.deepEqual(lineage?.rows[2], { kind: 'finished', key: 'finished-shop/abcd2345', children: [asleep], agents: [done, failed, stopped] })
+  const noneAsleep = cardSections(thread(), facts({ agents: [done] })).find((section) => section.key === 'lineage')
+  assert.deepEqual(noneAsleep?.rows, [{ kind: 'finished', key: 'finished-shop/abcd2345', children: [], agents: [done] }], 'an ended subagent alone makes the fold')
 })
 
 test("the thread's side chats are a list of their own, after the lineage", () => {
