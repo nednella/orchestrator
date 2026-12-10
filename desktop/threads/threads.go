@@ -82,6 +82,7 @@ type Thread struct {
 	ForkAt      string        `json:"forkAt"` // the uuid of the reply the fork's chat was cut at, "" when none
 	Pin         string        `json:"pin"`    // the order key of the owner's pin, the smallest first; "" when not pinned
 	Side        bool          `json:"side"`   // a side chat of the thread ForkOf names: it shows only in that thread's panel
+	Grant       thread.Access `json:"grant"`  // set only for an orchestrator, which runs Read: the most access a thread it starts may have
 	Parent      string        `json:"parent"` // the thread that delegated to this one, "" for a thread the owner started
 	Model       string        `json:"model"`  // the model the agent runs: the start choice until its first turn, then what it used last; "" when unknown
 	Effort      string        `json:"effort"` // the effort the agent runs, kept like Model; "" when unknown
@@ -536,7 +537,7 @@ func (e *endedThread) record() thread.Record {
 
 // identityOf is what the thread was started as, with its tmux session's start as both its first and latest start.
 func identityOf(in term.Info) thread.Identity {
-	id := thread.Identity{Title: in.Title, Access: in.Access, Action: in.Action, Model: in.Model, Effort: in.Effort, Fast: in.Fast, Path: in.Path, Fork: in.Fork, Side: in.Side, Branch: in.Branch, Parent: in.Parent}
+	id := thread.Identity{Title: in.Title, Access: in.Access, Action: in.Action, Model: in.Model, Effort: in.Effort, Fast: in.Fast, Path: in.Path, Fork: in.Fork, Side: in.Side, Grant: in.Grant, Branch: in.Branch, Parent: in.Parent}
 	id.Issue, _ = strconv.Atoi(in.Issue)
 	if !in.Created.IsZero() {
 		id.Created = in.Created.UnixMilli()
@@ -623,7 +624,7 @@ func (s *Threads) adoptEnded(name string, rec thread.Record) {
 		return
 	}
 	stale := rec.SettledAt == 0 || rec.State != thread.Settled
-	info := term.Info{Name: n, Title: rec.Title, Path: rec.Path, Model: rec.Model, Effort: rec.Effort, Fast: rec.Fast, Access: thread.StoredAccess(string(rec.Access)), Action: rec.Action, Fork: rec.Fork, Side: rec.Side, Branch: rec.Branch, Parent: rec.Parent}
+	info := term.Info{Name: n, Title: rec.Title, Path: rec.Path, Model: rec.Model, Effort: rec.Effort, Fast: rec.Fast, Access: thread.StoredAccess(string(rec.Access)), Action: rec.Action, Fork: rec.Fork, Side: rec.Side, Grant: thread.StoredGrant(string(rec.Grant)), Branch: rec.Branch, Parent: rec.Parent}
 	if rec.Issue > 0 {
 		info.Issue = strconv.Itoa(rec.Issue)
 	}
@@ -1801,7 +1802,7 @@ func (s *Threads) list() []Thread {
 		view := Thread{
 			ID: id, Project: ss.Name.Project, N: ss.N, Title: cmp.Or(in.Title, defaultTitle),
 			State: ss.State, Detail: ss.Detail, StartQueue: []string{}, FirstFiles: []string{},
-			CreatedAt: created.UnixMilli(), Issue: issue, Access: in.Access, Action: in.Action, ForkOf: in.Fork, Side: in.Side, Parent: in.Parent, Model: in.Model, Effort: in.Effort, Fast: in.Fast, Evidence: s.evidence.Count(id), Browser: s.browsers.Has(id),
+			CreatedAt: created.UnixMilli(), Issue: issue, Access: in.Access, Action: in.Action, ForkOf: in.Fork, Side: in.Side, Grant: in.Grant, Parent: in.Parent, Model: in.Model, Effort: in.Effort, Fast: in.Fast, Evidence: s.evidence.Count(id), Browser: s.browsers.Has(id),
 			ForkAt: s.forkAtOf(id),
 		}
 		if !ss.At.IsZero() {
@@ -1927,13 +1928,17 @@ var errAskerNotLive = errors.New("Only a running thread can start an issue's thr
 
 var errFullFromThread = errors.New("A thread that is not Full access cannot start one that is")
 
-// liveAccessOf is the access of the running thread id, and whether it runs. It takes mu.
-func (s *Threads) liveAccessOf(id string) (thread.Access, bool) {
+// grantOf is the most access the thread may give a thread it starts, wakes or messages: an orchestrator's grant, and
+// every other thread's own access.
+func grantOf(in term.Info) thread.Access { return cmp.Or(in.Grant, in.Access) }
+
+// liveGrantOf is the grant of the running thread id, and whether it runs. It takes mu.
+func (s *Threads) liveGrantOf(id string) (thread.Access, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, in := range s.info {
 		if in.Name.String() == id {
-			return in.Access, true
+			return grantOf(in), true
 		}
 	}
 	return "", false
@@ -1948,7 +1953,7 @@ func (s *Threads) mayGive(asker string, access thread.Access) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, in := range s.info {
-		if in.Name.String() == asker && in.Access == thread.Full {
+		if in.Name.String() == asker && grantOf(in) == thread.Full {
 			return nil
 		}
 	}
@@ -2050,12 +2055,14 @@ func (s *Threads) placeSetting() Place {
 // empty access is Supervised, and an empty place is placeFor's. Asker is the thread that asks for this one, "" when the
 // owner asks from the app, the shell or a terminal. Parent is the thread that delegated to this one, "" for a thread
 // the owner started, and Base the commit a new branch in its worktree starts at, "" for the default branch on origin.
-// Images go with the first message: they are saved in the thread's chat folder before its row is listed.
+// Images go with the first message: they are saved in the thread's chat folder before its row is listed. Grant is set
+// only for an orchestrator, which runs Read: the most access a thread it starts, wakes or messages may have.
 type StartOptions struct {
 	Prompt string
 	Images []media.Image
 	Model  project.Model
 	Access thread.Access
+	Grant  thread.Access
 	Place  Place
 	Asker  string
 	Parent string
@@ -2098,6 +2105,37 @@ func (s *Threads) CreateThread(title string, o StartOptions) (Thread, error) {
 	return s.createIn(s.Current(), title, strings.TrimSpace(o.Prompt), 0, "", "", "", forkStart{}, StartOptions{Model: o.Model, Access: access, Place: placeFor(s.placeSetting(), 0, place), Images: o.Images, Later: true})
 }
 
+var (
+	errGrant              = errors.New("An orchestrator's children get Supervised or Full access")
+	errOrchestratorAccess = errors.New("An orchestrator stays Read")
+)
+
+// CreateOrchestrator starts an orchestrator in the current project, as CreateThread starts a thread where the config's
+// new_thread_place says: a Read thread briefed to plan the owner's task, delegate it to children with up to the
+// access o.Grant names and review their results. It starts pinned at pin, an order key the front end makes.
+func (s *Threads) CreateOrchestrator(o StartOptions, pin string) (Thread, error) {
+	if err := s.Provider().ValidModel(o.Model.Model, o.Model.Effort); err != nil {
+		return Thread{}, err
+	}
+	if o.Grant != thread.Supervised && o.Grant != thread.Full {
+		return Thread{}, errGrant
+	}
+	if !validPinOrder(pin) {
+		return Thread{}, fmt.Errorf("%q is not a pin order", pin)
+	}
+	view, err := s.createIn(s.Current(), titleFromPrompt(o.Prompt), strings.TrimSpace(o.Prompt), 0, "", "", "", forkStart{}, StartOptions{Model: o.Model, Access: thread.Read, Grant: o.Grant, Place: placeFor(s.placeSetting(), 0, ""), Images: o.Images, Later: true})
+	if err != nil {
+		return Thread{}, err
+	}
+	if err := s.pins.Set(view.Project, view.ID, pin); err != nil {
+		log.Printf("orchestrator: pinning orchestrator %s: %v", view.ID, err)
+		return view, nil
+	}
+	view.Pin = pin
+	s.changed()
+	return view, nil
+}
+
 // CreateBriefed is Create for a Supervised thread with a job of its own, in the project folder: brief is added to the
 // agent's system prompt, and the project says whether text is sent.
 func (s *Threads) CreateBriefed(title, text, brief string) (Thread, error) {
@@ -2138,7 +2176,7 @@ func (s *Threads) CreateIssue(proj project.Project, title, text string, issue in
 	}
 	access := action.ThreadAccess()
 	if o.Asker != "" {
-		asker, live := s.liveAccessOf(o.Asker)
+		asker, live := s.liveGrantOf(o.Asker)
 		if !live {
 			return Thread{}, Kept, errAskerNotLive
 		}
@@ -2266,7 +2304,7 @@ func (s *Threads) startAgain(name thread.Name, handover string) error {
 	tctx, cancel := context.WithTimeout(ctx, tmuxTimeout)
 	defer cancel()
 	fork := forkStart{of: in.Fork, title: cmp.Or(source.Title, defaultTitle), side: in.Side}
-	if err := s.launch(tctx, p, name, cmp.Or(in.Title, defaultTitle), proj, dir, in.Branch, issue, model, conversation, "", cmp.Or(handover, s.handoverOf(id)), in.Access, in.Action, fork, in.Parent); err != nil {
+	if err := s.launch(tctx, p, name, cmp.Or(in.Title, defaultTitle), proj, dir, in.Branch, issue, model, conversation, "", cmp.Or(handover, s.handoverOf(id)), in.Access, in.Grant, in.Action, fork, in.Parent); err != nil {
 		_ = bus.WriteState(s.stateDir, before)
 		return err
 	}
@@ -2363,8 +2401,8 @@ func (s *Threads) startChild(ctx context.Context, o ChildOptions) (Thread, strin
 	switch {
 	case !live:
 		return Thread{}, "", fmt.Errorf("Thread %s is not running, so it cannot delegate", o.Parent)
-	case o.Access.Rank() > parent.Access.Rank():
-		return Thread{}, "", fmt.Errorf("A thread with %s access cannot start a child with %s access", parent.Access, o.Access)
+	case o.Access.Rank() > grantOf(parent).Rank():
+		return Thread{}, "", fmt.Errorf("A thread with %s access cannot start a child with %s access", grantOf(parent), o.Access)
 	case depth >= maxDepth:
 		return Thread{}, "", fmt.Errorf("This thread is %d delegations from one the owner started, and a thread that deep cannot delegate", depth)
 	case running >= maxLiveChildren:
@@ -2564,6 +2602,15 @@ func (s *Threads) AccessOf(id string) thread.Access {
 	return in.Access
 }
 
+// GrantOf is the grant of the thread id, running or settled, as grantOf says; "" for none, which ranks as Read. It
+// takes mu.
+func (s *Threads) GrantOf(id string) thread.Access {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	in, _ := s.infoOf(id)
+	return grantOf(in)
+}
+
 // titleOf is the title of the thread id, also of one whose row went, from its state file while it has one. It takes mu.
 func (s *Threads) titleOf(id string) string {
 	s.mu.Lock()
@@ -2593,7 +2640,7 @@ func (s *Threads) createForIssue(proj project.Project, title, text string, issue
 			return Thread{}, Kept, err
 		}
 		if asker != "" {
-			from, _ := s.liveAccessOf(asker)
+			from, _ := s.liveGrantOf(asker)
 			if from = cmp.Or(from, thread.Read); was.Rank() > from.Rank() {
 				return Thread{}, Kept, fmt.Errorf("A thread with %s access cannot wake a thread with %s access", from, was)
 			}
@@ -2737,7 +2784,7 @@ func (s *Threads) Fork(id, at string) (Thread, error) {
 	issue, _ := strconv.Atoi(in.Issue)
 	title, model := cmp.Or(in.Title, defaultTitle)+" (fork)", modelOf(in)
 	fork := forkStart{of: id, title: cmp.Or(in.Title, defaultTitle), conversation: conversation, at: at, events: events[:cut+1]}
-	return s.createIn(proj, title, "", issue, "", s.handoverOf(id), "", fork, StartOptions{Model: model, Access: in.Access, Place: InProject, dir: in.Path})
+	return s.createIn(proj, title, "", issue, "", s.handoverOf(id), "", fork, StartOptions{Model: model, Access: in.Access, Grant: in.Grant, Place: InProject, dir: in.Path})
 }
 
 // copyChat writes the fork's chat log before the fork's host opens it: the source's events, with the turn they stop in
@@ -2823,7 +2870,7 @@ func (s *Threads) reserve(proj project.Project) (thread.Name, context.Context) {
 // launch starts the agent of the thread under its host in tmux, in dir, a worktree on branch when branch is set. The
 // host gets a new token, which the token it had before no longer matches. A child, whose parent is set, learns which
 // thread it works for.
-func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name, title string, proj project.Project, dir, branch string, issue int, model project.Model, conversation, brief, handover string, access thread.Access, action string, fork forkStart, parent string) (err error) {
+func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name, title string, proj project.Project, dir, branch string, issue int, model project.Model, conversation, brief, handover string, access, grant thread.Access, action string, fork forkStart, parent string) (err error) {
 	env := []string{
 		"ORCHESTRATOR_THREAD=" + name.String(),
 		mcp.ControlEnv + "=" + control.SocketPath(s.stateDir),
@@ -2851,13 +2898,13 @@ func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name
 	if parent != "" {
 		parentTitle = s.titleOf(parent)
 	}
-	l := launchFor(model, conversation, brief, handover, access, browser, fork, parentTitle, issue, isTempBranch(name, branch))
+	l := launchFor(model, conversation, brief, handover, access, grant, browser, fork, parentTitle, issue, isTempBranch(name, branch))
 	l.TmpDir, l.ForkAt, l.MCPConfig = tmp, fork.at, s.mcpConfigPath(name)
 	if err := p.Prepare(l); err != nil {
 		return err
 	}
 	env = append(env, p.Env(l)...)
-	argv, err := s.hosted(name, s.withoutRefused(p.Command(l)))
+	argv, err := s.hosted(name, s.withoutRefused(p.Command(l)), grant != "")
 	if err != nil {
 		return err
 	}
@@ -2871,12 +2918,13 @@ func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name
 			s.mu.Unlock()
 		}
 	}()
-	return s.start(ctx, name, title, dir, branch, env, argv, issue, model, access, action, fork, parent)
+	return s.start(ctx, name, title, dir, branch, env, argv, issue, model, access, grant, action, fork, parent)
 }
 
-// hosted is argv run under this app's own host command, with the thread's chat log and socket. It makes the socket's
-// folder private, as the host asks; a folder an older run made may be wider, and it is the app's own.
-func (s *Threads) hosted(name thread.Name, argv []string) ([]string, error) {
+// hosted is argv run under this app's own host command, with the thread's chat log and socket, and kept in plan mode
+// when planOnly. It makes the socket's folder private, as the host asks; a folder an older run made may be wider, and
+// it is the app's own.
+func (s *Threads) hosted(name thread.Name, argv []string, planOnly bool) ([]string, error) {
 	socket := s.hostSocket(name)
 	if len(socket) > host.MaxSocketPath {
 		return nil, fmt.Errorf("the thread socket path is too long: %d bytes, over the %d a unix socket takes", len(socket), host.MaxSocketPath)
@@ -2888,7 +2936,11 @@ func (s *Threads) hosted(name thread.Name, argv []string) ([]string, error) {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("making the thread's socket folder private: %w", err)
 	}
-	return append([]string{s.binary, "host", "--log", s.chatLogPath(name), "--socket", socket, "--"}, argv...), nil
+	cmd := []string{s.binary, "host", "--log", s.chatLogPath(name), "--socket", socket}
+	if planOnly {
+		cmd = append(cmd, "--plan-only")
+	}
+	return append(append(cmd, "--"), argv...), nil
 }
 
 // mcpConfig is the MCP config a thread's Claude starts the orchestrator server with.
@@ -2982,7 +3034,7 @@ func (s *Threads) ThreadOfToken(token string) (string, bool) {
 
 // register adds the new thread, which runs in work, to the list and returns its row. fork is what it was forked from
 // and parent the thread that delegated to it, if any. It takes mu.
-func (s *Threads) register(name thread.Name, title string, work workPlace, issue int, model project.Model, created time.Time, access thread.Access, action string, fork forkStart, parent string) Thread {
+func (s *Threads) register(name thread.Name, title string, work workPlace, issue int, model project.Model, created time.Time, access, grant thread.Access, action string, fork forkStart, parent string) Thread {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if fork.at != "" {
@@ -2995,7 +3047,7 @@ func (s *Threads) register(name thread.Name, title string, work workPlace, issue
 		}
 		s.records[rec.Thread] = rec
 	}
-	in := term.Info{Name: name, Title: title, Path: work.dir, Branch: work.branch, Model: model.Model, Effort: model.Effort, Fast: model.Fast, Access: access, Action: action, Fork: fork.of, Side: fork.side, Parent: parent, Created: created}
+	in := term.Info{Name: name, Title: title, Path: work.dir, Branch: work.branch, Model: model.Model, Effort: model.Effort, Fast: model.Fast, Access: access, Action: action, Fork: fork.of, Side: fork.side, Grant: grant, Parent: parent, Created: created}
 	if issue > 0 {
 		in.Issue = strconv.Itoa(issue)
 	}
@@ -3015,7 +3067,7 @@ func (s *Threads) register(name thread.Name, title string, work workPlace, issue
 	return Thread{}
 }
 
-func (s *Threads) start(ctx context.Context, name thread.Name, title, dir, branch string, env, argv []string, issue int, model project.Model, access thread.Access, action string, fork forkStart, parent string) error {
+func (s *Threads) start(ctx context.Context, name thread.Name, title, dir, branch string, env, argv []string, issue int, model project.Model, access, grant thread.Access, action string, fork forkStart, parent string) error {
 	if err := s.tmux.NewSession(ctx, name, title, dir, env, argv, startCols, startRows); err != nil {
 		return err
 	}
@@ -3049,6 +3101,11 @@ func (s *Threads) start(ctx context.Context, name thread.Name, title, dir, branc
 	}
 	if fork.side {
 		if err := tag(s.tmux.SetSide(ctx, name)); err != nil {
+			return err
+		}
+	}
+	if grant != "" {
+		if err := tag(s.tmux.SetGrant(ctx, name, grant)); err != nil {
 			return err
 		}
 	}
@@ -3421,10 +3478,10 @@ func (e *outranked) Error() string {
 	return fmt.Sprintf("A thread with %s access cannot message a thread with %s access", e.from, e.to)
 }
 
-// outranks is an *outranked when the thread id's access ranks above that of the thread from, which may then not
+// outranks is an *outranked when the thread id's access ranks above the grant of the thread from, which may then not
 // message it. A thread that is gone ranks as Read. It needs childMu, under which an access changes.
 func (s *Threads) outranks(id, from string) error {
-	a, b := cmp.Or(s.AccessOf(from), thread.Read), cmp.Or(s.AccessOf(id), thread.Read)
+	a, b := cmp.Or(s.GrantOf(from), thread.Read), cmp.Or(s.AccessOf(id), thread.Read)
 	if b.Rank() > a.Rank() {
 		return &outranked{from: a, to: b}
 	}
@@ -3925,6 +3982,12 @@ func (s *Threads) SetAccess(id string, access thread.Access) error {
 	defer s.childMu.Unlock()
 	if name.IsShell() {
 		return errNotThread
+	}
+	s.mu.Lock()
+	in, _ := s.infoOf(id)
+	s.mu.Unlock()
+	if in.Grant != "" {
+		return errOrchestratorAccess
 	}
 	change, err := s.checkAccess(name, access)
 	switch {
@@ -5058,10 +5121,10 @@ func (s *Threads) hasBrowser(proj project.Project, brief string) bool {
 }
 
 // launchFor is what the thread's agent starts with. The agent learns when to use the app's tools, what plan mode asks of a Read thread,
-// and about the browser when it has one; a thread with a brief learns only the brief. A child learns the title
+// or its job for an orchestrator, whose grant is set, and about the browser when it has one; a thread with a brief learns only the brief. A child learns the title
 // of its parent, the thread it works for. A thread for an issue learns the issue's number. A thread on a temporary branch learns to name it. A thread started by another
 // thread gets that thread's handover last.
-func launchFor(model project.Model, conversation, brief, handover string, access thread.Access, browser bool, fork forkStart, parent string, issue int, tempBranch bool) agent.Launch {
+func launchFor(model project.Model, conversation, brief, handover string, access, grant thread.Access, browser bool, fork forkStart, parent string, issue int, tempBranch bool) agent.Launch {
 	l := agent.Launch{Model: model.Model, Effort: model.Effort, Fast: model.Fast, Resume: conversation, Access: access}
 	if brief != "" {
 		l.Prompt = brief
@@ -5071,7 +5134,10 @@ func launchFor(model project.Model, conversation, brief, handover string, access
 	if tempBranch {
 		l.Prompt += "\n\n" + prompts.TempBranch()
 	}
-	if access == thread.Read {
+	switch {
+	case grant != "":
+		l.Prompt += "\n\n" + prompts.Orchestrator(string(grant))
+	case access == thread.Read:
 		l.Prompt += "\n\n" + prompts.Read()
 	}
 	if issue > 0 {

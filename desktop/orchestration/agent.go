@@ -46,10 +46,10 @@ func (c *Commands) agentTool(name string) tool {
 	}
 }
 
-// newThreadAccess is the access of the thread new_thread starts: the one asked for, else the caller's, and never one
-// that ranks above the caller's.
+// newThreadAccess is the access of the thread new_thread starts: the one asked for, else the caller's grant, and never one
+// that ranks above that grant.
 func (c *Commands) newThreadAccess(caller, asked string) (thread.Access, error) {
-	has := c.threads.AccessOf(caller)
+	has := c.threads.GrantOf(caller)
 	if asked == "" {
 		return has, nil
 	}

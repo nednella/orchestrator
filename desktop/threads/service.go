@@ -29,6 +29,13 @@ func (v *Service) NewThread(title, prompt, model, effort string, fast bool, acce
 	return v.s.CreateThread(title, StartOptions{Prompt: prompt, Images: images, Model: project.Model{Model: model, Effort: effort, Fast: fast}, Access: thread.Access(access), Place: Place(place)})
 }
 
+// NewOrchestrator starts an orchestrator in the current project: a Read thread that plans the task prompt gives,
+// delegates it to children with up to grant access, Supervised or Full, and reviews their results. It starts pinned at
+// pin, an order key above the project's other pins.
+func (v *Service) NewOrchestrator(prompt, model, effort string, fast bool, grant, pin string, images []media.Image) (Thread, error) {
+	return v.s.CreateOrchestrator(StartOptions{Prompt: prompt, Images: images, Model: project.Model{Model: model, Effort: effort, Fast: fast}, Grant: thread.Access(grant)}, pin)
+}
+
 // RetryThreadStart goes on with the start of a thread that failed to start, from the step that failed.
 func (v *Service) RetryThreadStart(id string) error { return v.s.RetryStart(id) }
 

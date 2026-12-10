@@ -30,6 +30,7 @@ const (
 	parentOption = "@orchestrator-parent"
 	setupOption  = "@orchestrator-setup"
 	sideOption   = "@orchestrator-side"
+	grantOption  = "@orchestrator-grant"
 )
 
 const conf = `
@@ -77,19 +78,22 @@ func (t *Tmux) WithEnv(env []string) *Tmux {
 
 // Info is one agent session as tmux reports it.
 type Info struct {
-	Name    thread.Name
-	Title   string
-	Path    string
-	Issue   string // the GitHub issue number the session was started for, or ""
-	Model   string // the model the agent runs: the start choice until its first turn, then what it used last, or ""
-	Effort  string // the effort the agent runs, kept like Model, or ""
-	Fast    bool   // the agent runs in its faster mode
-	Access  thread.Access
-	Action  string // the queue action the session was started with, or ""
-	Fork    string // the session a fork was forked from, or ""
-	Branch  string // the branch the thread works on, in the worktree it started in, or ""
-	Parent  string // the thread that delegated to this one, or ""
-	Side    bool   // the session is a side chat of the thread Fork names
+	Name   thread.Name
+	Title  string
+	Path   string
+	Issue  string // the GitHub issue number the session was started for, or ""
+	Model  string // the model the agent runs: the start choice until its first turn, then what it used last, or ""
+	Effort string // the effort the agent runs, kept like Model, or ""
+	Fast   bool   // the agent runs in its faster mode
+	Access thread.Access
+	Action string // the queue action the session was started with, or ""
+	Fork   string // the session a fork was forked from, or ""
+	Branch string // the branch the thread works on, in the worktree it started in, or ""
+	Parent string // the thread that delegated to this one, or ""
+	Side   bool   // the session is a side chat of the thread Fork names
+	// Grant is set only for an orchestrator, which runs Read itself: the most access a thread it starts, wakes or
+	// messages may have.
+	Grant   thread.Access
 	Created time.Time
 	PID     int // the process the session's pane runs: the agent, or the shell that started it
 }
@@ -162,9 +166,9 @@ func (t *Tmux) ListAll(ctx context.Context) ([]Info, []Shell, error) {
 
 // listOnce is one list-sessions, and whether one of its lines was cut short.
 func (t *Tmux) listOnce(ctx context.Context) (infos []Info, shells []Shell, short bool, err error) {
-	const fields = 17
+	const fields = 18
 	// The process name comes last, so a tab in it stays in its own field.
-	out, err := t.run(ctx, "list-sessions", "-F", "#{session_name}\t#{"+titleOption+"}\t#{session_path}\t#{"+issueOption+"}\t#{"+modelOption+"}\t#{"+effortOption+"}\t#{"+accessOption+"}\t#{"+actionOption+"}\t#{"+forkOption+"}\t#{session_created}\t#{pane_pid}\t#{"+branchOption+"}\t#{"+parentOption+"}\t#{"+sideOption+"}\t#{"+fastOption+"}\t#{"+setupOption+"}\t#{pane_current_command}")
+	out, err := t.run(ctx, "list-sessions", "-F", "#{session_name}\t#{"+titleOption+"}\t#{session_path}\t#{"+issueOption+"}\t#{"+modelOption+"}\t#{"+effortOption+"}\t#{"+accessOption+"}\t#{"+actionOption+"}\t#{"+forkOption+"}\t#{session_created}\t#{pane_pid}\t#{"+branchOption+"}\t#{"+parentOption+"}\t#{"+sideOption+"}\t#{"+fastOption+"}\t#{"+setupOption+"}\t#{"+grantOption+"}\t#{pane_current_command}")
 	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && noServer(err.Error()) {
@@ -186,14 +190,14 @@ func (t *Tmux) listOnce(ctx context.Context) (infos []Info, shells []Shell, shor
 		}
 		if name.IsShell() {
 			pid, _ := strconv.Atoi(f[10])
-			shells = append(shells, Shell{Name: name, Folder: f[2], Command: f[16], PID: pid, Setup: f[15]})
+			shells = append(shells, Shell{Name: name, Folder: f[2], Command: f[17], PID: pid, Setup: f[15]})
 			continue
 		}
 		// Every thread of this build has an access tag; a session with none is not one of its threads.
 		if f[6] == "" {
 			continue
 		}
-		info := Info{Name: name, Title: f[1], Path: f[2], Issue: f[3], Model: f[4], Effort: f[5], Access: thread.StoredAccess(f[6]), Action: f[7], Fork: f[8], Branch: f[11], Parent: f[12], Side: f[13] == "1", Fast: f[14] == "1"}
+		info := Info{Name: name, Title: f[1], Path: f[2], Issue: f[3], Model: f[4], Effort: f[5], Access: thread.StoredAccess(f[6]), Action: f[7], Fork: f[8], Branch: f[11], Parent: f[12], Side: f[13] == "1", Fast: f[14] == "1", Grant: thread.StoredGrant(f[16])}
 		if secs, err := strconv.ParseInt(f[9], 10, 64); err == nil {
 			info.Created = time.Unix(secs, 0)
 		}
@@ -360,6 +364,17 @@ func (t *Tmux) SetFork(ctx context.Context, name thread.Name, from string) error
 func (t *Tmux) SetSide(ctx context.Context, name thread.Name) error {
 	if _, err := t.run(ctx, "set-option", "-t", target(name), sideOption, "1"); err != nil {
 		return fmt.Errorf("tagging side chat %s: %w", name, err)
+	}
+	return nil
+}
+
+// SetGrant records the grant of an orchestrator: the most access a thread it starts, wakes or messages may have.
+func (t *Tmux) SetGrant(ctx context.Context, name thread.Name, grant thread.Access) error {
+	if err := plain(string(grant)); err != nil {
+		return fmt.Errorf("recording the grant of session %s: %w", name, err)
+	}
+	if _, err := t.run(ctx, "set-option", "-t", target(name), grantOption, string(grant)); err != nil {
+		return fmt.Errorf("recording the grant of session %s: %w", name, err)
 	}
 	return nil
 }

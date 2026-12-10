@@ -41,18 +41,21 @@ type Record struct {
 // thread that ends while the app is closed comes back as itself. Model and Effort follow the agent: the start
 // choice until its first turn, then what its transcript or its stream says it used last.
 type Identity struct {
-	N       int    `json:"n,omitempty"` // the thread's number in its project: given once, never changed or given again
-	Title   string `json:"title,omitempty"`
-	Issue   int    `json:"issue,omitempty"`
-	Access  Access `json:"access,omitempty"`
-	Action  string `json:"action,omitempty"`
-	Model   string `json:"model,omitempty"`
-	Effort  string `json:"effort,omitempty"`
-	Fast    bool   `json:"fast,omitempty"` // the agent runs in its faster mode
-	Path    string `json:"path,omitempty"`
-	Fork    string `json:"fork,omitempty"`    // the thread a fork was forked from
-	ForkAt  string `json:"forkAt,omitempty"`  // the uuid of the reply the fork's chat was cut at
-	Side    bool   `json:"side,omitempty"`    // the fork is a side chat of the thread Fork names
+	N      int    `json:"n,omitempty"` // the thread's number in its project: given once, never changed or given again
+	Title  string `json:"title,omitempty"`
+	Issue  int    `json:"issue,omitempty"`
+	Access Access `json:"access,omitempty"`
+	Action string `json:"action,omitempty"`
+	Model  string `json:"model,omitempty"`
+	Effort string `json:"effort,omitempty"`
+	Fast   bool   `json:"fast,omitempty"` // the agent runs in its faster mode
+	Path   string `json:"path,omitempty"`
+	Fork   string `json:"fork,omitempty"`   // the thread a fork was forked from
+	ForkAt string `json:"forkAt,omitempty"` // the uuid of the reply the fork's chat was cut at
+	Side   bool   `json:"side,omitempty"`   // the fork is a side chat of the thread Fork names
+	// Grant is set only for an orchestrator, which runs Read itself: the most access a thread it starts, wakes or
+	// messages may have.
+	Grant   Access `json:"grant,omitempty"`
 	Parent  string `json:"parent,omitempty"`  // the thread that delegated to this one, "" for a thread the owner started
 	Branch  string `json:"branch,omitempty"`  // the branch the thread works on, in the worktree it started in; "" in the project folder
 	Created int64  `json:"created,omitempty"` // unix ms of the first start
@@ -90,6 +93,16 @@ func StoredAccess(s string) Access {
 		return a
 	}
 	return Read
+}
+
+// StoredGrant is the grant a tag or state file holds: Supervised or Full, else "", so a thread with a value this build
+// does not know is no orchestrator and never gains access it was not given.
+func StoredGrant(s string) Access {
+	switch a := Access(s); a {
+	case Supervised, Full:
+		return a
+	}
+	return ""
 }
 
 // Rank orders the levels by what they allow: Read, then Supervised, then Full.

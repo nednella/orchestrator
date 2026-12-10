@@ -27,7 +27,7 @@ func (f fakeBrowsers) AgentDaemon(string) (int, time.Time)       { return 0, tim
 
 // commandFor is the argv claude starts with.
 func (s *Threads) commandFor(proj project.Project, model project.Model, conversation, brief, handover string, access thread.Access) []string {
-	return agent.Claude{}.Command(launchFor(model, conversation, brief, handover, access, s.hasBrowser(proj, brief), forkStart{}, "", 0, false))
+	return agent.Claude{}.Command(launchFor(model, conversation, brief, handover, access, "", s.hasBrowser(proj, brief), forkStart{}, "", 0, false))
 }
 
 // allowedTools is the --allowedTools value in argv, "" when there is none.
@@ -122,7 +122,7 @@ func TestHostedRefusesASocketPathTooLong(t *testing.T) {
 		t.Fatalf("socket path is %d bytes, want 103", got)
 	}
 	long := &Threads{stateDir: filepath.Join(t.TempDir(), strings.Repeat("s", 100)), agents: agent.Registry{}}
-	_, err := long.hosted(name, []string{"claude"})
+	_, err := long.hosted(name, []string{"claude"}, false)
 	if err == nil || !strings.HasPrefix(err.Error(), "the thread socket path is too long: ") {
 		t.Errorf("err = %v", err)
 	}
@@ -166,7 +166,7 @@ func TestCommandStartsAReadThreadInPlanModeWithTheBrowser(t *testing.T) {
 func TestLaunchForTellsAThreadOnATemporaryBranch(t *testing.T) {
 	t.Parallel()
 	for _, tempBranch := range []bool{true, false} {
-		argv := agent.Claude{}.Command(launchFor(project.Model{}, "", "", "", thread.Supervised, false, forkStart{}, "", 0, tempBranch))
+		argv := agent.Claude{}.Command(launchFor(project.Model{}, "", "", "", thread.Supervised, "", false, forkStart{}, "", 0, tempBranch))
 		i := slices.Index(argv, "--append-system-prompt")
 		if i < 0 {
 			t.Fatalf("argv = %q", argv)

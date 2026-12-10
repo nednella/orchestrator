@@ -19,7 +19,7 @@ import (
 // Threads is what the tools use of the threads.
 type Threads interface {
 	CreateChild(ctx context.Context, o threads.ChildOptions) (threads.Thread, error)
-	AccessOf(id string) thread.Access
+	GrantOf(id string) thread.Access
 	ChatOf(id string) (threads.Chat, error)
 	List() []threads.Thread
 	Projects() []threads.Project

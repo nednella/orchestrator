@@ -1415,6 +1415,12 @@ func (h *Harness) NewThreadWith(title, prompt string, images ...media.Image) (th
 	return h.started(h.NewThreadLaterWith(title, prompt, images...))
 }
 
+// NewOrchestrator starts an orchestrator from the composer, as the app does, with children of up to grant access,
+// pinned at pin, and waits for the start to end.
+func (h *Harness) NewOrchestrator(prompt, grant, pin string) (threads.Thread, error) {
+	return h.started(h.threads.NewOrchestrator(prompt, "", "", false, grant, pin, nil))
+}
+
 // RetryThreadStart goes on with a thread whose start failed.
 func (h *Harness) RetryThreadStart(id string) error { return h.threads.RetryThreadStart(id) }
 
