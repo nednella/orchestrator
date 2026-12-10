@@ -15,7 +15,7 @@ type ComposerProps = {
   placeholder?: string
   canSend: boolean
   sendLabel: string
-  sendText?: string
+  sendText?: ReactNode
   sending?: boolean
   banner?: ReactNode
   drawer?: ReactNode
