@@ -106,10 +106,12 @@ export function changesTip(base: string): string {
   return `Lines this branch changes against ${base}, committed or not. New files count once they are added.`
 }
 
-// lineageLabel heads the lineage: how many of the thread's delegated children and subagents work now, if any.
+// lineageLabel heads the lineage: how many of the thread's delegated children wait on the owner, and how many children
+// and subagents work now, each only when there are any. A subagent never waits on the owner.
 export function lineageLabel(f: CardFacts): string {
+  const waiting = f.children.filter((c) => c.state === 'waiting').length
   const running = f.children.filter((c) => c.state === 'working').length + f.agents.filter((a) => a.state === 'running').length
-  return running > 0 ? `Lineage · ${running} running` : 'Lineage'
+  return ['Lineage', waiting > 0 && `${waiting} waiting`, running > 0 && `${running} running`].filter(Boolean).join(' · ')
 }
 
 // sideChatsHeading heads the thread's side chats: how many of them work now, if any.

@@ -121,6 +121,13 @@ test('lineage counts the running', () => {
   )
 })
 
+test('lineage counts the waiting children before the running', () => {
+  const children = [thread({ id: 'shop/kid22345', state: 'waiting' }), thread({ id: 'shop/kid32345', state: 'working' }), thread({ id: 'shop/kid42345', state: 'settled' })]
+  assert.equal(lineageLabel(facts({ children })), 'Lineage · 1 waiting · 1 running')
+  assert.equal(lineageLabel(facts({ children: [children[0]] })), 'Lineage · 1 waiting', 'no running part while nothing works')
+  assert.equal(lineageLabel(facts({ children: [children[0]], agents: [agent('a1', 'running')] })), 'Lineage · 1 waiting · 1 running', 'a running subagent counts as running')
+})
+
 test('sleeping children fold into one row after the running ones', () => {
   const asleep = thread({ id: 'shop/kid22345', state: 'settled' })
   const works = thread({ id: 'shop/kid32345', state: 'working' })
