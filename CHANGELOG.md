@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.13.0](https://github.com/nednella/orchestrator/compare/v0.12.0...v0.13.0) (2026-12-10)
+
+
+### Features
+
+* **context-card:** fold the ended subagents in with the sleeping children ([1be87b2](https://github.com/nednella/orchestrator/commit/1be87b2c08dd7835a2635f4a3d142b8308bf1f66))
+* **home:** start an orchestrator from Home's Orchestrate mode ([cab27b8](https://github.com/nednella/orchestrator/commit/cab27b87f6fd4fb36bc9fb8087a5eb9b94b2d53f))
+* **host:** add a plan-only host that keeps Claude in plan mode ([807ad11](https://github.com/nednella/orchestrator/commit/807ad117d668e4966deb389d3b6cbf14c3724f8c))
+* **threads:** start orchestrator threads that delegate up to a grant ([fef38fd](https://github.com/nednella/orchestrator/commit/fef38fde34d304120afd99f6e8fc05684827d2d8))
+
 ## [0.12.0](https://github.com/nednella/orchestrator/compare/v0.11.0...v0.12.0) (2026-12-10)
 
 
