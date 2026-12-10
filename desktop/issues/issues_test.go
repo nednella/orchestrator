@@ -366,9 +366,8 @@ func TestIssueDetail(t *testing.T) {
 	if c := got.Comments[0]; c.Author != "amy" || c.BodyHTML != "<p>Agreed.</p>" || c.CreatedAt != time.Date(2026, 9, 3, 10, 0, 0, 0, time.UTC).UnixMilli() {
 		t.Errorf("comment = %+v", c)
 	}
-	calls := h.GH.CallLog()
-	if len(calls) < 2 || !strings.HasSuffix(calls[len(calls)-2], "issues/7 -H Accept: application/vnd.github.html+json") || !strings.Contains(calls[len(calls)-1], "issues/7/comments") {
-		t.Errorf("gh calls = %v", calls)
+	if h.GH.Calls("api repos/{owner}/{repo}/issues/7 -H Accept: application/vnd.github.html+json") != 1 || h.GH.Calls("api repos/{owner}/{repo}/issues/7/comments") != 1 {
+		t.Errorf("gh calls = %v", h.GH.CallLog())
 	}
 
 	empty, err := h.IssueDetail(11)
@@ -378,7 +377,7 @@ func TestIssueDetail(t *testing.T) {
 	if raw, _ := json.Marshal(empty); string(raw) != `{"number":11,"bodyHTML":"","comments":[]}` {
 		t.Errorf("empty issue json = %s", raw)
 	}
-	if calls := h.GH.CallLog(); strings.Contains(calls[len(calls)-1], "/comments") {
+	if h.GH.Calls("api repos/{owner}/{repo}/issues/11/comments") != 0 {
 		t.Error("the comments of an issue without any were read")
 	}
 
