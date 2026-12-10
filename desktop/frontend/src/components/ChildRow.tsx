@@ -1,11 +1,14 @@
 import { Bot, ExternalLink } from 'lucide-react'
+import { useState } from 'react'
 import { useOrchestrator } from '../OrchestratorContext'
 import { changesTip, childWork } from '../contextCard'
 import { closeCardPopover } from '../contextCardOpen'
 import { PR_ICON } from '../prState'
 import { STATE_LABEL } from '../stateMeta'
 import type { Changes, Thread } from '../types'
+import type { Point } from '../useFloatingAt'
 import { ChecksMark } from './ChecksMark'
+import { ChildMenu } from './ChildMenu'
 import { ContextCardRow } from './ContextCardRow'
 
 type ChildRowProps = { child: Thread; changes: Changes | null }
@@ -14,6 +17,7 @@ const CHIP = 'flex h-5 items-center gap-1 rounded-[6px] bg-(--bg-segment) px-1.5
 
 export function ChildRow({ child, changes }: ChildRowProps) {
   const a = useOrchestrator('select', 'report', 'openPR')
+  const [menuAt, setMenuAt] = useState<Point | null>(null)
   const { step, pr } = childWork(child)
   const prChip = pr && { pr, Icon: PR_ICON[pr.state] }
   const showChanges = changes !== null && changes.base !== ''
@@ -44,14 +48,21 @@ export function ChildRow({ child, changes }: ChildRowProps) {
       </>
     ) : undefined
   return (
-    <ContextCardRow
-      icon={<Bot size={16} aria-hidden="true" />}
-      dot={child.state}
-      label={child.title}
-      end={STATE_LABEL[child.state]}
-      meta={step !== '' ? <span className="truncate">{step}</span> : undefined}
-      below={below}
-      onClick={() => a.select(child.id)}
-    />
+    <>
+      <ContextCardRow
+        icon={<Bot size={16} aria-hidden="true" />}
+        dot={child.state}
+        label={child.title}
+        end={STATE_LABEL[child.state]}
+        meta={step !== '' ? <span className="truncate">{step}</span> : undefined}
+        below={below}
+        onClick={() => a.select(child.id)}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          setMenuAt({ x: e.clientX, y: e.clientY })
+        }}
+      />
+      {menuAt && <ChildMenu child={child} at={menuAt} onClose={() => setMenuAt(null)} />}
+    </>
   )
 }
