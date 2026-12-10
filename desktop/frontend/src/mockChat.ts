@@ -774,11 +774,10 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
       const files = save(id, images)
       const message = crypto.randomUUID()
       const waiting = pending.get(id)
-      if (waiting && files.length > 0) throw 'Answer the approval before sending images'
       if (waiting) {
         const asked = logOf(id).find((e) => e.kind === 'approval' && e.id === waiting.request)
         append(id, { kind: 'answer', id: waiting.request, text: 'deny' })
-        append(id, { kind: 'user', id: message, text, parent: waiting.request, ...(asked?.agent ? { agent: asked.agent } : {}) })
+        append(id, { kind: 'user', id: message, text, files, parent: waiting.request, ...(asked?.agent ? { agent: asked.agent } : {}) })
         setPending(id, null)
         // The text tells the subagent that asked why, and starts no turn.
         if (asked?.agent) {

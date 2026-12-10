@@ -146,8 +146,18 @@ func TestBodyWithoutComment(t *testing.T) {
 }
 
 func TestDeniedEndsWithTheUsersText(t *testing.T) {
-	if got := Denied("use ls {text}"); !strings.HasSuffix(got, ":\n\nuse ls {text}") || !strings.HasPrefix(got, "The user declined this tool call.") {
+	if got := Denied("use ls {text}", nil); !strings.HasSuffix(got, ":\n\nuse ls {text}") || !strings.HasPrefix(got, "The user declined this tool call.") {
 		t.Errorf("Denied = %q", got)
+	}
+}
+
+func TestDeniedNamesTheImages(t *testing.T) {
+	got := Denied("like this {files}", []string{"/a/1.png", "/a/2.jpg"})
+	if !strings.HasPrefix(got, Denied("like this {files}", nil)+"\n\n") || !strings.HasSuffix(got, ":\n\n/a/1.png\n/a/2.jpg") {
+		t.Errorf("Denied = %q", got)
+	}
+	if got := Denied(" ", []string{"/a/1.png"}); !strings.HasPrefix(got, DeniedWithoutReason()+"\n\n") || !strings.HasSuffix(got, "\n/a/1.png") {
+		t.Errorf("Denied of images alone = %q", got)
 	}
 }
 
