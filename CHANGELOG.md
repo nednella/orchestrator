@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.1](https://github.com/nednella/orchestrator/compare/v0.10.0...v0.10.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **chat:** name the child a parent's composer sends to ([ec1d4c4](https://github.com/nednella/orchestrator/commit/ec1d4c4cf1a3de73544edcf161e118f936e94f02))
+* **chat:** show a child's question in the parent's chat, not above the composer ([8c80aa8](https://github.com/nednella/orchestrator/commit/8c80aa8539e305295d75a9ff461f347054c5e80f))
+
 ## [0.10.0](https://github.com/nednella/orchestrator/compare/v0.9.1...v0.10.0) (2026-12-09)
 
 
