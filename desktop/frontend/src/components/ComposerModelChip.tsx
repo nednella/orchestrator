@@ -13,20 +13,21 @@ import { ModelPicker } from './ModelPicker'
 // model and effort are the user's picks, '' to leave them to the issue's labels, the action and Claude's settings.
 // Without onModel the model is a running thread's, which the menu shows and does not change; the effort and fast mode
 // are its own to change while the thread runs, with onEffort and onFast. accessOff is why the access cannot change
-// now, '' when it can.
+// now, '' when it can. grants makes access an orchestrator's grant, the most access its children get.
 type ComposerModelChipProps = {
   model: string
   effort: string
   fast: boolean
   access: Access
   accessOff: string
+  grants?: boolean
   onModel?(model: string): void
   onEffort?(effort: string): void
   onFast?(fast: boolean): void
   onAccess(access: Access): void
 }
 
-export function ComposerModelChip({ model, effort, fast, access, accessOff, onModel, onEffort, onFast, onAccess }: ComposerModelChipProps) {
+export function ComposerModelChip({ model, effort, fast, access, accessOff, grants = false, onModel, onEffort, onFast, onAccess }: ComposerModelChipProps) {
   const { report } = useOrchestrator('report')
   const projectKey = useOrchestratorSelector((a) => a.project?.key ?? '')
   const defaultAccess = useOrchestratorSelector((a) => a.settings.threadAccess)
@@ -54,8 +55,8 @@ export function ComposerModelChip({ model, effort, fast, access, accessOff, onMo
 
   return (
     <ComposerMenuChip
-      label={`Model, effort and access: ${label}, ${ACCESS_NAME[access]}`}
-      menu={() => <ModelPicker model={model} effort={effort} fast={fast} defaults={defaults} access={access} accessOff={accessOff} onModel={onModel} onEffort={onEffort} onFast={onFast} onAccess={onAccess} />}
+      label={`Model, effort and access: ${label}, ${grants ? 'children ' : ''}${ACCESS_NAME[access]}`}
+      menu={() => <ModelPicker model={model} effort={effort} fast={fast} defaults={defaults} access={access} accessOff={accessOff} grants={grants} onModel={onModel} onEffort={onEffort} onFast={onFast} onAccess={onAccess} />}
     >
       {showsAccessIcon(access, defaultAccess) && (
         <span className="flex text-soft" title={`Access: ${ACCESS_NAME[access]}`}>

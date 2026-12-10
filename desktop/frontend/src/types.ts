@@ -99,6 +99,7 @@ export type Thread = {
   pin: string // the order key of the owner's pin, the smallest first; '' when not pinned
   parent: string // the thread that delegated to this one, '' for a thread the owner started
   side: boolean // a side chat of the thread forkOf, which shows only in that thread's right panel
+  grant: Access | '' // set only for an orchestrator, which runs Read: the most access a thread it starts may have
   tokens: number
   cost: number
   memory: number

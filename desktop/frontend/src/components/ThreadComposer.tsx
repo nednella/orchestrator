@@ -3,7 +3,7 @@ import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'r
 import type { Ref, RefObject } from 'react'
 import { useOrchestrator, useOrchestratorSelector } from '../OrchestratorContext'
 import type { ThreadDraft } from '../OrchestratorContext'
-import { accessDisabled } from '../access'
+import { ORCHESTRATOR_ACCESS, accessDisabled } from '../access'
 import { api } from '../api'
 import { authCommand, authCommands } from '../auth'
 import { composerAction, replyLabel, replyPrefix, sendText, unseenDrafts } from '../chatComposer'
@@ -300,8 +300,9 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
           model={thread.model && modelAlias(thread.model)}
           effort={thread.effort}
           fast={thread.fast}
-          access={thread.access}
-          accessOff={accessDisabled(timeline.turnOpen, timeline.pending !== null, timeline.agentsRunning)}
+          access={thread.grant || thread.access}
+          accessOff={thread.grant ? ORCHESTRATOR_ACCESS : accessDisabled(timeline.turnOpen, timeline.pending !== null, timeline.agentsRunning)}
+          grants={thread.grant !== ''}
           onEffort={(effort) => report(() => api.setEffort(id, effort))}
           onFast={setFast}
           onAccess={(next) => report(() => setAccess(id, next))}

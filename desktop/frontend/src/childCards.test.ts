@@ -33,6 +33,7 @@ const thread = (over: Partial<Thread>): Thread => ({
   pin: '',
   parent: 'shop/lead2345',
   side: false,
+  grant: '',
   tokens: 0,
   cost: 0,
   memory: 0,

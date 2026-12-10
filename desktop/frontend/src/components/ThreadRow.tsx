@@ -13,6 +13,7 @@ import type { Point } from '../useFloatingAt'
 import { CleanupMark } from './CleanupMark'
 import { InlineInput } from './InlineInput'
 import { LastActive } from './LastActive'
+import { OrchestratorBadge } from './OrchestratorBadge'
 import { StateIcon } from './StateIcon'
 import { ThreadAnswer } from './ThreadAnswer'
 import { ThreadCard } from './ThreadCard'
@@ -139,6 +140,7 @@ function ThreadRowView({ thread, needs, selected, cursor, menuRequest }: ThreadR
               {thread.title}
             </button>
             <span className="col-start-3 flex items-center justify-self-end gap-2">
+              {thread.grant && <OrchestratorBadge grant={thread.grant} compact />}
               {thread.pin !== '' && (
                 <button className="relative z-[1] flex text-dim hover:text-ink" title="Unpin thread" aria-label="Unpin thread" onClick={() => a.report(() => a.unpinThread(thread.id))}>
                   <Pin size={12} className="group-hover:hidden" aria-hidden="true" />

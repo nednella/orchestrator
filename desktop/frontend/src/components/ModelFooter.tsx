@@ -12,6 +12,7 @@ type ModelFooterProps = {
   defaultEffort: string
   access: Access
   accessOff: string
+  grants?: boolean
   hasUltracode: boolean
   onEffort?(effort: string): void
   onFast?(fast: boolean): void
@@ -23,7 +24,7 @@ const SPEEDS = [
   { value: 'fast', label: 'Fast', icon: <Zap size={12} aria-hidden="true" className="flex-none" /> },
 ]
 
-export function ModelFooter({ model, effort, fast, defaultEffort, access, accessOff, hasUltracode, onEffort, onFast, onAccess }: ModelFooterProps) {
+export function ModelFooter({ model, effort, fast, defaultEffort, access, accessOff, grants, hasUltracode, onEffort, onFast, onAccess }: ModelFooterProps) {
   const ultracode = effort === 'ultracode'
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-line bg-[var(--bg-segment)] px-3 py-2">
@@ -43,7 +44,7 @@ export function ModelFooter({ model, effort, fast, defaultEffort, access, access
           </button>
         </div>
       )}
-      <PermissionsMenu access={access} accessOff={accessOff} onAccess={onAccess} />
+      <PermissionsMenu access={access} accessOff={accessOff} grants={grants} onAccess={onAccess} />
     </div>
   )
 }

@@ -14,7 +14,8 @@ import { ModelReasoning } from './ModelReasoning'
 // model and effort are the user's picks, '' until they pick; defaults are what '' resolves to, its effort for the
 // model shown. Picking the default goes back to '' so the issue's labels and the action still choose. Without onModel
 // the model is a running thread's, shown and not changed; without onEffort or onFast, so are the effort and fast mode.
-// accessOff is why the access cannot change now, '' when it can.
+// accessOff is why the access cannot change now, '' when it can. grants makes access an orchestrator's grant, the most
+// access its children get.
 type ModelPickerProps = {
   model: string
   effort: string
@@ -22,6 +23,7 @@ type ModelPickerProps = {
   defaults: ModelChoice
   access: Access
   accessOff: string
+  grants?: boolean
   onModel?(model: string): void
   onEffort?(effort: string): void
   onFast?(fast: boolean): void
@@ -30,7 +32,7 @@ type ModelPickerProps = {
 
 const FIXED = 'A running thread keeps the model it started with'
 
-export function ModelPicker({ model, effort, fast, defaults, access, accessOff, onModel, onEffort, onFast, onAccess }: ModelPickerProps) {
+export function ModelPicker({ model, effort, fast, defaults, access, accessOff, grants, onModel, onEffort, onFast, onAccess }: ModelPickerProps) {
   const [favorites, toggleFavorite] = useFavoriteModels()
   const [tab, setTab] = useState<ModelTab>(() => firstTab(favorites))
   const [query, setQuery] = useState('')
@@ -97,6 +99,7 @@ export function ModelPicker({ model, effort, fast, defaults, access, accessOff, 
         defaultEffort={defaults.effort}
         access={access}
         accessOff={accessOff}
+        grants={grants}
         hasUltracode={effortsOf(shownModel).includes('ultracode')}
         onEffort={onEffort}
         onFast={onFast}

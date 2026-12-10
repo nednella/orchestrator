@@ -12,6 +12,7 @@ import { forgetPendingImages, homeComposer } from './pendingImagesStore'
 import { back, current, forward, goneAgent, goneFrom, NO_HISTORY, projectOf, prune, push, stepTo, threadOf } from './navHistory'
 import type { History, Known, View } from './navHistory'
 import { forgetPanel } from './panelStore'
+import { topPin } from './pinOrder'
 import { shellsChanged } from './projectTerminals'
 import { EMPTY_DRAFT, draftOf, fromMarkdown, readDraft, saveDraft } from './composerMarkdown'
 import type { ComposerDraft } from './composerMarkdown'
@@ -29,7 +30,7 @@ import type { Access, Place, BrowserState, Cleanup, CleanupEvent, CleanupMode, D
 
 export type Overlay = 'shortcuts' | 'add-project' | 'settings' | 'changelog' | null
 export type FocusTarget = 'thread' | 'sidebar' | 'right' | 'thread-search' | 'issue-filter' | 'note-jot' | 'composer'
-export type ComposerMode = 'thread' | 'note'
+export type ComposerMode = 'orchestrate' | 'thread' | 'note'
 export type PendingImage = { base64: string; mime: string }
 // A thread's composer text, and the seq of the last draft orchestrator left in it that the composer has shown.
 export type ThreadDraft = { draft: ComposerDraft; seen: number }
@@ -94,6 +95,9 @@ type OrchestratorActions = {
   stepThread(delta: number): void
   // place '' leaves it to new_thread_place.
   newThread(start: ThreadStart, access: Access, place: Place | ''): Promise<Thread>
+  // newOrchestrator starts an orchestrator in the current project, pinned above its other pins, whose children get up to
+  // grant access.
+  newOrchestrator(start: ThreadStart, grant: Access): Promise<Thread>
   settleThread(id: string): Promise<void>
   // deleteThread stops the thread when it runs and removes it with its chat; with worktree, the worktree orchestrator made
   // for it goes too, unless a safety check keeps it, which refuses the delete. The branch stays. It settles once the delete
@@ -942,6 +946,10 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
       },
       async newThread({ prompt, model, effort, fast, images }, access, place) {
         return addThread(await api.newThread('', prompt, model, effort, fast, access, place, images.map(({ base64, mime }) => ({ base64, mime }))))
+      },
+      async newOrchestrator({ prompt, model, effort, fast, images }, grant) {
+        const pin = topPin(threadsRef.current.filter((s) => s.project === projectRef.current?.key).map((s) => s.pin))
+        return addThread(await api.newOrchestrator(prompt, model, effort, fast, grant, pin, images.map(({ base64, mime }) => ({ base64, mime }))))
       },
       async settleThread(id) {
         await api.settleThread(id)
