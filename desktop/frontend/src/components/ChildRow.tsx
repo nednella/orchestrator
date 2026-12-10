@@ -1,11 +1,12 @@
 import { Bot, ExternalLink } from 'lucide-react'
 import { useState } from 'react'
-import { useOrchestrator } from '../OrchestratorContext'
+import { useOrchestrator, useOrchestratorSelector } from '../OrchestratorContext'
 import { changesTip, childWork } from '../contextCard'
 import { closeCardPopover } from '../contextCardOpen'
 import { PR_ICON } from '../prState'
 import { STATE_LABEL } from '../stateMeta'
 import type { Changes, Thread } from '../types'
+import { useShowInChat } from '../useChatJump'
 import type { Point } from '../useFloatingAt'
 import { ChecksMark } from './ChecksMark'
 import { ChildMenu } from './ChildMenu'
@@ -15,10 +16,15 @@ type ChildRowProps = { child: Thread; changes: Changes | null }
 
 const CHIP = 'flex h-5 items-center gap-1 rounded-[6px] bg-(--bg-segment) px-1.5 text-small text-soft'
 
+// ChildRow is a delegated child in its parent's context card. A click opens the child, but on a child that waits on an
+// approval it shows the approval in the parent's chat, where the owner answers it and stays in the parent.
 export function ChildRow({ child, changes }: ChildRowProps) {
   const a = useOrchestrator('select', 'report', 'openPR')
+  const pending = useOrchestratorSelector((s) => s.pending[child.id])
+  const showInChat = useShowInChat()
   const [menuAt, setMenuAt] = useState<Point | null>(null)
-  const { step, pr } = childWork(child)
+  const { step, question, pr } = childWork(child, pending)
+  const asks = question !== '' && pending !== undefined
   const prChip = pr && { pr, Icon: PR_ICON[pr.state] }
   const showChanges = changes !== null && changes.base !== ''
   const below =
@@ -54,9 +60,10 @@ export function ChildRow({ child, changes }: ChildRowProps) {
         dot={child.state}
         label={child.title}
         end={STATE_LABEL[child.state]}
-        meta={step !== '' ? <span className="truncate">{step}</span> : undefined}
+        meta={question !== '' ? <span className="line-clamp-2">{question}</span> : step !== '' ? <span className="truncate">{step}</span> : undefined}
         below={below}
-        onClick={() => a.select(child.id)}
+        title={asks ? 'Answer it in this chat' : undefined}
+        onClick={() => (asks ? showInChat({ thread: child.parent, child: child.id, to: 'ask' }) : a.select(child.id))}
         onContextMenu={(e) => {
           e.preventDefault()
           setMenuAt({ x: e.clientX, y: e.clientY })

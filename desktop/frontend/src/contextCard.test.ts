@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import type { AgentItem } from './chatTimeline.ts'
 import { cardLineage, cardPlacement, cardSections, changesTip, childWork, editorLabel, lineageLabel, serverMeta, VS_CODE_APP } from './contextCard.ts'
 import type { CardFacts } from './contextCard.ts'
-import type { PR, Thread } from './types.ts'
+import type { Pending, PR, Thread } from './types.ts'
 
 const thread = (over: Partial<Thread> = {}): Thread => ({
   id: 'shop/abcd2345',
@@ -128,6 +128,19 @@ test('lineage counts the waiting children before the running', () => {
   assert.equal(lineageLabel(facts({ children: [children[0]], agents: [agent('a1', 'running')] })), 'Lineage · 1 waiting · 1 running', 'a running subagent counts as running')
 })
 
+test('a waiting child comes first, the others in start order', () => {
+  const works = thread({ id: 'shop/kid22345', state: 'working' })
+  const idle = thread({ id: 'shop/kid32345', state: 'idle' })
+  const waits = thread({ id: 'shop/kid42345', state: 'waiting' })
+  const asleep = thread({ id: 'shop/kid52345', state: 'settled' })
+  const waitsToo = thread({ id: 'shop/kid62345', state: 'waiting' })
+  const lineage = cardSections(thread(), facts({ children: [works, idle, waits, asleep, waitsToo] })).find((section) => section.key === 'lineage')
+  assert.deepEqual(
+    lineage?.rows.map((row) => row.key),
+    ['child-shop/kid42345', 'child-shop/kid62345', 'child-shop/kid22345', 'child-shop/kid32345', 'sleeping-shop/abcd2345'],
+  )
+})
+
 test('sleeping children fold into one row after the running ones', () => {
   const asleep = thread({ id: 'shop/kid22345', state: 'settled' })
   const works = thread({ id: 'shop/kid32345', state: 'working' })
@@ -210,6 +223,17 @@ test('a delegated thread names the thread that delegated it as its parent', () =
 
 test('a working child shows its step', () => {
   assert.equal(childWork(thread({ state: 'working', detail: 'go test ./...' })).step, 'go test ./...')
+})
+
+test('a waiting child shows its question, from its approval', () => {
+  const pending = (over: Partial<Pending>): Pending => ({ id: 'shop/kid22345', request: 'r1', tool: 'AskUserQuestion', summary: 'Keep the old hook?', kind: 'question', input: null, inputTooLarge: false, ...over })
+  const waits = thread({ state: 'waiting', detail: 'AskUserQuestion Keep the old hook?' })
+  assert.equal(childWork(waits, pending({})).question, 'Keep the old hook?')
+  assert.equal(childWork(waits, pending({ kind: 'plan', tool: 'ExitPlanMode', summary: 'Split the page' })).question, 'Split the page')
+  assert.equal(childWork(waits, pending({ kind: 'tool', tool: 'Bash', summary: 'npm install' })).question, 'Bash: npm install')
+  assert.equal(childWork(thread({ state: 'waiting', detail: 'Should I push?' })).question, 'Should I push?', 'a reply that asks has no approval')
+  assert.equal(childWork(waits, pending({})).step, '', 'a waiting child has no step')
+  assert.equal(childWork(thread({ state: 'working', detail: 'go test' }), pending({})).question, '', 'only a waiting child asks')
 })
 
 test('an idle child shows no step', () => {
