@@ -525,8 +525,10 @@ export function createMock(params: URLSearchParams) {
     seed('#8 drop old flag', 8, 'settled', [['working', 300], ['settled', 240]], data[2])
     seed('Rewrite the setup guide', 0, 'working', [['working', 14]], data[3])
     seed('Check the links', 0, 'idle', [['working', 40], ['idle', 32]], data[3])
-    // A thread asleep with the two children it delegated to, asleep too: one in a worktree of its own, one in its folder.
+    // A thread asleep with the two children it delegated to, asleep too: one in a worktree of its own, one in its folder;
+    // and two subagents that ended.
     const ratio = byIssue(430)
+    chats.endedAgents(ratio.id)
     Object.assign(seed('Measure the thumbnail sizes', 0, 'settled', [['working', 55], ['settled', 40]]), { parent: ratio.id, branch: 'measure-the-thumbnail-sizes', worktree: '~/code/acme/storefront/trees/measure-the-thumbnail-sizes' })
     Object.assign(seed('Check the image CDN headers', 0, 'settled', [['working', 50], ['settled', 42]], data[0], 'read'), { parent: ratio.id, branch: '', worktree: '' })
     seed('#12 thread memory', 12, 'waiting', [['working', 30], ['waiting', 7]], data[1])
