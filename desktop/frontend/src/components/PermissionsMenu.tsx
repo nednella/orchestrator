@@ -7,16 +7,21 @@ import { useDismiss } from '../useDismiss'
 import { AccessIcon } from './AccessIcon'
 import { SegmentedControl } from './SegmentedControl'
 
+// grants makes it pick an orchestrator's grant, the most access its children get, in place of a thread's own access.
 type PermissionsMenuProps = {
   access: Access
   // Why the access cannot change now, '' when it can.
   accessOff: string
+  grants?: boolean
   onAccess(access: Access): void
 }
 
-const OPTIONS = ACCESSES.map((value) => ({ value, label: ACCESS_NAME[value], icon: <AccessIcon access={value} /> }))
+const option = (value: Access) => ({ value, label: ACCESS_NAME[value], icon: <AccessIcon access={value} /> })
+const OPTIONS = ACCESSES.map(option)
+const GRANTS = ACCESSES.filter((a) => a !== 'read').map(option)
 
-export function PermissionsMenu({ access, accessOff, onAccess }: PermissionsMenuProps) {
+export function PermissionsMenu({ access, accessOff, grants = false, onAccess }: PermissionsMenuProps) {
+  const heading = grants ? 'Children’s access' : 'Permissions'
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -36,7 +41,7 @@ export function PermissionsMenu({ access, accessOff, onAccess }: PermissionsMenu
     <div ref={root} className="relative ml-auto">
       <button
         ref={trigger}
-        aria-label={`Permissions: ${ACCESS_NAME[access]}`}
+        aria-label={`${heading}: ${ACCESS_NAME[access]}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         className="flex h-7 items-center gap-1.5 rounded-md px-2 text-small text-soft hover:bg-[var(--bg-row-hover)] hover:text-ink aria-expanded:bg-[var(--bg-row-hover)] aria-expanded:text-ink focus-visible:outline-none"
@@ -51,13 +56,13 @@ export function PermissionsMenu({ access, accessOff, onAccess }: PermissionsMenu
         <ChevronUp size={12} aria-hidden="true" />
       </button>
       {open && (
-        <div role="dialog" aria-label="Permissions" className="fade-in absolute right-0 bottom-[calc(100%+0.5rem)] flex w-[17.5rem] flex-col gap-2 rounded-xl bg-[var(--bg-composer)] p-3 shadow-[0_0_0_1px_var(--border-strong),var(--shadow-popup)]" onKeyDown={arrows}>
-          <p className="text-small text-soft">Permissions</p>
+        <div role="dialog" aria-label={heading} className="fade-in absolute right-0 bottom-[calc(100%+0.5rem)] flex w-[17.5rem] flex-col gap-2 rounded-xl bg-[var(--bg-composer)] p-3 shadow-[0_0_0_1px_var(--border-strong),var(--shadow-popup)]" onKeyDown={arrows}>
+          <p className="text-small text-soft">{heading}</p>
           <SegmentedControl
-            label="Permissions"
+            label={heading}
             variant="track"
             shows="icon"
-            options={OPTIONS}
+            options={grants ? GRANTS : OPTIONS}
             value={access}
             disabled={accessOff !== ''}
             onChange={(next) => {
@@ -69,6 +74,7 @@ export function PermissionsMenu({ access, accessOff, onAccess }: PermissionsMenu
           <div>
             <p className="text-body font-medium">{ACCESS_NAME[access]}</p>
             <p className="text-small leading-tight text-soft">{ACCESS_HINT[access]}.</p>
+            {grants && <p className="pt-1 text-small leading-tight text-soft">The orchestrator itself stays Read: it plans and delegates, and its children get up to this access.</p>}
             {accessOff && <p className="pt-1 text-small leading-tight text-idle">{accessOff}.</p>}
           </div>
         </div>

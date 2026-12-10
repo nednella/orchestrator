@@ -1,4 +1,4 @@
-import { MessageSquare, StickyNote, X } from 'lucide-react'
+import { MessageSquare, Network, StickyNote, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useOrchestrator } from '../OrchestratorContext'
@@ -30,6 +30,7 @@ const CHIP_LIMIT = 3
 const TOKEN = /(^|\s)#(\w*)$/
 
 const MODES: { value: ComposerMode; label: string; icon: ReactNode }[] = [
+  { value: 'orchestrate', label: 'Orchestrate', icon: <Network size={14} aria-hidden="true" /> },
   { value: 'thread', label: 'Thread', icon: <MessageSquare size={14} aria-hidden="true" /> },
   { value: 'note', label: 'Note', icon: <StickyNote size={14} aria-hidden="true" /> },
 ]
@@ -37,7 +38,7 @@ const MODES: { value: ComposerMode; label: string; icon: ReactNode }[] = [
 const matches = (issue: Issue, query: string) => (/^\d+$/.test(query) ? String(issue.number).startsWith(query) : issue.title.toLowerCase().includes(query))
 
 export function HomeComposer() {
-  const a = useOrchestrator('project', 'issues', 'composerDraft', 'setComposerDraft', 'composerMode', 'setComposerMode', 'composerAccess', 'setComposerAccess', 'newThread', 'startIssue', 'addNote', 'report')
+  const a = useOrchestrator('project', 'issues', 'composerDraft', 'setComposerDraft', 'composerMode', 'setComposerMode', 'composerAccess', 'setComposerAccess', 'newThread', 'newOrchestrator', 'startIssue', 'addNote', 'report')
   const { text } = a.composerDraft
   const input = useRef<ComposerInput>(null)
   const [caret, setCaret] = useState({ before: '', after: '' })
@@ -59,7 +60,10 @@ export function HomeComposer() {
   useFocusRequest('thread', focusInput)
 
   const note = a.composerMode === 'note'
-  const token = note || dismissed ? null : TOKEN.exec(caret.before)
+  const orchestrate = a.composerMode === 'orchestrate'
+  // An orchestrator runs Read itself; the access picks what its children may get, so it is never Read.
+  const grant = a.composerAccess === 'read' ? 'supervised' : a.composerAccess
+  const token = a.composerMode !== 'thread' || dismissed ? null : TOKEN.exec(caret.before)
   const query = token?.[2].toLowerCase()
   const candidates = useMemo(() => (query === undefined ? [] : a.issues.filter((i) => matches(i, query)).slice(0, PICK_LIMIT)), [a.issues, query])
   // A new thread starts in the project folder, so a mention lists its files.
@@ -76,7 +80,7 @@ export function HomeComposer() {
   const rows = token ? candidates.length : (picks?.rows.length ?? 0)
   const highlighted = pickCursor(cursor, rows)
   const typingCommand = !note && commandToken(caret.before) !== null
-  const pickedIssue = note ? undefined : a.issues.find((i) => i.number === picked)
+  const pickedIssue = a.composerMode !== 'thread' ? undefined : a.issues.find((i) => i.number === picked)
   const live = Boolean(pickedIssue?.threadId)
   const canSend = pickedIssue !== undefined || text.trim() !== '' || pending.images.length > 0
   // The top of the queue: the issues of its first section, which the core lists first.
@@ -134,7 +138,8 @@ export function HomeComposer() {
           pending.clear()
         } else {
           const start = { prompt: text.trim(), model, effort, fast, images: pending.images }
-          if (pickedIssue) await a.startIssue(pickedIssue.number, '', false, start)
+          if (orchestrate) await a.newOrchestrator(start, grant)
+          else if (pickedIssue) await a.startIssue(pickedIssue.number, '', false, start)
           else await a.newThread(start, a.composerAccess, '')
           pending.clear()
           setPicked(null)
@@ -170,10 +175,10 @@ export function HomeComposer() {
       <Composer
         inputRef={input}
         value={a.composerDraft}
-        label={note ? 'New note' : 'New thread'}
-        placeholder={note ? 'Jot a note. Paste or drop images to attach them' : undefined}
+        label={note ? 'New note' : orchestrate ? 'New orchestrator' : 'New thread'}
+        placeholder={note ? 'Jot a note. Paste or drop images to attach them' : orchestrate ? 'Describe a large task. The orchestrator plans it, splits it into child threads and reviews their work' : undefined}
         canSend={canSend}
-        sendLabel={note ? 'Add note' : live ? 'Open its thread' : pickedIssue ? `Start #${pickedIssue.number}` : 'Start thread'}
+        sendLabel={note ? 'Add note' : orchestrate ? 'Start orchestrator' : live ? 'Open its thread' : pickedIssue ? `Start #${pickedIssue.number}` : 'Start thread'}
         sendText={note ? 'Add note' : live ? 'Open thread' : undefined}
         banner={live && <p className="px-2 py-1 text-label text-soft">#{pickedIssue?.number} already has a thread; sending opens it.</p>}
         drawer={
@@ -184,9 +189,9 @@ export function HomeComposer() {
           )
         }
         attachments={
-          ((!note && pickedIssue) || pending.images.length > 0) && (
+          (pickedIssue || pending.images.length > 0) && (
             <div className="flex min-w-0 flex-col gap-2">
-              {!note && pickedIssue && (
+              {pickedIssue && (
                 <span className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-small" style={{ boxShadow: 'inset 0 0 0 1px var(--border-strong)' }}>
                   <TypeMark type={pickedIssue.type} />
                   <span className="flex-none text-dim tabular-nums">{pickedIssue.number}</span>
@@ -205,7 +210,7 @@ export function HomeComposer() {
             <SegmentedControl label="Composer mode" variant="track" options={MODES} shows={footer === 'compact' ? 'icon' : 'label'} value={a.composerMode} onChange={a.setComposerMode} />
             <span className="mx-1.5 h-[18px] w-px flex-none bg-line" aria-hidden="true" />
             <AttachImages pending={pending} />
-            {!note && (
+            {a.composerMode === 'thread' && (
               <button className="composer-chip" title="Pick an issue" aria-label="Pick an issue" data-active={Boolean(pickedIssue)} aria-expanded={Boolean(token)} onMouseDown={(e) => e.preventDefault()} onClick={openPicker}>
                 <span className="font-mono">#</span>
                 {footer === 'wide' && 'Issue'}
@@ -220,7 +225,8 @@ export function HomeComposer() {
               model={model}
               effort={effort}
               fast={fast}
-              access={pickedIssue?.access ?? a.composerAccess}
+              access={orchestrate ? grant : (pickedIssue?.access ?? a.composerAccess)}
+              grants={orchestrate}
               accessOff={pickedIssue ? `The issue’s action, ${pickedIssue.actions[0]}, sets the access` : ''}
               onModel={setModel}
               onEffort={setEffort}
@@ -235,7 +241,7 @@ export function HomeComposer() {
         onAttach={pending.attach}
         onSend={send}
       />
-      <IssueChips issues={chips} picked={note ? null : picked} onPick={pickChip} />
+      <IssueChips issues={chips} picked={pickedIssue ? picked : null} onPick={pickChip} />
     </div>
   )
 }

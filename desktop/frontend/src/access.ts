@@ -31,6 +31,9 @@ export const ACCESS_HINT: Record<Access, string> = {
   full: 'Every tool runs without asking',
 }
 
+// ORCHESTRATOR_ACCESS is why an orchestrator's access never changes.
+export const ORCHESTRATOR_ACCESS = 'An orchestrator stays Read, and its children’s access is set when it starts'
+
 // accessDisabled is why a thread's access cannot change now, "" when it can: a turn keeps the access it started with,
 // and a change restarts Claude, which would stop the subagents that run.
 export function accessDisabled(turnOpen: boolean, pending: boolean, agentsRunning = false): string {

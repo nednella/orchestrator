@@ -1,6 +1,7 @@
 import { useOrchestrator, useOrchestratorSelector } from '../OrchestratorContext'
 import { useThreadAgents } from '../chatAgents'
 import { viewedAgent } from '../navHistory'
+import { OrchestratorBadge } from './OrchestratorBadge'
 import { ThreadBreadcrumb } from './ThreadBreadcrumb'
 
 export function TitleBreadcrumb() {
@@ -25,6 +26,7 @@ export function TitleBreadcrumb() {
       parent={above ? above.title : null}
       onOpenParent={() => above && select(above.id)}
       title={agent ? agent.description : thread.title}
+      mark={!agent && thread.grant && <OrchestratorBadge grant={thread.grant} />}
     />
   )
 }

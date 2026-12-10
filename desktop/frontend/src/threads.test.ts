@@ -36,6 +36,7 @@ function thread(id: string, state: State, lastEventAt = 0, parent = ''): Thread 
     pin: '',
     parent,
     side: false,
+    grant: '',
     tokens: 0,
     cost: 0,
     memory: 0,

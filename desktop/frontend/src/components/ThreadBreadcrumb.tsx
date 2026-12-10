@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { useFitsWithin } from '../useFitsWithin'
 
 const noDrag = { '--wails-draggable': 'no-drag' } as CSSProperties
@@ -10,12 +10,13 @@ const separator = (
   </span>
 )
 
-// parent is the title of the view above the one shown, null when none is.
-type ThreadBreadcrumbProps = { project: string; onShowProject(): void; parent: string | null; onOpenParent(): void; title: string }
+// parent is the title of the view above the one shown, null when none is. mark follows the title, as a badge of what
+// the thread is.
+type ThreadBreadcrumbProps = { project: string; onShowProject(): void; parent: string | null; onOpenParent(): void; title: string; mark?: ReactNode }
 
 // ThreadBreadcrumb is project / parent / the view shown. The parent gives way to "..." when the bar cannot show the
 // three in full, measured on a hidden copy of them, so the collapse does not change what it measures.
-export function ThreadBreadcrumb({ project, onShowProject, parent, onOpenParent, title }: ThreadBreadcrumbProps) {
+export function ThreadBreadcrumb({ project, onShowProject, parent, onOpenParent, title, mark }: ThreadBreadcrumbProps) {
   const nav = useRef<HTMLElement>(null)
   const full = useRef<HTMLSpanElement>(null)
   const fits = useFitsWithin(nav, full)
@@ -37,6 +38,7 @@ export function ThreadBreadcrumb({ project, onShowProject, parent, onOpenParent,
       <span className="min-w-0 truncate" aria-current="page" title={title}>
         {title}
       </span>
+      {mark}
       {/* The copy lies in a box the bar's size that clips it, so a copy wider than the bar overflows nothing. */}
       <span aria-hidden="true" className="pointer-events-none invisible absolute inset-0 overflow-hidden">
         <span ref={full} className="flex w-max items-center gap-2">
@@ -49,6 +51,7 @@ export function ThreadBreadcrumb({ project, onShowProject, parent, onOpenParent,
             </>
           )}
           <span>{title}</span>
+          {mark}
         </span>
       </span>
     </nav>

@@ -214,6 +214,7 @@ export function createMock(params: URLSearchParams) {
       pin: s.pin,
       parent: s.parent,
       side: s.side,
+      grant: s.grant,
       tokens: s.tokens,
       cost: s.cost,
       memory: s.state === 'settled' ? 0 : s.memory,
@@ -382,6 +383,7 @@ export function createMock(params: URLSearchParams) {
       pin: '',
       parent: '',
       side: false,
+      grant: '',
       ...usageFor(createdAt),
       memory: (4 + (nextN % 5) * 3) * tenthGB,
       subagents: 0,
@@ -651,6 +653,7 @@ export function createMock(params: URLSearchParams) {
   }
 
   const titleFromPrompt = (prompt: string) => prompt.trim().split('\n')[0].trim().slice(0, 60)
+  const pinOrderOK = (order: string) => /^[a-z]{1,64}$/.test(order) && !order.endsWith('a')
 
   // The thread gets its first message through its chat, as the app gives it to the host.
   function startThreadFor(title: string, issue: number, prompt: string, action = '', model = '', effort = '', access: Access = 'supervised', where: Pick<Thread, 'branch' | 'worktree'> | null = null, fast = false, images: ChatImage[] = []): Thread {
@@ -1297,6 +1300,22 @@ export function createMock(params: URLSearchParams) {
       const branch = freeBranch(branchFromTitle(name), (b) => threads.some((x) => x.branch === b))
       return startThreadFor(name, 0, prompt, '', model, effort, acc, { branch, worktree: `${current.dir}/trees/${branch}` }, fast, images)
     },
+    // NewOrchestrator acts as the threads service does: a Read thread where new_thread_place says, whose children get up
+    // to grant access, pinned at pin.
+    NewOrchestrator: async (prompt: string, model: string, effort: string, fast: boolean, grant: Access, pin: string, images: ChatImage[]) => {
+      if (grant !== 'supervised' && grant !== 'full') throw "An orchestrator's children get Supervised or Full access"
+      if (!pinOrderOK(pin)) throw `"${pin}" is not a pin order`
+      const name = titleFromPrompt(prompt) || 'agent'
+      let where: Pick<Thread, 'branch' | 'worktree'> | null = null
+      if ((settings.threadPlace || 'worktree') !== 'project') {
+        const branch = freeBranch(branchFromTitle(name), (b) => threads.some((x) => x.branch === b))
+        where = { branch, worktree: `${current.dir}/trees/${branch}` }
+      }
+      const row = startThreadFor(name, 0, prompt, '', model, effort, 'read', where, fast, images)
+      Object.assign(find(row.id), { grant, pin })
+      publish()
+      return view(find(row.id))
+    },
     RetryThreadStart: async (id: string) => {
       const retry = retries.get(id)
       const start = find(id).start
@@ -1387,7 +1406,7 @@ export function createMock(params: URLSearchParams) {
       const from = find(id)
       const s = create(`${from.title} (fork)`, from.issue, 'idle', 0, Date.now(), current, from.access)
       // Like the real fork: no worktree, and the branch only the issue's fallback that create gives it.
-      Object.assign(s, { model: from.model, effort: from.effort, action: '', forkOf: from.id, forkAt: at, worktree: '' })
+      Object.assign(s, { model: from.model, effort: from.effort, action: '', forkOf: from.id, forkAt: at, worktree: '', grant: from.grant })
       try {
         chats.fork(from.id, s.id, at)
       } catch (err) {
@@ -1452,6 +1471,7 @@ export function createMock(params: URLSearchParams) {
       if (!access) throw 'Pick an access level'
       if (!['read', 'supervised', 'full'].includes(access)) throw `access must be read, supervised or full, not "${access}"`
       const s = find(id)
+      if (s.grant) throw 'An orchestrator stays Read'
       if (s.state !== 'settled' && chats.busy(id)) throw s.state === 'working' && s.subagents > 0 && !chats.turnRuns(id) ? 'Change access when the subagents end' : 'Change access when the turn ends'
       if (s.access === access) return
       if (s.state !== 'settled' && (s.access === 'full' || access === 'full')) {
@@ -1482,7 +1502,7 @@ export function createMock(params: URLSearchParams) {
     },
     // PinThread acts as the threads service does: a sleeping thread wakes, and one that cannot keeps the pin it had.
     PinThread: async (id: string, order: string) => {
-      if (!/^[a-z]{1,64}$/.test(order) || order.endsWith('a')) throw `"${order}" is not a pin order`
+      if (!pinOrderOK(order)) throw `"${order}" is not a pin order`
       const s = find(id)
       if (s.side) throw 'A side chat cannot be pinned'
       if (s.state === 'settled') wake(s)

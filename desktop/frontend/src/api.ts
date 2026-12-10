@@ -7,6 +7,7 @@ import type { Access, AuthStatus, BrowserState, ChatEvent, ChatImage, ChatSent, 
 type Backend = {
   Snapshot(): Promise<Snapshot>
   NewThread(title: string, prompt: string, model: string, effort: string, fast: boolean, access: Access, place: Place | '', images: ChatImage[]): Promise<Thread>
+  NewOrchestrator(prompt: string, model: string, effort: string, fast: boolean, grant: Access, pin: string, images: ChatImage[]): Promise<Thread>
   SettleThread(id: string): Promise<void>
   DeleteThread(id: string, worktree: boolean): Promise<void>
   RetryThreadStart(id: string): Promise<void>
@@ -159,7 +160,7 @@ declare global {
 // The Go side binds one service per package; window.go.<namespace>.Service.<Method>.
 const namespaces = {
   projects: ['Snapshot', 'SwitchProject', 'PickFolder', 'AddProjectDir', 'ForgetProject', 'NewProjectOptions', 'GitHubOwner', 'ListFolders', 'CreateProject', 'PublishProject', 'SetUpProject', 'SetProjectColor'],
-  threads: ['NewThread', 'RetryThreadStart', 'CancelThreadStart', 'SettleThread', 'DeleteThread', 'DeletePlan', 'Servers', 'Changes', 'PullRequests', 'Viewer', 'StopServer', 'OpenServer', 'WakeThread', 'SetAccess', 'SetFast', 'SetEffort', 'OpenInEditor', 'OpenProjectInEditor', 'OpenFileInEditor', 'RevealInFinder', 'ForkThread', 'SideChatDelete', 'RenameThread', 'PinThread', 'UnpinThread', 'TypeInto', 'RefreshPRs', 'AckPR', 'Cleanup', 'Cleanups', 'ShellNew', 'ShellClose', 'Memory', 'DefaultModel'],
+  threads: ['NewThread', 'NewOrchestrator', 'RetryThreadStart', 'CancelThreadStart', 'SettleThread', 'DeleteThread', 'DeletePlan', 'Servers', 'Changes', 'PullRequests', 'Viewer', 'StopServer', 'OpenServer', 'WakeThread', 'SetAccess', 'SetFast', 'SetEffort', 'OpenInEditor', 'OpenProjectInEditor', 'OpenFileInEditor', 'RevealInFinder', 'ForkThread', 'SideChatDelete', 'RenameThread', 'PinThread', 'UnpinThread', 'TypeInto', 'RefreshPRs', 'AckPR', 'Cleanup', 'Cleanups', 'ShellNew', 'ShellClose', 'Memory', 'DefaultModel'],
   chat: ['ChatHistory', 'ChatWatch', 'ChatUnwatch', 'ChatSend', 'SideChatStart', 'ChatInterrupt', 'ChatSendNow', 'ChatAnswer', 'ChatAnswerInput', 'ChatPending', 'ChatFiles', 'RewindFilesOffer', 'RewindPreview', 'RewindTo', 'RewindOff', 'ProjectFiles', 'ProjectCommands', 'ChatReadFile', 'ChatReadImage', 'ProjectReadFile', 'ChatReadOutside', 'ChatFileChips', 'ChatFileTree', 'ProjectFileTree', 'ChatFileDir', 'ProjectFileDir'],
   terminal: ['TermOpen', 'TermWrite', 'TermResize', 'TermClose'],
   issues: ['Issues', 'StartIssue', 'MoveIssue', 'UndoMove', 'IssueDetail'],
@@ -199,6 +200,7 @@ export const devFlags: DevFlags = mock?.flags ?? {}
 export const api = {
   snapshot: () => backend.Snapshot(),
   newThread: (title: string, prompt = '', model = '', effort = '', fast = false, access: Access = 'supervised', place: Place | '' = '', images: ChatImage[] = []) => backend.NewThread(title, prompt, model, effort, fast, access, place, images),
+  newOrchestrator: (prompt: string, model: string, effort: string, fast: boolean, grant: Access, pin: string, images: ChatImage[]) => backend.NewOrchestrator(prompt, model, effort, fast, grant, pin, images),
   settleThread: (id: string) => backend.SettleThread(id),
   deleteThread: (id: string, worktree: boolean) => backend.DeleteThread(id, worktree),
   retryThreadStart: (id: string) => backend.RetryThreadStart(id),

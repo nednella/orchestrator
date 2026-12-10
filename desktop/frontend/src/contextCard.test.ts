@@ -35,6 +35,7 @@ const thread = (over: Partial<Thread> = {}): Thread => ({
   pin: '',
   parent: '',
   side: false,
+  grant: '',
   tokens: 0,
   cost: 0,
   memory: 0,
