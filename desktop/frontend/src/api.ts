@@ -29,6 +29,8 @@ type Backend = {
   ForkThread(id: string, at: string): Promise<Thread>
   SideChatDelete(id: string, unused: boolean): Promise<void>
   RenameThread(id: string, title: string): Promise<void>
+  PinThread(id: string, order: string): Promise<void>
+  UnpinThread(id: string): Promise<void>
   SwitchProject(name: string): Promise<Snapshot>
   PickFolder(): Promise<string>
   AddProjectDir(dir: string, create: boolean): Promise<Snapshot>
@@ -157,7 +159,7 @@ declare global {
 // The Go side binds one service per package; window.go.<namespace>.Service.<Method>.
 const namespaces = {
   projects: ['Snapshot', 'SwitchProject', 'PickFolder', 'AddProjectDir', 'ForgetProject', 'NewProjectOptions', 'GitHubOwner', 'ListFolders', 'CreateProject', 'PublishProject', 'SetUpProject', 'SetProjectColor'],
-  threads: ['NewThread', 'RetryThreadStart', 'CancelThreadStart', 'SettleThread', 'DeleteThread', 'DeletePlan', 'Servers', 'Changes', 'PullRequests', 'Viewer', 'StopServer', 'OpenServer', 'WakeThread', 'SetAccess', 'SetFast', 'SetEffort', 'OpenInEditor', 'OpenProjectInEditor', 'OpenFileInEditor', 'RevealInFinder', 'ForkThread', 'SideChatDelete', 'RenameThread', 'TypeInto', 'RefreshPRs', 'AckPR', 'Cleanup', 'Cleanups', 'ShellNew', 'ShellClose', 'Memory', 'DefaultModel'],
+  threads: ['NewThread', 'RetryThreadStart', 'CancelThreadStart', 'SettleThread', 'DeleteThread', 'DeletePlan', 'Servers', 'Changes', 'PullRequests', 'Viewer', 'StopServer', 'OpenServer', 'WakeThread', 'SetAccess', 'SetFast', 'SetEffort', 'OpenInEditor', 'OpenProjectInEditor', 'OpenFileInEditor', 'RevealInFinder', 'ForkThread', 'SideChatDelete', 'RenameThread', 'PinThread', 'UnpinThread', 'TypeInto', 'RefreshPRs', 'AckPR', 'Cleanup', 'Cleanups', 'ShellNew', 'ShellClose', 'Memory', 'DefaultModel'],
   chat: ['ChatHistory', 'ChatWatch', 'ChatUnwatch', 'ChatSend', 'SideChatStart', 'ChatInterrupt', 'ChatSendNow', 'ChatAnswer', 'ChatAnswerInput', 'ChatPending', 'ChatFiles', 'RewindFilesOffer', 'RewindPreview', 'RewindTo', 'RewindOff', 'ProjectFiles', 'ProjectCommands', 'ChatReadFile', 'ChatReadImage', 'ProjectReadFile', 'ChatReadOutside', 'ChatFileChips', 'ChatFileTree', 'ProjectFileTree', 'ChatFileDir', 'ProjectFileDir'],
   terminal: ['TermOpen', 'TermWrite', 'TermResize', 'TermClose'],
   issues: ['Issues', 'StartIssue', 'MoveIssue', 'UndoMove', 'IssueDetail'],
@@ -223,6 +225,8 @@ export const api = {
   // With unused the side chat goes only when nobody sent it a message, as when its tab closes.
   sideChatDelete: (id: string, unused = false) => backend.SideChatDelete(id, unused),
   renameThread: (id: string, title: string) => backend.RenameThread(id, title),
+  pinThread: (id: string, order: string) => backend.PinThread(id, order),
+  unpinThread: (id: string) => backend.UnpinThread(id),
   switchProject: (name: string) => backend.SwitchProject(name),
   // pickFolder is the native folder picker; '' when the user cancels it.
   pickFolder: () => backend.PickFolder(),

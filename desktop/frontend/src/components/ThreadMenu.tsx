@@ -27,7 +27,9 @@ export function ThreadMenu({ thread, selected, at, onClose, onRename, onDelete }
   const a = useOrchestrator()
   const layout = useLayout()
   const { rightOpen, setRightOpen, toggleRight } = layout
-  const openInEditor = threadActions({ a, layout, current: thread }).find((x) => x.id === 'open-in-editor')
+  const actions = threadActions({ a, layout, current: thread })
+  const openInEditor = actions.find((x) => x.id === 'open-in-editor')
+  const pin = actions.find((x) => x.id === 'pin-thread')
   const settled = thread.state === 'settled'
   const panelShown = selected && rightOpen
 
@@ -51,6 +53,7 @@ export function ThreadMenu({ thread, selected, at, onClose, onRename, onDelete }
       onClose={onClose}
       items={[
         { label: 'Rename', run: onRename },
+        pin !== undefined && { label: pin.label, run: () => a.report(() => pin.run()) },
         thread.pr !== null && { label: `Open PR #${thread.pr.number}`, run: () => a.report(() => a.openPR(thread)) },
         thread.branch !== '' && { label: 'Copy branch', run: () => a.report(copyBranch) },
         cleanupNowShown(thread) && { label: 'Clean up now', run: () => a.report(() => a.cleanupThread(thread.id, false)) },

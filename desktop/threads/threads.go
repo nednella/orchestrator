@@ -80,6 +80,7 @@ type Thread struct {
 	Action      string        `json:"action"` // the queue action the thread was started with, "" when none
 	ForkOf      string        `json:"forkOf"` // the thread this one was forked from, "" when none
 	ForkAt      string        `json:"forkAt"` // the uuid of the reply the fork's chat was cut at, "" when none
+	Pin         string        `json:"pin"`    // the order key of the owner's pin, the smallest first; "" when not pinned
 	Side        bool          `json:"side"`   // a side chat of the thread ForkOf names: it shows only in that thread's panel
 	Parent      string        `json:"parent"` // the thread that delegated to this one, "" for a thread the owner started
 	Model       string        `json:"model"`  // the model the agent runs: the start choice until its first turn, then what it used last; "" when unknown
@@ -191,6 +192,7 @@ type Threads struct {
 	lastIssues string
 	life       *Lifecycle
 	made       *madeTrees
+	pins       *pinStore
 	procs      *procs.Table
 	repoOf     func(dir string) string
 	onIssues   func()
@@ -349,6 +351,7 @@ func newThreads(o Options) *Threads {
 		stateRead:  map[string]fileStamp{},
 		sentShells: map[string][]Shell{},
 		made:       newMadeTrees(o.LocalDir),
+		pins:       newPinStore(o.LocalDir),
 		procs:      procs.New(control.SocketPath(o.StateDir), anyDir(o.Run)),
 		ctx:        context.Background(),
 	}
@@ -948,6 +951,9 @@ func (s *Threads) remove(id string) (settled bool, err error) {
 	}
 	if err := s.made.Forget(name.Project, id); err != nil {
 		log.Printf("orchestrator: forgetting the worktree of deleted thread %s: %v", id, err)
+	}
+	if err := s.pins.Set(name.Project, id, ""); err != nil {
+		log.Printf("orchestrator: unpinning deleted thread %s: %v", id, err)
 	}
 	s.awaitHostExit(name)
 	s.stopServers(true, id) // before its host socket goes, which says whether it runs elsewhere
@@ -1809,6 +1815,7 @@ func (s *Threads) list() []Thread {
 		if w, ok := s.made.Of(ss.Name.Project, id); ok && w.Removed == 0 {
 			view.Worktree = w.Path
 		}
+		view.Pin = s.pins.Of(ss.Name.Project, id)
 		view.PRAttention, view.Cleanup, view.CleanupReason = f.attention, f.cleanup, f.reason
 		if spent, ok := s.spent[id]; ok {
 			view.Tokens, view.Cost = spent.Total(), spent.Dollars()
@@ -3659,12 +3666,58 @@ func (s *Threads) deliver(name thread.Name, m Told) (string, error) {
 func (s *Threads) Settle(id string) error { return s.settleWithSideChats(id, "") }
 
 // SettleAsOwner is Settle at the owner's word, which the exit in the thread's log records: a parent hears that the
-// owner put its child to sleep.
+// owner put its child to sleep. The thread is done for now, so it is unpinned.
 func (s *Threads) SettleAsOwner(id string) error {
 	if err := s.startingError(id); err != nil {
 		return err
 	}
-	return s.settleWithSideChats(id, chat.ByOwner)
+	if err := s.settleWithSideChats(id, chat.ByOwner); err != nil {
+		return err
+	}
+	s.unpin(id)
+	return nil
+}
+
+// Pin pins the thread at order among its project's pinned threads, or unpins it when order is "". The front end makes
+// order, a key that sorts the thread among the others' keys. A thread that sleeps wakes, since a pinned thread is
+// one the owner works with; when it cannot wake, it keeps the pin it had.
+func (s *Threads) Pin(id, order string) error {
+	if order != "" && !validPinOrder(order) {
+		return fmt.Errorf("%q is not a pin order", order)
+	}
+	row, err := s.row(id)
+	if err != nil {
+		return err
+	}
+	if row.Side {
+		return errors.New("A side chat cannot be pinned")
+	}
+	if err := s.pins.Set(row.Project, id, order); err != nil {
+		return err
+	}
+	if order != "" && row.State == thread.Settled {
+		if _, err := s.Wake(id); err != nil {
+			if err := s.pins.Set(row.Project, id, row.Pin); err != nil {
+				log.Printf("orchestrator: taking back the pin of thread %s: %v", id, err)
+			}
+			s.changed()
+			return err
+		}
+	}
+	s.changed()
+	return nil
+}
+
+// unpin unpins the thread, as a sleep that ends its work does.
+func (s *Threads) unpin(id string) {
+	name, err := thread.ParseName(id)
+	if err != nil {
+		return
+	}
+	if err := s.pins.Set(name.Project, id, ""); err != nil {
+		log.Printf("orchestrator: unpinning thread %s: %v", id, err)
+	}
+	s.changed()
 }
 
 // settleWithSideChats is settleBy, then a delete of the thread's side chats, which serve the thread only while it runs.

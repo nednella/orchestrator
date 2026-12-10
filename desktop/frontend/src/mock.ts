@@ -211,6 +211,7 @@ export function createMock(params: URLSearchParams) {
       action: s.action,
       forkOf: s.forkOf,
       forkAt: s.forkAt,
+      pin: s.pin,
       parent: s.parent,
       side: s.side,
       tokens: s.tokens,
@@ -378,6 +379,7 @@ export function createMock(params: URLSearchParams) {
       action: issue ? 'Work' : '',
       forkOf: '',
       forkAt: '',
+      pin: '',
       parent: '',
       side: false,
       ...usageFor(createdAt),
@@ -1437,6 +1439,7 @@ export function createMock(params: URLSearchParams) {
       chats.end(id, 'settle')
       servers.delete(id)
       dropSideChats(s)
+      s.pin = ''
       setState(s, 'settled')
       emit('issues', { project: current.name, items: currentIssues() })
     },
@@ -1473,6 +1476,19 @@ export function createMock(params: URLSearchParams) {
     },
     RenameThread: async (id: string, title: string) => {
       find(id).title = title
+      publish()
+    },
+    // PinThread acts as the threads service does: a sleeping thread wakes, and one that cannot keeps the pin it had.
+    PinThread: async (id: string, order: string) => {
+      if (!/^[a-z]{1,64}$/.test(order) || order.endsWith('a')) throw `"${order}" is not a pin order`
+      const s = find(id)
+      if (s.side) throw 'A side chat cannot be pinned'
+      if (s.state === 'settled') wake(s)
+      s.pin = order
+      publish()
+    },
+    UnpinThread: async (id: string) => {
+      find(id).pin = ''
       publish()
     },
     SwitchProject: async (name: string) => {

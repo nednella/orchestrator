@@ -32,6 +32,7 @@ const thread = (over: Partial<Thread> = {}): Thread => ({
   action: '',
   forkOf: '',
   forkAt: '',
+  pin: '',
   parent: '',
   side: false,
   tokens: 0,

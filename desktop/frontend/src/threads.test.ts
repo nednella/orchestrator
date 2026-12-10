@@ -33,6 +33,7 @@ function thread(id: string, state: State, lastEventAt = 0, parent = ''): Thread 
     action: '',
     forkOf: '',
     forkAt: '',
+    pin: '',
     parent,
     side: false,
     tokens: 0,
@@ -72,6 +73,22 @@ test('settled threads go last, newest first', () => {
   assert.deepEqual(
     sorted.map((s) => s.id),
     ['live', 'new', 'mid', 'old'],
+  )
+})
+
+test("pinned threads go first in the owner's order, whatever their state", () => {
+  const pinned = (id: string, state: State, pin: string) => ({ ...thread(id, state), pin })
+  const threads = [thread('waiting', 'waiting'), pinned('second', 'idle', 'p'), thread('working', 'working'), pinned('first', 'working', 'g'), pinned('asleep', 'settled', 'c')]
+  const tree = threadTreeOf(threads)
+  const { live, sleeping } = splitSleeping(sortThreads(threads, tree), tree)
+  assert.deepEqual(
+    live.map((s) => s.id),
+    ['first', 'second', 'waiting', 'working'],
+  )
+  assert.deepEqual(
+    sleeping.map((s) => s.id),
+    ['asleep'],
+    'a pinned thread that sleeps shows with the sleeping ones',
   )
 })
 
