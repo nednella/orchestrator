@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.11.0](https://github.com/nednella/orchestrator/compare/v0.10.1...v0.11.0) (2026-12-10)
+
+
+### Features
+
+* **context-card:** fold a thread's sleeping children into one row ([ac25bce](https://github.com/nednella/orchestrator/commit/ac25bceead98b32fe90bc0c9a753c8b1bdef642a))
+* **threads:** drag threads into, inside and out of the pinned rows ([9aef16b](https://github.com/nednella/orchestrator/commit/9aef16bbe86c238d9fdd1ff67ae04ef38045f8af))
+* **threads:** pin threads to the top of the sidebar ([6b27cb5](https://github.com/nednella/orchestrator/commit/6b27cb548d20771c4cea9c55f966154728f169b8))
+
+
+### Bug Fixes
+
+* **host:** let a message with images deny an approval ([e76c848](https://github.com/nednella/orchestrator/commit/e76c848fc1a8efd2bc19c682dba3086098f77699))
+
 ## [0.10.1](https://github.com/nednella/orchestrator/compare/v0.10.0...v0.10.1) (2026-12-10)
 
 
