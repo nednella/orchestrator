@@ -113,6 +113,9 @@ type OrchestratorActions = {
   // deleteSideChat deletes the side chat; with unused, only when nobody sent it a message.
   deleteSideChat(id: string, unused: boolean): Promise<void>
   renameThread(id: string, title: string): Promise<void>
+  // pinThread pins the thread at order, a key from pinBetween; a sleeping thread wakes. unpinThread offers an undo.
+  pinThread(id: string, order: string): Promise<void>
+  unpinThread(id: string): Promise<void>
   startIssue(number: number, action?: string, background?: boolean, start?: ThreadStart): Promise<Thread>
   switchProject(name: string, homeUnlessRemembered?: boolean): Promise<void>
   // addProject opens the folder as a project; with create it makes the folder first.
@@ -997,6 +1000,28 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
         if (!trimmed) throw 'A title cannot be empty'
         await api.renameThread(id, trimmed)
         setThreads((list) => list.map((s) => (s.id === id ? { ...s, title: trimmed } : s)))
+      },
+      async pinThread(id, order) {
+        await api.pinThread(id, order)
+        setThreads((list) => list.map((s) => (s.id === id ? { ...s, pin: order } : s)))
+      },
+      async unpinThread(id) {
+        const pinned = threadsRef.current.find((s) => s.id === id)
+        if (!pinned || pinned.pin === '') return
+        await api.unpinThread(id)
+        setThreads((list) => list.map((s) => (s.id === id ? { ...s, pin: '' } : s)))
+        const key = pushToast({
+          tone: 'success',
+          text: 'Unpinned',
+          detail: pinned.title,
+          action: {
+            label: 'Undo',
+            run() {
+              dismissToast(key)
+              report(() => api.pinThread(id, pinned.pin))
+            },
+          },
+        })
       },
       async startIssue(number, action = '', background = false, start) {
         return addThread(await api.startIssue(number, action, start?.prompt, start?.model, start?.effort, start?.fast, start?.images.map(({ base64, mime }) => ({ base64, mime }))), background)

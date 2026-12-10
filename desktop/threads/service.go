@@ -126,6 +126,18 @@ func (v *Service) ForkThread(id, at string) (Thread, error) { return v.s.Fork(id
 
 func (v *Service) RenameThread(id, title string) error { return v.s.Rename(id, title) }
 
+// PinThread pins the thread at order, a key the front end makes that sorts it among the project's pinned threads, the
+// smallest first. A thread that sleeps wakes. The owner's Sleep and the sleep after its PR merges or closes unpin it.
+func (v *Service) PinThread(id, order string) error {
+	if order == "" {
+		return errors.New("Pick where the pin goes")
+	}
+	return v.s.Pin(id, order)
+}
+
+// UnpinThread unpins the thread.
+func (v *Service) UnpinThread(id string) error { return v.s.Pin(id, "") }
+
 // SideChatDelete deletes the side chat id; with unused, only when nobody sent it a message, as when its tab closes.
 func (v *Service) SideChatDelete(id string, unused bool) error { return v.s.DeleteSideChat(id, unused) }
 

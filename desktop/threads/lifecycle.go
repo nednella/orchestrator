@@ -499,6 +499,8 @@ func (l *Lifecycle) end(id string, o outcome) {
 	if o.settle && l.threads.Has(id) {
 		if err := l.threads.Settle(id); err != nil {
 			fmt.Fprintf(os.Stderr, "orchestrator: settling thread %s after its PR: %v\n", id, err)
+		} else {
+			l.threads.unpin(id)
 		}
 	}
 	if o.auto {

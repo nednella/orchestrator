@@ -1460,6 +1460,8 @@ func (h *Harness) Servers(id string) ([]threads.Server, error)   { return h.thre
 func (h *Harness) StopServer(id string, pid int) error           { return h.threads.StopServer(id, pid) }
 func (h *Harness) OpenServer(port int) error                     { return h.threads.OpenServer(port) }
 func (h *Harness) RenameThread(id, title string) error           { return h.threads.RenameThread(id, title) }
+func (h *Harness) PinThread(id, order string) error              { return h.threads.PinThread(id, order) }
+func (h *Harness) UnpinThread(id string) error                   { return h.threads.UnpinThread(id) }
 func (h *Harness) SetAccess(id, access string) error             { return h.threads.SetAccess(id, access) }
 func (h *Harness) TypeInto(id, text string) error                { return h.threads.TypeInto(id, text) }
 func (h *Harness) RefreshPRs()                                   { h.threads.RefreshPRs() }

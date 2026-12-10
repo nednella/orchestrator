@@ -1,3 +1,4 @@
+import { byPin } from './pinOrder.ts'
 import type { PR, Pending, Project, Thread, State } from './types'
 
 export type ThreadSections = { waiting: Thread[]; working: Thread[]; idle: Thread[]; settled: Thread[] }
@@ -87,12 +88,17 @@ export function workingSinceOf(thread: Thread, needs: Thread | undefined): numbe
   return !needs && thread.state === 'working' && thread.workingSince > 0 ? thread.workingSince : null
 }
 
-// The thread list's order, of the top-level threads among threads: attention (a thread that waits or has a waiting
-// descendant), working, idle, then settled, newest first.
+// isPinned is whether the thread shows among the pinned threads: the owner pinned it and it is not asleep. A pinned
+// thread that sleeps, as after Claude exits by itself, shows with the sleeping ones and keeps its pin for its wake.
+export const isPinned = (s: Thread) => s.pin !== '' && s.state !== 'settled'
+
+// The thread list's order, of the top-level threads among threads: the pinned ones in the owner's order, whatever their
+// state, then attention (a thread that waits or has a waiting descendant), working, idle, then settled, newest first.
 export function sortThreads(threads: Thread[], tree = threadTreeOf(threads)): Thread[] {
   const shown = threads.filter((s) => tree.top.get(s.id) === s)
-  const { working, idle, settled } = splitThreads(shown.filter((s) => !tree.attention.has(s.id)))
-  return [...shown.filter((s) => tree.attention.has(s.id)), ...working, ...idle, ...settled]
+  const rest = shown.filter((s) => !isPinned(s))
+  const { working, idle, settled } = splitThreads(rest.filter((s) => !tree.attention.has(s.id)))
+  return [...shown.filter(isPinned).sort(byPin), ...rest.filter((s) => tree.attention.has(s.id)), ...working, ...idle, ...settled]
 }
 
 export const sleepingOpenKey = (project: string) => `orchestrator.sidebar.sleepingOpen.${project}`

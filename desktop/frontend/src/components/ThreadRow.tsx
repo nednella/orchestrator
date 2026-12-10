@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { GitBranch } from 'lucide-react'
+import { GitBranch, Pin, PinOff } from 'lucide-react'
 import { useOrchestrator, useOrchestratorSelector, useLatestOrchestrator } from '../OrchestratorContext'
 import { splitBranch } from '../branchLabel'
 import { approvalLine } from '../chatQuestions'
@@ -29,7 +29,7 @@ type ThreadRowProps = { thread: Thread; needs: Thread | undefined; selected: boo
 const isMenuKey = (e: KeyboardEvent) => e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')
 
 function ThreadRowView({ thread, needs, selected, cursor, menuRequest }: ThreadRowProps) {
-  const a = useOrchestrator('select', 'showHome', 'renameThread', 'wakeThread', 'deleteThread', 'report')
+  const a = useOrchestrator('select', 'showHome', 'renameThread', 'wakeThread', 'deleteThread', 'unpinThread', 'report')
   const latest = useLatestOrchestrator()
   const row = useRef<HTMLDivElement>(null)
   const [menuAt, setMenuAt] = useState<Point | null>(null)
@@ -139,6 +139,12 @@ function ThreadRowView({ thread, needs, selected, cursor, menuRequest }: ThreadR
               {thread.title}
             </button>
             <span className="col-start-3 flex items-center justify-self-end gap-2">
+              {thread.pin !== '' && (
+                <button className="relative z-[1] flex text-dim hover:text-ink" title="Unpin thread" aria-label="Unpin thread" onClick={() => a.report(() => a.unpinThread(thread.id))}>
+                  <Pin size={12} className="group-hover:hidden" aria-hidden="true" />
+                  <PinOff size={12} className="hidden group-hover:block" aria-hidden="true" />
+                </button>
+              )}
               {workingSince !== null ? (
                 <ThreadWorking since={workingSince} />
               ) : (

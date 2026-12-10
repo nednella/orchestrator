@@ -96,6 +96,7 @@ export type Thread = {
   action: string
   forkOf: string // the thread this one was forked from, '' when none
   forkAt: string // the uuid of the reply the fork's chat was cut at, '' when none
+  pin: string // the order key of the owner's pin, the smallest first; '' when not pinned
   parent: string // the thread that delegated to this one, '' for a thread the owner started
   side: boolean // a side chat of the thread forkOf, which shows only in that thread's right panel
   tokens: number
