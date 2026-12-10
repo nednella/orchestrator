@@ -1,4 +1,4 @@
-import { X, Zap } from 'lucide-react'
+import { CornerDownRight, X, Zap } from 'lucide-react'
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { Ref, RefObject } from 'react'
 import { useOrchestrator, useOrchestratorSelector } from '../OrchestratorContext'
@@ -57,10 +57,10 @@ type ThreadComposerProps = {
   onEscape(picker: boolean): EscapeAction
 }
 
-const SEND_LABEL: Record<ComposerAction, string> = { send: 'Send', queue: 'Queue', deny: 'Deny and send', 'deny-child': 'Deny and send', stop: 'Stop' }
+const SEND_LABEL: Record<ComposerAction, string> = { send: 'Send', queue: 'Queue', deny: 'Deny and send', 'deny-child': 'Send to child', stop: 'Stop' }
 
 export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thread, timeline, events, embedded = false, stopping, onStop, onSendNow, onEscape }: ThreadComposerProps) {
-  const { threadDraft, setThreadDraft, setDraftsSeen, setAccess, report, pushToast, sideChats } = useOrchestrator('threadDraft', 'setThreadDraft', 'setDraftsSeen', 'setAccess', 'report', 'pushToast', 'sideChats')
+  const { threadDraft, setThreadDraft, setDraftsSeen, setAccess, report, pushToast, sideChats, select } = useOrchestrator('threadDraft', 'setThreadDraft', 'setDraftsSeen', 'setAccess', 'report', 'pushToast', 'sideChats', 'select')
   const { id } = thread
   const sideChat = useSideChat()
   const sideReason = embedded ? '' : sideChatReason(thread, events)
@@ -135,6 +135,8 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
   const empty = current.draft.text.trim() === '' && pending.images.length === 0
   const asking = useOrchestratorSelector((a) => questionDescendant(id, a.threads, a.pending))
   const action = composerAction(timeline, empty, asking !== undefined)
+  // A message typed while a descendant's question waits goes to that descendant, and the composer names it.
+  const to = asking !== undefined && timeline.pending === null ? asking : null
   const fastNote = fastModeNote(events, thread.fast && supportsFast(thread.model))
 
   // fast is the mode as the app sets it, so /fast reads it from the row.
@@ -185,7 +187,8 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
       return
     }
     const prefix = reply === null ? '' : replyPrefix(reply)
-    const target = action === 'deny-child' && question === null && asking ? asking.id : id
+    const child = question === null ? to : null
+    const target = child?.id ?? id
     const withSideChats = question === null && target === id ? attached.map((s) => s.id) : []
     setSending(true)
     const release = setTimeout(() => setSending(false), sendWait)
@@ -200,6 +203,7 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
         else {
           const { notice } = await api.chatSend(target, prefix + typed, images.map(({ base64, mime }) => ({ base64, mime })), withSideChats)
           if (notice) pushToast({ tone: 'warning', text: notice })
+          if (child) pushToast({ tone: 'success', text: `Sent to ${child.title}`, action: { label: 'Open', run: () => select(child.id) } })
         }
       } catch (err) {
         const now = latest.current.draft
@@ -241,21 +245,28 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
       inputRef={input}
       value={current.draft}
       label="Message"
+      placeholder={to ? `Or message ${to.title}…` : undefined}
       canSend={!empty}
       sendLabel={SEND_LABEL[action]}
-      sendText={action === 'deny' || action === 'deny-child' ? SEND_LABEL[action] : undefined}
+      sendText={
+        action === 'deny-child' ? (
+          <>
+            <CornerDownRight size={14} aria-hidden="true" />
+            {SEND_LABEL[action]}
+          </>
+        ) : action === 'deny' ? (
+          SEND_LABEL[action]
+        ) : undefined
+      }
       drawer={pickList && <ComposerPickList label={pickList.label} rows={pickList.rows} cursor={highlighted} empty={pickList.empty} onPick={pickList.pick} />}
       banner={
-        (reply !== null || timeline.queued.length > 0 || fastNote !== '' || action === 'deny-child') && (
+        (reply !== null || timeline.queued.length > 0 || fastNote !== '') && (
           <>
             {fastNote !== '' && (
               <p className="flex items-center gap-2 px-3 py-1.5 text-small text-soft">
                 <Zap size={12} aria-hidden="true" className="flex-none" />
                 <span className="min-w-0 flex-1">{fastNote}</span>
               </p>
-            )}
-            {action === 'deny-child' && asking && (
-              <p className="px-3 py-1.5 text-small text-soft">Sends to {asking.title} and skips its question</p>
             )}
             {reply !== null && (
               <div className="flex items-center gap-2 px-3 py-1.5 text-small text-soft">
