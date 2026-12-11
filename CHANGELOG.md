@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.0](https://github.com/nednella/orchestrator/compare/v0.14.1...v0.15.0) (2026-12-11)
+
+
+### Features
+
+* **threads:** count a thread's descendants in its cost ([7086fc9](https://github.com/nednella/orchestrator/commit/7086fc9f614f5578753124a261bfd274f4096ccc))
+
+
+### Bug Fixes
+
+* **threads:** show the cost of a thread asleep at the app's start ([043290e](https://github.com/nednella/orchestrator/commit/043290e05f87a136d2d542cd9866324dd9564f53))
+
 ## [0.14.1](https://github.com/nednella/orchestrator/compare/v0.14.0...v0.14.1) (2026-12-11)
 
 
