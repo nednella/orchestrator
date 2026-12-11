@@ -61,3 +61,22 @@ func TestThreadsShowTheMemoryTheirProcessesHold(t *testing.T) {
 		t.Errorf("memory = %+v with a thread of a new tmux server holding %d", m, row.Memory)
 	}
 }
+
+// Each thread's own figure is rounded up to a step above 0, so each row holds more than the row of its child.
+func TestRowCountsItsDescendantsMemory(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	parent := talked(t, h)
+	child := childOf(t, h, parent, "Helper", threads.WhereFolder)
+	grandchild := childOf(t, h, child, "Checker", threads.WhereFolder)
+	h.Threads().Refresh()
+	h.Threads().SampleMemory()
+
+	rows := map[string]int64{}
+	for _, s := range h.Threads().List() {
+		rows[s.ID] = s.Memory
+	}
+	if !(rows[parent.ID] > rows[child.ID] && rows[child.ID] > rows[grandchild.ID] && rows[grandchild.ID] > 0) {
+		t.Errorf("memory of parent %d, child %d, grandchild %d; want each row above its child's", rows[parent.ID], rows[child.ID], rows[grandchild.ID])
+	}
+}
