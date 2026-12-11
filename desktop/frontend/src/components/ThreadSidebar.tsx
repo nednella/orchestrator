@@ -112,7 +112,7 @@ export function ThreadSidebar() {
   // A search shows the matches only, so a drop could not say where among all the pinned threads it goes.
   const source = (s: Thread) => (searching ? {} : drag.source(s))
   const threadRow = (s: Thread) => (
-    <ThreadRow thread={s} needs={threadTree.attention.get(s.id)} selected={s.id === selectedRow} cursor={nav.cursorKey === s.id} menuRequest={menuRequest?.id === s.id ? menuRequest.n : 0} />
+    <ThreadRow thread={s} needs={threadTree.attention.get(s.id)} childrenWorking={threadTree.working.get(s.id) ?? 0} selected={s.id === selectedRow} cursor={nav.cursorKey === s.id} menuRequest={menuRequest?.id === s.id ? menuRequest.n : 0} />
   )
   const gap = drag.drop !== null && drag.drop !== 'active' ? drag.drop.gap : -1
   const dropLine = (i: number) => {
