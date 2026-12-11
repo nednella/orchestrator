@@ -5,10 +5,11 @@ type SidebarDropLabelProps = { name: string; target: boolean; onDragOver(e: Drag
 
 export function SidebarDropLabel({ name, target, onDragOver, onDrop }: SidebarDropLabelProps) {
   return (
-    <div className="flex h-8 flex-none items-center px-3.5" onDragOver={onDragOver} onDrop={onDrop}>
+    <div className="flex h-8 flex-none items-center gap-2 px-3.5" onDragOver={onDragOver} onDrop={onDrop}>
       <span className={`text-small font-medium ${target ? 'text-ink' : 'text-soft'}`}>
         {name}
       </span>
+      <span className={`h-px flex-1 ${target ? 'bg-accent' : 'bg-line'}`} aria-hidden="true" />
     </div>
   )
 }
