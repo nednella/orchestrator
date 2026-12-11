@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.0](https://github.com/nednella/orchestrator/compare/v0.13.0...v0.14.0) (2026-12-11)
+
+
+### Features
+
+* **ui:** separate pinned threads in the sidebar ([94a3f4b](https://github.com/nednella/orchestrator/commit/94a3f4b0c272b991aab3311c85f4b85f7cf110ee))
+
+
+### Bug Fixes
+
+* **sidebar:** keep the Sleeping header off the list's scroll bar ([98d6007](https://github.com/nednella/orchestrator/commit/98d60073f084a55183ec1533ced9587d9320f189))
+
 ## [0.13.0](https://github.com/nednella/orchestrator/compare/v0.12.0...v0.13.0) (2026-12-10)
 
 
