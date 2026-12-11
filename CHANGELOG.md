@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/nednella/orchestrator/compare/v0.14.0...v0.14.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **ui:** colour the orchestrator badge and drop the access from its tooltip ([d5b0911](https://github.com/nednella/orchestrator/commit/d5b0911a372ca6943fa7d929b3bd87f515073cec))
+
 ## [0.14.0](https://github.com/nednella/orchestrator/compare/v0.13.0...v0.14.0) (2026-12-11)
 
 
