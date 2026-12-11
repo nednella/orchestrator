@@ -98,7 +98,7 @@ type Thread struct {
 	Cleanup       string        `json:"cleanup"`
 	CleanupReason string        `json:"cleanupReason"`
 
-	Tokens int64   `json:"tokens"` // what the agent used in this run of the app, 0 when not known
+	Tokens int64   `json:"tokens"` // what its agent and its descendants' agents used, 0 when not known
 	Cost   float64 `json:"cost"`   // what those tokens cost at list prices, in US dollars
 
 	Memory int64 `json:"memory"` // bytes held by the processes under the thread's pane, rounded up; 0 when not known
@@ -1821,9 +1821,11 @@ func (s *Threads) list() []Thread {
 		}
 		view.Pin = s.pins.Of(ss.Name.Project, id)
 		view.PRAttention, view.Cleanup, view.CleanupReason = f.attention, f.cleanup, f.reason
-		if spent, ok := s.spent[id]; ok {
-			view.Tokens, view.Cost = spent.Total(), spent.Dollars()
+		spent := s.spent[id]
+		for _, d := range s.descendants(id) {
+			spent.Add(s.spent[d])
 		}
+		view.Tokens, view.Cost = spent.Total(), spent.Dollars()
 		view.Memory = s.held[id]
 		view.Subagents = s.background[id].Subagents
 		if run := s.setups[id]; run != nil {
