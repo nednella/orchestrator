@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/nednella/orchestrator/compare/v0.15.0...v0.16.0) (2026-12-11)
+
+
+### Features
+
+* **threads:** count a thread's descendants in its memory ([a071324](https://github.com/nednella/orchestrator/commit/a071324026337125331ca7fe37cf3fa175f4eb89))
+
 ## [0.15.0](https://github.com/nednella/orchestrator/compare/v0.14.1...v0.15.0) (2026-12-11)
 
 
