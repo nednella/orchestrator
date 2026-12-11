@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nednella/orchestrator/desktop/threads"
 	"github.com/nednella/orchestrator/internal/bus"
 	"github.com/nednella/orchestrator/internal/thread"
 	"github.com/nednella/orchestrator/internal/usage"
@@ -224,5 +225,35 @@ func TestThreadAsleepAtTheStartShowsItsCost(t *testing.T) {
 	})
 	if events := second.Events(t, "usage"); len(events) != 1 {
 		t.Errorf("usage events = %+v, want the one turn's, recorded once", events)
+	}
+}
+
+func TestRowCountsItsDescendantsUsage(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	parent := talked(t, h)
+	child := childOf(t, h, parent, "Helper", threads.WhereFolder)
+	grandchild := childOf(t, h, child, "Checker", threads.WhereFolder)
+	reply := time.Now().Add(100 * time.Millisecond)
+	for _, used := range []struct {
+		id            string
+		input, output int64
+	}{{parent.ID, 1000, 100}, {child.ID, 10, 1}, {grandchild.ID, 100, 10}} {
+		transcript := writtenTranscript(t)
+		appendLines(t, transcript, assistantLine("msg_"+used.id, reply, used.input, used.output))
+		h.Observe(t, used.id, "UserPromptSubmit", fmt.Sprintf(`{"prompt":"go","transcript_path":%q}`, transcript))
+	}
+
+	want := map[string]int64{parent.ID: 1221, child.ID: 121, grandchild.ID: 110}
+	eventually(t, "each row's tokens with its descendants'", func() bool {
+		for id, tokens := range want {
+			if row, _ := h.Thread(id); row.Tokens != tokens {
+				return false
+			}
+		}
+		return true
+	})
+	if row, _ := h.Thread(parent.ID); row.Cost != 0.00666 {
+		t.Errorf("cost = %v, want 1110 input at $4 and 111 output at $20 per million", row.Cost)
 	}
 }
