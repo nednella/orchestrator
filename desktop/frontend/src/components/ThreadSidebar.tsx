@@ -159,6 +159,7 @@ export function ThreadSidebar() {
           </div>
         ))}
         {drag.dragging && <SidebarDropLabel name="Active" target={unpins} {...drag.zone('active')} />}
+        {!drag.dragging && pinned.length > 0 && active.length > 0 && <div role="separator" className="mx-3.5 my-1 h-px flex-none bg-line" />}
         {active.map((s) => (
           <div key={s.id} {...source(s)} {...drag.zone('active')}>
             {threadRow(s)}
