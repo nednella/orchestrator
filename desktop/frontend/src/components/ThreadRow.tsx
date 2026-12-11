@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { GitBranch, Pin, PinOff } from 'lucide-react'
+import { GitBranch, LoaderCircle, Pin, PinOff } from 'lucide-react'
 import { useOrchestrator, useOrchestratorSelector, useLatestOrchestrator } from '../OrchestratorContext'
 import { splitBranch } from '../branchLabel'
 import { approvalLine } from '../chatQuestions'
@@ -24,12 +24,12 @@ import { useHoverCard } from './useHoverCard'
 
 // needs is the thread the owner must answer for this one: itself, or the descendant of it that waits. selected marks
 // the row of the open thread, or of the open thread's top-level thread. menuRequest changes when the list asks this
-// row, from the keyboard, to open its menu.
-type ThreadRowProps = { thread: Thread; needs: Thread | undefined; selected: boolean; cursor: boolean; menuRequest: number }
+// row, from the keyboard, to open its menu. childrenWorking is how many of the thread's descendants are at work.
+type ThreadRowProps = { thread: Thread; needs: Thread | undefined; childrenWorking: number; selected: boolean; cursor: boolean; menuRequest: number }
 
 const isMenuKey = (e: KeyboardEvent) => e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')
 
-function ThreadRowView({ thread, needs, selected, cursor, menuRequest }: ThreadRowProps) {
+function ThreadRowView({ thread, needs, childrenWorking, selected, cursor, menuRequest }: ThreadRowProps) {
   const a = useOrchestrator('select', 'showHome', 'renameThread', 'wakeThread', 'deleteThread', 'unpinThread', 'report')
   const latest = useLatestOrchestrator()
   const row = useRef<HTMLDivElement>(null)
@@ -202,6 +202,12 @@ function ThreadRowView({ thread, needs, selected, cursor, menuRequest }: ThreadR
                 <ThreadGoal thread={thread} />
               </span>
             )}
+          </div>
+        )}
+        {childrenWorking > 0 && (
+          <div className="thread-dim col-span-2 col-start-2 flex min-w-0 items-center gap-1 text-label text-working">
+            <LoaderCircle size={12} className="thread-working" aria-hidden="true" />
+            {childrenWorking === 1 ? '1 child working' : `${childrenWorking} children working`}
           </div>
         )}
         {needs && (asking || pending) && (

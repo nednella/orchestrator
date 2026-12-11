@@ -63,14 +63,16 @@ export function questionDescendant(id: string, threads: Thread[], pending: Recor
 const nearestWaiting = (s: Thread, descendants: Thread[]) => (s.state === 'waiting' ? s : descendants.find((d) => d.state === 'waiting'))
 
 // ThreadTree is what the sidebar needs of the threads' families, built once per list: the top-level thread of every
-// thread, itself for a top-level one, and for each top-level thread that needs the owner, the thread that waits.
-export type ThreadTree = { top: Map<string, Thread>; attention: Map<string, Thread> }
+// thread, itself for a top-level one, for each top-level thread that needs the owner, the thread that waits, and for
+// each top-level thread with descendants at work, how many work.
+export type ThreadTree = { top: Map<string, Thread>; attention: Map<string, Thread>; working: Map<string, number> }
 
 export function threadTreeOf(threads: Thread[]): ThreadTree {
   const byId = new Map(threads.map((s) => [s.id, s]))
   const children = childrenOf(threads)
   const top = new Map<string, Thread>()
   const attention = new Map<string, Thread>()
+  const working = new Map<string, number>()
   for (const s of threads) {
     if (!isTopLevel(s, byId)) continue
     const descendants = descendantsIn(s.id, children)
@@ -78,8 +80,10 @@ export function threadTreeOf(threads: Thread[]): ThreadTree {
     descendants.forEach((d) => top.set(d.id, s))
     const waiting = nearestWaiting(s, descendants)
     if (waiting) attention.set(s.id, waiting)
+    const atWork = descendants.filter((d) => d.state === 'working').length
+    if (atWork > 0) working.set(s.id, atWork)
   }
-  return { top, attention }
+  return { top, attention, working }
 }
 
 // When the stretch of work the card shows began, or null when the card does not show work: a thread that waits, or
