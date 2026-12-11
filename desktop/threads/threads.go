@@ -101,7 +101,7 @@ type Thread struct {
 	Tokens int64   `json:"tokens"` // what its agent and its descendants' agents used, 0 when not known
 	Cost   float64 `json:"cost"`   // what those tokens cost at list prices, in US dollars
 
-	Memory int64 `json:"memory"` // bytes held by the processes under the thread's pane, rounded up; 0 when not known
+	Memory int64 `json:"memory"` // bytes held by the processes of the thread and its descendants, each rounded up; 0 when not known
 
 	Subagents int `json:"subagents"` // the tasks other than shells that its Claude runs in the background, which a settle stops
 
@@ -1821,12 +1821,13 @@ func (s *Threads) list() []Thread {
 		}
 		view.Pin = s.pins.Of(ss.Name.Project, id)
 		view.PRAttention, view.Cleanup, view.CleanupReason = f.attention, f.cleanup, f.reason
-		spent := s.spent[id]
+		spent, held := s.spent[id], s.held[id]
 		for _, d := range s.descendants(id) {
 			spent.Add(s.spent[d])
+			held += s.held[d]
 		}
 		view.Tokens, view.Cost = spent.Total(), spent.Dollars()
-		view.Memory = s.held[id]
+		view.Memory = held
 		view.Subagents = s.background[id].Subagents
 		if run := s.setups[id]; run != nil {
 			view.Setup, view.SetupExit, view.SetupProblem = run.status, run.code, run.problem

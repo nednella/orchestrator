@@ -180,7 +180,7 @@ function ThreadRowView({ thread, needs, selected, cursor, menuRequest }: ThreadR
               {thread.memory > 0 && (
                 <span
                   className="relative z-[1] flex-none cursor-default whitespace-nowrap text-dim tabular-nums"
-                  title={`The agent, every process under it, what it started that left its terminal, and its agent-browser. ${memoryNote}`}
+                  title={`The agent, every process under it, what it started that left its terminal, and its agent-browser, with those of its running children and theirs. ${memoryNote}`}
                 >
                   {thread.branch || spend ? `· ${gigabytes(thread.memory)}` : gigabytes(thread.memory)}
                 </span>
