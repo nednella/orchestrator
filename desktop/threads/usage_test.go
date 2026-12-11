@@ -199,3 +199,30 @@ func TestRecordedUsageSavesHowFarTheTranscriptWasRead(t *testing.T) {
 		t.Error("the mark is still there after the thread was deleted")
 	}
 }
+
+func TestThreadAsleepAtTheStartShowsItsCost(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	s, err := h.Threads().Create(h.Threads().Current(), "#4 work", "", 4, thread.Supervised)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transcript := writtenTranscript(t)
+	appendLines(t, transcript, assistantLine("msg_1", time.Now().Add(100*time.Millisecond), 1000, 100))
+	h.Observe(t, s.ID, "Stop", fmt.Sprintf(`{"session_id":"abc","transcript_path":%q}`, transcript))
+	eventually(t, "the turn's usage in the event log", func() bool { return len(h.Events(t, "usage")) == 1 })
+	if err := h.SettleThread(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the thread asleep", func() bool { return stateOf(h, s.ID) == "settled" })
+	h.App.Stop()
+
+	second := h.Restart(t)
+	eventually(t, "the asleep thread's tokens after a restart", func() bool {
+		row, ok := second.Thread(s.ID)
+		return ok && row.State == "settled" && row.Tokens == 1100
+	})
+	if events := second.Events(t, "usage"); len(events) != 1 {
+		t.Errorf("usage events = %+v, want the one turn's, recorded once", events)
+	}
+}

@@ -634,6 +634,9 @@ func (s *Threads) adoptEnded(name string, rec thread.Record) {
 	e := &endedThread{info: info, rec: rec, at: at}
 	s.ended[name] = e
 	s.found = append(s.found, name)
+	if rec.Transcript != "" {
+		go s.countUsage(name, rec.Transcript, rec.AgentModel, true)
+	}
 	if stale {
 		_ = bus.WriteState(s.stateDir, e.record())
 	}
