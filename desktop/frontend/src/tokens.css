@@ -1181,6 +1181,9 @@
   --project-tile-ink-current: oklch(1 0 0);
   /* The count of threads that need the owner on a project's hover card. */
   --bg-count-waiting: color-mix(in srgb, var(--waiting) 18%, transparent);
+  /* The orchestrator badge: a violet away from the state colours and the blue accent. */
+  --orchestrator: var(--accent-preset-dark-violet);
+  --bg-orchestrator-badge: color-mix(in srgb, var(--orchestrator) 16%, transparent);
 }
 
 :root[data-theme='light'],
@@ -1189,4 +1192,5 @@
 :root[data-theme='linen'],
 :root[data-theme='upscope-light'] {
   --project-tile-ink: oklch(0 0 0 / 0.45);
+  --orchestrator: var(--accent-preset-light-violet);
 }

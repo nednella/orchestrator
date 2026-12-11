@@ -26,7 +26,7 @@ export function TitleBreadcrumb() {
       parent={above ? above.title : null}
       onOpenParent={() => above && select(above.id)}
       title={agent ? agent.description : thread.title}
-      mark={!agent && thread.grant && <OrchestratorBadge grant={thread.grant} />}
+      mark={!agent && thread.grant && <OrchestratorBadge />}
     />
   )
 }
