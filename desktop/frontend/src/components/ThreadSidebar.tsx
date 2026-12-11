@@ -151,7 +151,7 @@ export function ThreadSidebar() {
           <SquarePen size={14} aria-hidden="true" />
         </button>
       </div>
-      <div ref={list} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pb-1">
+      <div ref={list} className="isolate flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pb-1">
         {drag.dragging && <SidebarDropLabel name="Pinned" target={gap === 0 && pinned.length === 0} {...drag.zone({ gap: 0 })} />}
         {pinned.map((s, i) => (
           <div key={s.id} className={`relative ${dropLine(i)}`} {...source(s)} {...drag.pinnedRow(i)}>

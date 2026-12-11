@@ -30,3 +30,4 @@ The real app shows the pin rules the mock does not: the owner's Sleep unpins, a 
 - A drag onto a thread's own gap changes nothing and must send no `PinThread`.
 - The mock starts with no pin, and ⌘⇧P sent by agent-browser does not always pin; pin from the row's menu (a `contextmenu` event on `.thread-row`). The separator is the sidebar's `[role=separator]`: one with pinned and active rows, none during a drag or when a group is empty.
 - The time and the working timer share the place at the row's right end: a change there must keep both visible on hover, on focus and under the list's keyboard cursor.
+- The Sleeping header is sticky with a z-index, so in WebKit it can cover the list's overlay scroll bar; the list's `isolate` keeps the bar on top. Chrome, and so `scripts/cdp.mjs`, does not show this: check it in a WKWebView with overlay scroll bars, a list scrolled so the header sticks and the thumb near the top.
