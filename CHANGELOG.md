@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/nednella/orchestrator/compare/v0.16.0...v0.17.0) (2026-12-11)
+
+
+### Features
+
+* **ui:** show a sidebar row's working children ([4a2b598](https://github.com/nednella/orchestrator/commit/4a2b5988242b181b7b7dceec6e2427763cdbc14f))
+
 ## [0.16.0](https://github.com/nednella/orchestrator/compare/v0.15.0...v0.16.0) (2026-12-11)
 
 
