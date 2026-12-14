@@ -108,18 +108,17 @@ func (t target) predates(pr *PR) bool {
 
 // track is what is known about the pull request and clean-up of one thread.
 type track struct {
-	branch     string // the branch the PR was looked up on
-	worktree   string
-	pr         *PR
-	git        *BranchStatus
-	attention  string
-	cleanup    string
-	reason     string
-	autoTried  bool
-	keptAsleep string // why the latest clean-up at the child's sleep kept its worktree, so the same reason is not logged again
-	opened     bool   // the PR is new to the app; the user hears of it once the thread is idle
-	reading    bool   // a read of the git status runs
-	again      bool   // another read was asked for during that one
+	branch    string // the branch the PR was looked up on
+	worktree  string
+	pr        *PR
+	git       *BranchStatus
+	attention string
+	cleanup   string
+	reason    string
+	autoTried bool
+	opened    bool // the PR is new to the app; the user hears of it once the thread is idle
+	reading   bool // a read of the git status runs
+	again     bool // another read was asked for during that one
 }
 
 // ack is how much of a PR the user has seen.
@@ -1178,83 +1177,6 @@ func (l *Lifecycle) logCleanup(ctx context.Context, t target, pr *PR, removed []
 	return reason
 }
 
-// childAsleep removes the worktree orchestrator made for the child thread id, which went to sleep, when that loses nothing:
-// planFor's checks pass, with a thread asleep in it counting too. A shell idle in the worktree closes with it, and one
-// that runs a command keeps it; as this clean-up runs only at the sleep, a worktree a command kept stays until the
-// child sleeps again, the clean-up after its PR or Clean up now removes it, or the child is deleted. A worktree with no commit since the one it
-// started at has only its changes to lose, so origin is not asked. Its branch stays, and so does the thread, whose wake
-// puts the worktree back. Anything else keeps the worktree for the clean-up after its pull request, and the log says
-// why, unless it said so for the child's last sleep. A child in its parent's folder, or in one orchestrator did not make for
-// it, has nothing to remove. A Delete of the child takes its worktree only when asked.
-func (l *Lifecycle) childAsleep(ctx context.Context, id string) {
-	t, err := l.threads.target(id)
-	if err != nil || !t.ended || !t.made {
-		return
-	}
-	if !l.ours(ctx, t.proj.Key(), t.dir, id) {
-		return
-	}
-	tr, before, ok := l.startChildCleanup(id)
-	if !ok {
-		return
-	}
-	defer func() {
-		l.mu.Lock()
-		if tr.cleanup == "pending" {
-			tr.cleanup = before
-		}
-		l.mu.Unlock()
-		l.threads.changed()
-	}()
-
-	plan, reason := l.planFor(ctx, t, nil, false, l.unchanged(ctx, t))
-	if user := l.threads.usersOf(t.dir, true, id); reason == "" && user != "" {
-		reason = fmt.Sprintf("Thread %s also works in this worktree", user)
-	}
-	var removed []string
-	if reason == "" {
-		removed, reason = l.removeWorktree(ctx, t, &plan)
-	}
-	l.mu.Lock()
-	again := reason != "" && reason == tr.keptAsleep && len(removed) == 0 && ctx.Err() == nil
-	tr.keptAsleep = reason
-	l.mu.Unlock()
-	if !again {
-		l.logCleanup(ctx, t, nil, removed, reason)
-	}
-}
-
-// startChildCleanup marks the clean-up of the asleep child id as running and returns its track and the clean-up state
-// it had, unless the child runs again, a delete of it runs or it went, or another clean-up of it runs or finished. It
-// holds createMu, which a wake holds from its check that no clean-up runs until the thread is live, so a wake either
-// comes first and the child is found running, or waits for the clean-up; a delete holds it as it marks itself and looks
-// for a clean-up, so either the delete or the clean-up goes on, never both.
-func (l *Lifecycle) startChildCleanup(id string) (tr *track, before string, ok bool) {
-	s := l.threads
-	s.createMu.Lock()
-	defer s.createMu.Unlock()
-	s.mu.Lock()
-	_, live := s.liveInfo(id)
-	gone := live || s.deleting[id] || s.deleted[id]
-	s.mu.Unlock()
-	if gone {
-		return nil, "", false
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	tr = l.tracks[id]
-	if tr == nil {
-		tr = &track{}
-		l.tracks[id] = tr
-	}
-	if l.retired(id) || tr.cleanup == "pending" {
-		return nil, "", false
-	}
-	before = tr.cleanup
-	tr.cleanup = "pending"
-	return tr, before, true
-}
-
 // unchanged says whether the worktree orchestrator made for t holds no commit since the one it started at.
 func (l *Lifecycle) unchanged(ctx context.Context, t target) bool {
 	w, ok := l.threads.made.Of(t.proj.Key(), t.id)
@@ -1271,7 +1193,7 @@ func (l *Lifecycle) unchanged(ctx context.Context, t target) bool {
 
 // removeAll runs the clean-up steps in order: the checks, the settle of a live thread, the checks again, since its agent
 // may have changed the worktree until it stopped (a thread that was asleep already is checked once), each measuring
-// the worktree from the commit it started at as a child's sleep does, the worktree's removal, and the rest of the
+// the worktree from the commit it started at, the worktree's removal, and the rest of the
 // settle. A non-empty reason means it stopped before the end. A step that finds the context cancelled stops with
 // closedReason, and one that finds the thread woken stops and keeps what is left, as does the end. The threads of
 // family, a Delete's, do not count as others in the worktree.

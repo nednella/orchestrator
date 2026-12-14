@@ -935,23 +935,6 @@ func TestPRCleanupNeverDeletesABranch(t *testing.T) {
 	}
 }
 
-func TestChildSleepCleanupKeepsItsEmptyBranch(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t)
-	repoFixture(t, h)
-	parent := issueThread(h, t, 7)
-	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
-	base := emptyNewBranch(t, h, child.ID, child.Branch)
-
-	putToSleep(t, h, child.ID)
-	if entry := cleanupOf(t, h, child); entry.Status != "done" || exists(child.Worktree) {
-		t.Errorf("the clean-up = %+v, worktree there %v; want it removed", entry, exists(child.Worktree))
-	}
-	if got := gitIn(t, h.Dir, "rev-parse", "refs/heads/"+child.Branch); got != base {
-		t.Errorf("%s is at %q, want %s", child.Branch, got, base)
-	}
-}
-
 func TestDeleteRemovesAnAsleepChildsEmptyBranch(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -959,13 +942,7 @@ func TestDeleteRemovesAnAsleepChildsEmptyBranch(t *testing.T) {
 	parent := ownerThread(t, h, "Lead")
 	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
 	emptyNewBranch(t, h, child.ID, child.Branch)
-	// A grandchild asleep in the child's worktree keeps it at the child's sleep.
-	checker := childOf(t, h, child, "Checker", threads.WhereFolder)
-	putToSleep(t, h, checker.ID)
 	putToSleep(t, h, child.ID)
-	if got := cleanupOf(t, h, child); got.Status != "blocked" || !exists(child.Worktree) {
-		t.Fatalf("the child's clean-up at its sleep = %+v, worktree there %v; want it kept", got, exists(child.Worktree))
-	}
 
 	if err := h.DeleteThread(parent.ID, true); err != nil {
 		t.Fatal(err)
@@ -978,7 +955,7 @@ func TestDeleteRemovesAnAsleepChildsEmptyBranch(t *testing.T) {
 	}
 }
 
-func TestDeleteWithoutTheWorktreeRemovesASleptChildsEmptyBranch(t *testing.T) {
+func TestDeleteWithoutTheWorktreeRemovesACleanedUpChildsEmptyBranch(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	repoFixture(t, h)
@@ -986,9 +963,7 @@ func TestDeleteWithoutTheWorktreeRemovesASleptChildsEmptyBranch(t *testing.T) {
 	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
 	emptyNewBranch(t, h, child.ID, child.Branch)
 	putToSleep(t, h, child.ID)
-	if got := cleanupOf(t, h, child); got.Status != "done" || exists(child.Worktree) {
-		t.Fatalf("the child's clean-up at its sleep = %+v, worktree there %v; want it removed", got, exists(child.Worktree))
-	}
+	cleanedUpNow(t, h, child)
 
 	if err := h.DeleteThread(parent.ID, false); err != nil {
 		t.Fatal(err)
@@ -1005,9 +980,7 @@ func TestDeleteOfAThreadWhoseWorktreeWentTakesItsEmptyBranch(t *testing.T) {
 	parent := ownerThread(t, h, "Lead")
 	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
 	putToSleep(t, h, child.ID)
-	if got := cleanupOf(t, h, child); got.Status != "done" {
-		t.Fatalf("the child's clean-up at its sleep = %+v, want it done", got)
-	}
+	cleanedUpNow(t, h, child)
 	if got := h.DeletePlan(child.ID); got.Worktrees != 0 || got.BranchGoes != threads.BranchGoesWithThread {
 		t.Errorf("DeletePlan = %+v, want no worktree and the branch going with the thread", got)
 	}

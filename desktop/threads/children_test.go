@@ -7,13 +7,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
 	"github.com/nednella/orchestrator/desktop/threads"
-	"github.com/nednella/orchestrator/internal/activity"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/thread"
 )
@@ -86,20 +84,15 @@ func sleepsByItself(t *testing.T, h *apptest.Harness, id string) {
 	resultTaken(t, h, id)
 }
 
-// cleanupOf waits until the thread's clean-up has ended with an entry in the log, and returns the entry.
-func cleanupOf(t *testing.T, h *apptest.Harness, s threads.Thread) threads.Cleanup {
+// cleanedUpNow cleans the asleep thread up as Clean up now does and checks that its worktree went.
+func cleanedUpNow(t *testing.T, h *apptest.Harness, s threads.Thread) {
 	t.Helper()
-	var entry threads.Cleanup
-	eventually(t, "the clean-up of "+s.Title, func() bool {
-		log := h.Cleanups()
-		i := slices.IndexFunc(log, func(c threads.Cleanup) bool { return c.ThreadTitle == s.Title })
-		if i >= 0 {
-			entry = log[i]
-		}
-		got, _ := h.Thread(s.ID)
-		return i >= 0 && got.Cleanup != "pending"
-	})
-	return entry
+	if err := h.Cleanup(s.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if exists(s.Worktree) {
+		t.Fatalf("the clean-up of %s = %+v, want its worktree removed", s.Title, h.Cleanups())
+	}
 }
 
 // hasBranch says whether the repo at dir has the local branch.
@@ -147,9 +140,6 @@ func TestDeleteTakesAsleepChildrenWithIt(t *testing.T) {
 		grandchild := childOf(t, h, child, "Checker", threads.WhereFolder)
 		putToSleep(t, h, grandchild.ID)
 		putToSleep(t, h, child.ID)
-		if got := cleanupOf(t, h, child); got.Status != "blocked" || !exists(child.Worktree) {
-			t.Fatalf("the child's clean-up at its sleep = %+v, worktree there %v; want it kept", got, exists(child.Worktree))
-		}
 		return h, []threads.Thread{parent, child, grandchild}
 	}
 	gone := func(t *testing.T, h *apptest.Harness, all []threads.Thread) {
@@ -218,7 +208,6 @@ func TestDeleteStopsAtAChildsKeptWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 	putToSleep(t, h, child.ID)
-	cleanupOf(t, h, child)
 
 	err := h.DeleteThread(parent.ID, true)
 	if want := fmt.Sprintf("Thread %d keeps its worktree: the worktree of %s has uncommitted changes. Untick the box to keep the worktrees, or clean Thread %d up first", child.N, child.Branch, child.N); err == nil || err.Error() != want {
@@ -248,83 +237,7 @@ func TestSleepingParentsChildGoesOn(t *testing.T) {
 	}
 }
 
-func TestEmptyChildWorktreeGoesWhenItSleeps(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t)
-	repoFixture(t, h)
-	parent := issueThread(h, t, 7)
-	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
-	wt := child.Worktree
-	if wt == "" || !exists(wt) {
-		t.Fatalf("the child has no worktree: %+v", child)
-	}
-
-	putToSleep(t, h, child.ID)
-	entry := cleanupOf(t, h, child)
-	if entry.Status != "done" || !slices.Equal(entry.Removed, []string{"worktree " + wt}) {
-		t.Errorf("the clean-up = %+v, want the worktree removed", entry)
-	}
-	if exists(wt) || worktreesOf(t, h.Dir)[child.Branch] != "" {
-		t.Errorf("the worktree is still there: on disk %v, worktrees %v", exists(wt), worktreesOf(t, h.Dir))
-	}
-	if !hasBranch(t, h.Dir, child.Branch) {
-		t.Errorf("%s is gone", child.Branch)
-	}
-	if got, ok := h.Thread(child.ID); !ok || got.State != "settled" || got.Cleanup != "" {
-		t.Errorf("the child = %+v, there %v; want it asleep", got, ok)
-	}
-	if !exists(parent.Worktree) {
-		t.Error("the parent's worktree went")
-	}
-
-	if _, err := h.WakeThread(child.ID); err != nil {
-		t.Fatal(err)
-	}
-	if !exists(wt) || realDir(t, panePath(t, h, child.ID)) != realDir(t, wt) {
-		t.Errorf("the woken child: worktree there %v, runs in %s", exists(wt), panePath(t, h, child.ID))
-	}
-}
-
-func TestChildWorktreeWithCommitsStays(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t)
-	repoFixture(t, h)
-	parent := issueThread(h, t, 7)
-	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
-	commitIn(t, child.Worktree, "work.txt")
-
-	putToSleep(t, h, child.ID)
-	entry := cleanupOf(t, h, child)
-	if want := child.Branch + " has a commit that is not on origin"; entry.Status != "blocked" || entry.Reason != want || len(entry.Removed) != 0 {
-		t.Errorf("the clean-up = %+v, want it kept because %q", entry, want)
-	}
-	if !exists(filepath.Join(child.Worktree, "work.txt")) {
-		t.Error("the worktree went")
-	}
-	if got, _ := h.Thread(child.ID); got.Cleanup != "" {
-		t.Errorf("the child's clean-up = %q, want it left to the rules of its pull request", got.Cleanup)
-	}
-}
-
-func TestChildWorktreeWithPushedCommitsGoes(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t)
-	repoFixture(t, h)
-	parent := issueThread(h, t, 7)
-	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
-	commitIn(t, child.Worktree, "work.txt")
-	gitIn(t, child.Worktree, "push", "-u", "origin", "HEAD")
-
-	putToSleep(t, h, child.ID)
-	if entry := cleanupOf(t, h, child); entry.Status != "done" || exists(child.Worktree) {
-		t.Errorf("the clean-up = %+v, worktree there %v; want it removed", entry, exists(child.Worktree))
-	}
-	if !hasBranch(t, h.Dir, child.Branch) {
-		t.Errorf("%s is gone", child.Branch)
-	}
-}
-
-func TestChildOnItsParentsUnpushedWorkGoesWithoutAFetch(t *testing.T) {
+func TestDeleteOfAChildOnItsParentsUnpushedWorkFetchesNothing(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	repoFixture(t, h)
@@ -336,13 +249,16 @@ func TestChildOnItsParentsUnpushedWorkGoesWithoutAFetch(t *testing.T) {
 	}
 	fetched := filepath.Join(t.TempDir(), "fetched")
 	gitIn(t, h.Dir, "config", "remote.origin.uploadpack", fmt.Sprintf("touch %s; git-upload-pack", fetched))
-
 	putToSleep(t, h, child.ID)
-	if entry := cleanupOf(t, h, child); entry.Status != "done" || exists(child.Worktree) {
-		t.Errorf("the clean-up = %+v, worktree there %v; want it removed", entry, exists(child.Worktree))
+
+	if err := h.DeleteThread(child.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if exists(child.Worktree) {
+		t.Error("the child's worktree is still there")
 	}
 	if exists(fetched) {
-		t.Error("the clean-up fetched origin for a child with no commit of its own")
+		t.Error("the delete fetched origin for a child with no commit of its own")
 	}
 }
 
@@ -362,11 +278,7 @@ func TestDeleteTakesAChildWorktreeOnItsParentsUnpushedWork(t *testing.T) {
 	if !exists(filepath.Join(child.Worktree, "parent.txt")) {
 		t.Fatal("the child does not start at its parent's commit")
 	}
-	// A grandchild asleep in the child's worktree keeps it at the child's sleep.
-	checker := childOf(t, h, child, "Checker", threads.WhereFolder)
-	putToSleep(t, h, checker.ID)
 	putToSleep(t, h, child.ID)
-	cleanupOf(t, h, child)
 
 	if err := h.DeleteThread(parent.ID, true); err != nil {
 		t.Fatal(err)
@@ -380,22 +292,38 @@ func TestDeleteTakesAChildWorktreeOnItsParentsUnpushedWork(t *testing.T) {
 	}
 }
 
-func TestChildWorktreeWithChangesStays(t *testing.T) {
+func TestChildKeepsItsWorktreeWhenItSleeps(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
+	ran := filepath.Join(t.TempDir(), "ran")
+	h := apptest.NewWith(t, apptest.Options{CleanupCommand: noteCleanups(ran)})
 	repoFixture(t, h)
 	parent := issueThread(h, t, 7)
 	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
-	notes := filepath.Join(child.Worktree, "notes.txt")
-	if err := os.WriteFile(notes, []byte("mine\n"), 0o600); err != nil {
+	// Every commit is pushed and nothing is changed, so nothing would be lost: the worktree stays all the same.
+	commitIn(t, child.Worktree, "work.txt")
+	gitIn(t, child.Worktree, "push", "-u", "origin", "HEAD")
+	installed := filepath.Join(child.Worktree, "node_modules")
+	if err := os.Mkdir(installed, 0o700); err != nil {
 		t.Fatal(err)
 	}
 
+	sleepsByItself(t, h, child.ID)
+	if _, err := h.WakeThread(child.ID); err != nil {
+		t.Fatal(err)
+	}
 	putToSleep(t, h, child.ID)
-	if want := fmt.Sprintf("the worktree of %s has uncommitted changes", child.Branch); cleanupOf(t, h, child).Reason != want || !exists(notes) {
-		t.Errorf("the clean-up = %+v, notes there %v; want it kept because %q", cleanupOf(t, h, child), exists(notes), want)
+	time.Sleep(500 * time.Millisecond)
+	if runs, log := cleanupRuns(ran), h.Cleanups(); len(runs) != 0 || len(log) != 0 {
+		t.Errorf("clean-up runs %q, log %+v; want none", runs, log)
+	}
+	if !exists(installed) {
+		t.Error("the worktree went at the child's sleep")
+	}
+	if got, ok := h.Thread(child.ID); !ok || got.Worktree != child.Worktree || got.Cleanup != "" {
+		t.Errorf("the child = %+v, there %v; want it asleep in its worktree", got, ok)
 	}
 }
+
 func TestChildInTheParentsFolderRemovesNothing(t *testing.T) {
 	t.Parallel()
 	ran := filepath.Join(t.TempDir(), "ran")
@@ -417,30 +345,6 @@ func TestChildInTheParentsFolderRemovesNothing(t *testing.T) {
 	}
 }
 
-func TestChildWorktreeUsedByAForkStays(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t)
-	repoFixture(t, h)
-	parent := issueThread(h, t, 7)
-	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
-	withConversation(t, h, child.ID)
-	writeChat(t, h, child.ID, oneReply...)
-	fork, err := h.ForkThread(child.ID, "r1b")
-	if err != nil {
-		t.Fatal(err)
-	}
-	putToSleep(t, h, fork.ID)
-
-	putToSleep(t, h, child.ID)
-	entry := cleanupOf(t, h, child)
-	if want := fmt.Sprintf("Thread %s also works in this worktree", fork.Title); entry.Status != "blocked" || entry.Reason != want {
-		t.Errorf("the clean-up = %+v, want it kept because %q", entry, want)
-	}
-	if !exists(child.Worktree) {
-		t.Error("the worktree went")
-	}
-}
-
 // childWithShell is a child of the thread of issue 7 in its own empty worktree, with a shell of its own open there.
 func childWithShell(t *testing.T, h *apptest.Harness) (child threads.Thread, shell string) {
 	t.Helper()
@@ -450,75 +354,6 @@ func childWithShell(t *testing.T, h *apptest.Harness) (child threads.Thread, she
 	shell = newShell(t, h, child.ID)
 	eventually(t, "the shell in the worktree", func() bool { return shellFolder(t, h, shell) == resolved(child.Worktree) })
 	return child, shell
-}
-
-func TestChildSleepClosesAnIdleShellInItsWorktreeAndAWorktreeWithACommandStays(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name    string
-		command string
-	}{
-		{name: "idle"},
-		{name: "busy", command: "sleep"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			h := shellHarness(t)
-			child, shell := childWithShell(t, h)
-			project := newShell(t, h, "")
-			if tc.command != "" {
-				typeIn(t, h, shell, tc.command+" 60")
-			}
-			shellRuns(t, h, shell, tc.command, tc.command != "")
-
-			sleepsByItself(t, h, child.ID)
-			entry := cleanupOf(t, h, child)
-			if tc.command == "" {
-				if entry.Status != "done" || exists(child.Worktree) || tmuxHas(h, shell) {
-					t.Errorf("the clean-up = %+v, worktree there %v, shell runs %v; want it done and both gone", entry, exists(child.Worktree), tmuxHas(h, shell))
-				}
-			} else {
-				if entry.Status != "blocked" || entry.Reason != runningReason || len(entry.Removed) != 0 {
-					t.Errorf("the clean-up = %+v, want it kept for the command in the child's shell", entry)
-				}
-				if !exists(child.Worktree) || !tmuxHas(h, shell) {
-					t.Fatalf("worktree there %v, the child's shell runs %v; want both", exists(child.Worktree), tmuxHas(h, shell))
-				}
-				if err := h.ShellClose(shell); err != nil {
-					t.Fatal(err)
-				}
-				if _, err := h.WakeThread(child.ID); err != nil {
-					t.Fatal(err)
-				}
-				putToSleep(t, h, child.ID)
-				eventually(t, "the worktree gone at the next sleep", func() bool { return !exists(child.Worktree) })
-			}
-			if !tmuxHas(h, project) {
-				t.Error("the project shell was closed")
-			}
-		})
-	}
-}
-
-func TestChildWithNoShellLosesItsEmptyWorktree(t *testing.T) {
-	t.Parallel()
-	h := shellHarness(t)
-	repoFixture(t, h)
-	parent := issueThread(h, t, 7)
-	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
-	others := []string{newShell(t, h, parent.ID), newShell(t, h, "")}
-
-	sleepsByItself(t, h, child.ID)
-	if entry := cleanupOf(t, h, child); entry.Status != "done" || !slices.Equal(entry.Removed, []string{"worktree " + child.Worktree}) {
-		t.Errorf("the clean-up = %+v, want the worktree removed", entry)
-	}
-	if exists(child.Worktree) {
-		t.Error("the worktree is still there")
-	}
-	for _, id := range others {
-		if !tmuxHas(h, id) {
-			t.Errorf("the shell %s went with the child's worktree", id)
-		}
-	}
 }
 
 func TestDeleteOfAChildWithItsWorktreeClosesItsIdleShellAndWithoutItClosesNone(t *testing.T) {
@@ -558,7 +393,6 @@ func TestDeleteGivesAChildsWorktreeToAForkOfIt(t *testing.T) {
 	}
 	putToSleep(t, h, fork.ID)
 	putToSleep(t, h, child.ID)
-	cleanupOf(t, h, child)
 
 	if err := h.DeleteThread(parent.ID, true); err != nil {
 		t.Fatal(err)
@@ -602,7 +436,6 @@ func TestDeleteGivesAChildsWorktreeOnlyToAForkWithNoneOfItsOwn(t *testing.T) {
 		h.Observe(t, other.ID, "PreToolUse", fmt.Sprintf(`{"cwd":%q}`, child.Worktree))
 		eventually(t, "the other thread seen in the child's worktree", func() bool { return h.OwnWorktree(child.ID) == "" })
 		putToSleep(t, h, child.ID)
-		cleanupOf(t, h, child)
 
 		if err := h.DeleteThread(parent.ID, false); err != nil {
 			t.Fatal(err)
@@ -631,7 +464,6 @@ func TestDeleteGivesAChildsWorktreeOnlyToAForkWithNoneOfItsOwn(t *testing.T) {
 			t.Fatal(err)
 		}
 		putToSleep(t, h, builder.ID)
-		cleanupOf(t, h, builder)
 		if err := h.DeleteThread(first.ID, false); err != nil {
 			t.Fatal(err)
 		}
@@ -645,7 +477,6 @@ func TestDeleteGivesAChildsWorktreeOnlyToAForkWithNoneOfItsOwn(t *testing.T) {
 		h.Observe(t, fork.ID, "PreToolUse", fmt.Sprintf(`{"cwd":%q}`, tester.Worktree))
 		eventually(t, "the fork seen in the tester's worktree", func() bool { return h.OwnWorktree(tester.ID) == "" })
 		putToSleep(t, h, tester.ID)
-		cleanupOf(t, h, tester)
 		if err := h.DeleteThread(second.ID, false); err != nil {
 			t.Fatal(err)
 		}
@@ -670,7 +501,6 @@ func TestFamilyDeleteRefusesAChildWorktreeSharedOutsideTheFamily(t *testing.T) {
 		h.Observe(t, other.ID, "PreToolUse", fmt.Sprintf(`{"cwd":%q}`, child.Worktree))
 		eventually(t, "the other thread seen in the child's worktree", func() bool { return h.OwnWorktree(child.ID) == "" })
 		putToSleep(t, h, child.ID)
-		cleanupOf(t, h, child)
 		if got := h.DeletePlan(parent.ID).Worktrees; got != 2 {
 			t.Errorf("the box offers %d worktrees, want the 2 the refusal counts", got)
 		}
@@ -702,7 +532,6 @@ func TestFamilyDeleteRefusesAChildWorktreeSharedOutsideTheFamily(t *testing.T) {
 		typeIn(t, h, shell, "sleep 60")
 		eventually(t, "the command in the child's worktree", func() bool { return h.OwnWorktree(child.ID) == "" })
 		putToSleep(t, h, child.ID)
-		cleanupOf(t, h, child)
 
 		err := h.DeleteThread(parent.ID, true)
 		if want := fmt.Sprintf("Thread %d keeps its worktree: %s. Untick the box to keep the worktrees, or clean Thread %d up first", child.N, runningReason, child.N); err == nil || err.Error() != want {
@@ -724,7 +553,6 @@ func TestDeletePlanCountsAWorktreeAnAncestorWorksIn(t *testing.T) {
 	h.Observe(t, parent.ID, "Stop", fmt.Sprintf(`{"cwd":%q}`, child.Worktree))
 	eventually(t, "the parent idle in the child's worktree", func() bool { return stateOf(h, parent.ID) == "idle" && h.OwnWorktree(child.ID) == "" })
 	putToSleep(t, h, child.ID)
-	cleanupOf(t, h, child)
 
 	if got := h.DeletePlan(parent.ID).Worktrees; got != 2 {
 		t.Errorf("the box offers %d worktrees, want both", got)
@@ -745,14 +573,10 @@ func TestDeletePlanOffersNoBoxWhenTheThreadsOwnWorktreeIsShared(t *testing.T) {
 	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
 	commitIn(t, child.Worktree, "work.txt")
 	putToSleep(t, h, child.ID)
-	cleanupOf(t, h, child)
 	other := issueThread(h, t, 8)
 	h.Observe(t, other.ID, "Stop", fmt.Sprintf(`{"cwd":%q}`, parent.Worktree))
 	eventually(t, "the other thread seen in the parent's worktree", func() bool { return h.OwnWorktree(parent.ID) == "" })
 
-	if !exists(child.Worktree) {
-		t.Fatal("the child's worktree went at its sleep")
-	}
 	if got := h.DeletePlan(parent.ID).Worktrees; got != 0 {
 		t.Errorf("the box offers %d worktrees, want none", got)
 	}
@@ -780,7 +604,6 @@ func TestDeleteGivesAChildsWorktreeToItsNewestFork(t *testing.T) {
 			putToSleep(t, h, f.ID)
 		}
 		putToSleep(t, h, child.ID)
-		cleanupOf(t, h, child)
 
 		if err := h.DeleteThread(parent.ID, false); err != nil {
 			t.Fatal(err)
@@ -831,7 +654,6 @@ func TestDeleteGivesAChildsWorktreeToTheNewerOfTwoForksMadeInOneSecond(t *testin
 	putToSleep(t, h, older.ID)
 	putToSleep(t, h, newer.ID)
 	putToSleep(t, h, child.ID)
-	cleanupOf(t, h, child)
 
 	if err := h.DeleteThread(parent.ID, false); err != nil {
 		t.Fatal(err)
@@ -866,151 +688,14 @@ func TestDeleteWithoutTheWorktreeKeepsAnEmptyChildWorktree(t *testing.T) {
 	}
 }
 
-// holdGitDirs holds the app's reads of the git folders of the worktree wt, the nth at holds[n-1]: each signals its
-// reached channel and waits until its release channel closes. Reads past the last hold run at once.
-func holdGitDirs(t *testing.T, h *apptest.Harness, wt string, holds int) (reached, release []chan struct{}) {
-	t.Helper()
-	for range holds {
-		reached, release = append(reached, make(chan struct{})), append(release, make(chan struct{}))
-	}
-	want := realDir(t, wt)
-	var mu sync.Mutex
-	n := 0
-	h.GH.SetBefore(func(dir, name string, args []string) {
-		if name != "git" || !slices.Contains(args, "--git-common-dir") {
-			return
-		}
-		if real, err := filepath.EvalSymlinks(dir); err != nil || real != want {
-			return
-		}
-		mu.Lock()
-		i := n
-		n++
-		mu.Unlock()
-		if i < holds {
-			close(reached[i])
-			<-release[i]
-		}
-	})
-	t.Cleanup(func() { h.GH.SetBefore(nil) })
-	return reached, release
-}
-
-func TestWakeDuringAChildsSleepKeepsItsWorktree(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t)
-	repoFixture(t, h)
-	parent := issueThread(h, t, 7)
-	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
-	wt := child.Worktree
-	// The first read is the clean-up's, as it starts; the second the wake's, as it puts the worktree back.
-	reached, release := holdGitDirs(t, h, wt, 2)
-
-	putToSleep(t, h, child.ID)
-	<-reached[0]
-	woke := make(chan error, 1)
-	go func() { _, err := h.WakeThread(child.ID); woke <- err }()
-	<-reached[1]
-	close(release[0])
-	time.Sleep(500 * time.Millisecond) // a clean-up that does not wait for the wake removes the worktree here
-	close(release[1])
-
-	if err := <-woke; err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(300 * time.Millisecond)
-	if !exists(wt) || stateOf(h, child.ID) == "settled" || realDir(t, panePath(t, h, child.ID)) != realDir(t, wt) {
-		t.Errorf("the woken child: worktree there %v, state %s, runs in %s", exists(wt), stateOf(h, child.ID), panePath(t, h, child.ID))
-	}
-	if log := h.Cleanups(); len(log) != 0 {
-		t.Errorf("log = %+v, want no clean-up of a woken child", log)
-	}
-}
-
-func TestWakeWaitsForAChildsSleepCleanup(t *testing.T) {
-	t.Parallel()
-	hold := t.TempDir()
-	reached, released := filepath.Join(hold, "reached"), filepath.Join(hold, "release")
-	h := apptest.NewWith(t, apptest.Options{CleanupCommand: fmt.Sprintf("touch %s; while [ ! -e %s ]; do sleep 0.05; done; %s", reached, released, threads.RemoveCommand)})
-	repoFixture(t, h)
-	parent := issueThread(h, t, 7)
-	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
-	wt := child.Worktree
-
-	putToSleep(t, h, child.ID)
-	eventually(t, "the clean-up held in its command", func() bool { return exists(reached) })
-	_, err := h.WakeThread(child.ID)
-	if want := fmt.Sprintf("Thread %d is being cleaned up; wake it when that ends", child.N); err == nil || err.Error() != want {
-		t.Errorf("wake = %v, want %q", err, want)
-	}
-	if err := os.WriteFile(released, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if entry := cleanupOf(t, h, child); entry.Status != "done" || exists(wt) {
-		t.Fatalf("the clean-up = %+v, worktree there %v", entry, exists(wt))
-	}
-	if _, err := h.WakeThread(child.ID); err != nil {
-		t.Fatal(err)
-	}
-	if !exists(wt) {
-		t.Error("the wake did not put the worktree back")
-	}
-}
-
-func TestChildKeptAgainForTheSameReasonLogsNothing(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t)
-	repoFixture(t, h)
-	parent := issueThread(h, t, 7)
-	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
-	if err := os.WriteFile(filepath.Join(child.Worktree, "notes.txt"), []byte("mine\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// Each clean-up reads the worktree's changes once it has marked itself running; a wake waits for it to end.
-	checked := make(chan struct{}, 8)
-	h.GH.SetBefore(func(dir, name string, args []string) {
-		if name == "git" && slices.Contains(args, "--porcelain") && slices.Contains(args, child.Worktree) {
-			checked <- struct{}{}
-		}
-	})
-	t.Cleanup(func() { h.GH.SetBefore(nil) })
-	sleepAndWake := func() {
-		t.Helper()
-		putToSleep(t, h, child.ID)
-		<-checked
-		eventually(t, "the clean-up's end", func() bool { got, _ := h.Thread(child.ID); return got.Cleanup != "pending" })
-		if _, err := h.WakeThread(child.ID); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	sleepAndWake()
-	sleepAndWake()
-	if log, events := h.Cleanups(), h.Events(t, activity.Cleanup); len(log) != 1 || len(events) != 1 {
-		t.Errorf("after a second sleep kept for the same reason: log %+v, events %+v; want one of each", log, events)
-	}
-
-	gitIn(t, child.Worktree, "add", "notes.txt")
-	gitIn(t, child.Worktree, "commit", "-m", "notes")
-	putToSleep(t, h, child.ID)
-	eventually(t, "the clean-up kept for the new reason", func() bool { return len(h.Cleanups()) == 2 })
-	if want := child.Branch + " has a commit that is not on origin"; h.Cleanups()[0].Reason != want {
-		t.Errorf("the newest entry = %+v, want %q", h.Cleanups()[0], want)
-	}
-	if events := h.Events(t, activity.Cleanup); len(events) != 2 {
-		t.Errorf("events = %+v, want two", events)
-	}
-}
-
 func TestFamilyDeleteRemovesNoWorktreeUnlessEveryOneMayGo(t *testing.T) {
 	t.Parallel()
-	// freeChild is a child whose worktree its sleep kept, for a commit origin lacked, and which may go now it is pushed.
+	// freeChild is an asleep child whose worktree may go: its one commit is pushed.
 	freeChild := func(t *testing.T, h *apptest.Harness, parent threads.Thread) threads.Thread {
 		t.Helper()
 		c := childOf(t, h, parent, "Pusher", threads.WhereWorktree)
 		commitIn(t, c.Worktree, "pushed.txt")
 		putToSleep(t, h, c.ID)
-		cleanupOf(t, h, c)
 		gitIn(t, c.Worktree, "push", "-u", "origin", "HEAD")
 		return c
 	}
@@ -1025,7 +710,6 @@ func TestFamilyDeleteRemovesNoWorktreeUnlessEveryOneMayGo(t *testing.T) {
 			t.Fatal(err)
 		}
 		putToSleep(t, h, kept.ID)
-		cleanupOf(t, h, kept)
 		free := freeChild(t, h, parent)
 
 		err := h.DeleteThread(parent.ID, true)
@@ -1084,7 +768,6 @@ func TestDeleteWithoutTheWorktreesKeepsEveryFolderOfTheFamily(t *testing.T) {
 	checker := childOf(t, h, unpushed, "Checker", threads.WhereFolder)
 	putToSleep(t, h, checker.ID)
 	putToSleep(t, h, unpushed.ID)
-	cleanupOf(t, h, unpushed)
 	family := []threads.Thread{parent, unpushed, checker}
 	if got := h.DeletePlan(parent.ID); got.Worktrees != 1 {
 		t.Errorf("DeletePlan of the parent = %+v, want one worktree", got)
