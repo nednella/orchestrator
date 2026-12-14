@@ -463,9 +463,7 @@ func TestForgetKeepsAnEmptyBranchWhoseWorktreeWent(t *testing.T) {
 	parent := ownerThread(t, h, "Lead")
 	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
 	putToSleep(t, h, child.ID)
-	if got := cleanupOf(t, h, child); got.Status != "done" {
-		t.Fatalf("the child's clean-up at its sleep = %+v, want it done", got)
-	}
+	cleanedUpNow(t, h, child)
 	addProject(t, h)
 
 	if _, err := h.Threads().ForgetAndWait("main"); err != nil {

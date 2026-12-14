@@ -972,13 +972,10 @@ func (s *Threads) remove(id string) (settled bool, err error) {
 // startDelete marks the thread id and its descendants as being deleted and returns them, the deepest first and id
 // last, or says why they cannot be: it was deleted, a delete of it or of a descendant runs, one of its
 // descendants runs, or a clean-up of one of them runs. It takes childMu, so a child whose start passed its
-// checks is running before the descendants are looked at, and createMu, under which a child's clean-up at its sleep
-// decides too, so only one of the two goes on. Any other clean-up marks itself before it looks for a delete.
+// checks is running before the descendants are looked at. A clean-up marks itself before it looks for a delete.
 func (s *Threads) startDelete(id string) ([]string, error) {
 	s.childMu.Lock()
 	defer s.childMu.Unlock()
-	s.createMu.Lock()
-	defer s.createMu.Unlock()
 	family, err := s.markDeleting(id)
 	if err != nil {
 		return nil, err
@@ -1626,9 +1623,6 @@ func (s *Threads) sync() {
 			if !s.restarting[id] {
 				go s.stopServers(true, id)
 				go s.heardSleep(id)
-				if s.known[id].Parent != "" {
-					s.life.inBackground(s.ctx, func(ctx context.Context) { s.life.childAsleep(ctx, id) })
-				}
 			}
 			s.endThread(id, time.Now())
 			delete(s.seen, id)
