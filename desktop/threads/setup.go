@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/term"
 	"github.com/nednella/orchestrator/internal/thread"
 	"github.com/nednella/orchestrator/internal/util"
@@ -42,23 +43,37 @@ const (
 // agent does not wait for it. It runs for a worktree orchestrator made, once in each try of a start: a retry runs it
 // again unless it ended with 0 or still runs. A command that cannot start shows as a failed set-up.
 func (s *Threads) startSetup(st *starting) {
-	command := strings.TrimSpace(st.proj.SetupCommand)
-	if command == "" || !st.work.made || st.setupTried {
+	if strings.TrimSpace(st.proj.SetupCommand) == "" || !st.work.made || st.setupTried {
 		return
 	}
 	st.setupTried = true
-	id := st.name.String()
-	exit := filepath.Join(s.tmpDir(st.name), "setup-exit")
-	if s.setupDone(id, exit) {
+	if s.setupDone(st.name.String(), s.setupExit(st.name)) {
 		return
 	}
+	s.runSetup(st.app, st.proj, st.name, st.work.dir, st.work.branch)
+}
+
+// setupExit is the file the thread's set-up command writes its exit code to.
+func (s *Threads) setupExit(name thread.Name) string {
+	return filepath.Join(s.tmpDir(name), "setup-exit")
+}
+
+// runSetup runs the project's setup_command in a terminal in the worktree dir orchestrator made for the thread name on
+// branch, in place of any run of it that is still going. The agent does not wait for it. Its watch ends with app.
+func (s *Threads) runSetup(app context.Context, proj project.Project, name thread.Name, dir, branch string) {
+	command := strings.TrimSpace(proj.SetupCommand)
+	if command == "" {
+		return
+	}
+	id := name.String()
+	exit := s.setupExit(name)
 	s.stopSetup(id)
 	base := ""
-	if w, ok := s.made.Of(st.proj.Key(), id); ok {
+	if w, ok := s.made.Of(proj.Key(), id); ok {
 		base = w.Base
 	}
-	command = strings.NewReplacer("{dir}", util.ShellQuote(st.proj.Dir), "{branch}", util.ShellQuote(st.work.branch), "{worktree}", util.ShellQuote(st.work.dir), "{base}", util.ShellQuote(base)).Replace(command)
-	tmp := s.tmpDir(st.name)
+	command = strings.NewReplacer("{dir}", util.ShellQuote(proj.Dir), "{branch}", util.ShellQuote(branch), "{worktree}", util.ShellQuote(dir), "{base}", util.ShellQuote(base)).Replace(command)
+	tmp := s.tmpDir(name)
 	if err := os.MkdirAll(tmp, 0o700); err != nil {
 		s.setupDidNotStart(id, err)
 		return
@@ -67,15 +82,15 @@ func (s *Threads) startSetup(st *starting) {
 	// A command that fails leaves its terminal open as a login shell, to look into.
 	script := fmt.Sprintf(`sh -c %s; code=$?; printf %%s "$code" > %s; if [ "$code" -ne 0 ]; then printf '\n[set-up command exited with %%s]\n' "$code"; exec %s -l; fi`, util.ShellQuote(command), util.ShellQuote(exit), util.ShellQuote(s.loginShell()))
 	s.shellMu.Lock()
-	shell, err := s.startShellRunning(st.proj, st.work.dir, "set-up", []string{"sh", "-c", script}, id)
+	shell, err := s.startShellRunning(proj, dir, "set-up", []string{"sh", "-c", script}, id)
 	s.shellMu.Unlock()
 	if err != nil {
 		s.setupDidNotStart(id, err)
 		return
 	}
-	name, _ := thread.ParseName(shell)
-	ctx, cancel := context.WithCancel(st.app)
-	run := &setupRun{shell: name, status: SetupRunning, cancel: cancel}
+	shellName, _ := thread.ParseName(shell)
+	ctx, cancel := context.WithCancel(app)
+	run := &setupRun{shell: shellName, status: SetupRunning, cancel: cancel}
 	s.mu.Lock()
 	s.setups[id] = run
 	s.sync()

@@ -401,49 +401,49 @@ func (l *Lifecycle) addWorktree(ctx context.Context, proj project.Project, dir, 
 // a woken thread never moves folder. A thread with no record has nothing to restore. A folder at the path is left as it
 // is: it is the thread's own worktree only when its marker holds the thread's id, and anything else is an error. The
 // branch is checked out as it is, the local one else origin's, with plain git: a start makes a new
-// branch, and this one exists. A restore that fails leaves the record as it was.
-func (l *Lifecycle) restore(ctx context.Context, proj project.Project, thread string) error {
+// branch, and this one exists. A restore that fails leaves the record as it was. made says it made the worktree again.
+func (l *Lifecycle) restore(ctx context.Context, proj project.Project, thread string) (made bool, err error) {
 	key := proj.Key()
 	w, ok := l.threads.made.Of(key, thread)
 	if !ok {
-		return nil
+		return false, nil
 	}
 	if _, err := os.Lstat(w.Path); !errors.Is(err, fs.ErrNotExist) {
 		if !l.marked(ctx, w.Path, thread) {
-			return fmt.Errorf("%s exists and is not this thread's worktree", w.Path)
+			return false, fmt.Errorf("%s exists and is not this thread's worktree", w.Path)
 		}
 		if w.Removed == 0 {
-			return nil
+			return false, nil
 		}
-		return l.threads.made.Restored(key, w.Path)
+		return false, l.threads.made.Restored(key, w.Path)
 	}
 	trees, err := l.worktrees(ctx, proj.Dir)
 	if err != nil {
-		return fmt.Errorf("listing the worktrees: %w", err)
+		return false, fmt.Errorf("listing the worktrees: %w", err)
 	}
 	if dir, ok := trees.byBranch[w.Branch]; ok && folder.Canonical(dir) != w.Path {
 		if _, err := os.Stat(dir); err != nil {
-			return staleCheckout(w.Branch, dir)
+			return false, staleCheckout(w.Branch, dir)
 		}
-		return fmt.Errorf("%s is checked out in %s, so thread %d cannot get its worktree back", w.Branch, dir, l.threads.Number(thread))
+		return false, fmt.Errorf("%s is checked out in %s, so thread %d cannot get its worktree back", w.Branch, dir, l.threads.Number(thread))
 	}
 	if err := l.dropEntry(ctx, proj.Dir, trees, w.Path); err != nil {
-		return err
+		return false, err
 	}
 	branchFound, _, err := l.addWorktree(ctx, proj, w.Path, w.Branch, true, nil, nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !branchFound {
-		return fmt.Errorf("%s is gone, so thread %d cannot get its worktree back", w.Branch, l.threads.Number(thread))
+		return false, fmt.Errorf("%s is gone, so thread %d cannot get its worktree back", w.Branch, l.threads.Number(thread))
 	}
 	if err := l.mark(ctx, w.Path, thread); err != nil {
 		if _, rerr := l.git(ctx, proj.Dir, "worktree", "remove", w.Path); rerr != nil {
 			log.Printf("orchestrator: removing the worktree %s, which orchestrator could not mark: %v", w.Path, rerr)
 		}
-		return err
+		return false, err
 	}
-	return l.threads.made.Restored(key, w.Path)
+	return true, l.threads.made.Restored(key, w.Path)
 }
 
 // dropEntry removes git's entry for a worktree at path, whose folder is gone, and no other: a repository-wide prune
