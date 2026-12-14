@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.17.1](https://github.com/nednella/orchestrator/compare/v0.17.0...v0.17.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **threads:** keep a child's worktree when it goes to sleep ([a1911c5](https://github.com/nednella/orchestrator/commit/a1911c57bf2108a4f27833cc4262665be079578e))
+* **threads:** keep a worktree that a mutagen sync session uses ([34c4cb0](https://github.com/nednella/orchestrator/commit/34c4cb06561be8dead07c628f685b2982fd9eb45))
+* **threads:** run the set-up command in a worktree a wake puts back ([05f2822](https://github.com/nednella/orchestrator/commit/05f2822e968bef666e459dc37309a613271793ea))
+
 ## [0.17.0](https://github.com/nednella/orchestrator/compare/v0.16.0...v0.17.0) (2026-12-11)
 
 
