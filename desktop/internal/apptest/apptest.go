@@ -306,7 +306,7 @@ func Eventually(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// FakeGH answers the gh calls with canned output; any other command runs for real.
+// FakeGH answers the gh and mutagen calls with canned output; any other command runs for real.
 
 type FakeGH struct {
 	mu            sync.Mutex
@@ -329,6 +329,7 @@ type FakeGH struct {
 	etag          string            // its ETag: a request carrying it gets a 304
 	hooks         []*io.PipeWriter
 	hooked        bool                                  // gh webhook forward works
+	syncs         string                                // what mutagen sync list prints; none by default
 	before        func(dir, name string, args []string) // runs before each command, in the command's goroutine
 }
 
@@ -337,6 +338,13 @@ func (f *FakeGH) SetBefore(before func(dir, name string, args []string)) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.before = before
+}
+
+// SetSyncs has mutagen sync list print out, the JSON of its sessions, so no test reads the owner's real ones.
+func (f *FakeGH) SetSyncs(out string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.syncs = out
 }
 
 func (f *FakeGH) Run(ctx context.Context, dir, name string, args ...string) ([]byte, error) {
@@ -348,6 +356,11 @@ func (f *FakeGH) Run(ctx context.Context, dir, name string, args ...string) ([]b
 	}
 	if name == "curl" {
 		return f.curl(args)
+	}
+	if name == "mutagen" {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return []byte(f.syncs), nil
 	}
 	if name == "open" {
 		f.mu.Lock()

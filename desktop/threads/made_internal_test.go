@@ -35,6 +35,9 @@ func madeRepo(t *testing.T) (l *Lifecycle, dir, local string) {
 	gitT(t, dir, "add", "README")
 	gitT(t, dir, "commit", "-m", "first")
 	runner := func(ctx context.Context, dir, name string, args ...string) ([]byte, error) {
+		if name == "mutagen" {
+			return nil, nil
+		}
 		return run.ExecEnv(ctx, dir, append(os.Environ(), isolatedGit...), name, args...)
 	}
 	s := newThreads(Options{LocalDir: local})
