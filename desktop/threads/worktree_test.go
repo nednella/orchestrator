@@ -695,6 +695,37 @@ func TestWakeRestoresTheWorktree(t *testing.T) {
 	}
 }
 
+func TestWakeThatRestoresTheWorktreeRunsTheSetUpCommand(t *testing.T) {
+	t.Parallel()
+	runs := filepath.Join(t.TempDir(), "runs")
+	h := apptest.NewWith(t, apptest.Options{SetupCommand: fmt.Sprintf("echo {worktree} >> %q", runs)})
+	repoFixture(t, h)
+	s := issueThread(h, t, 7)
+	setupRuns := func() []string {
+		data, _ := os.ReadFile(runs)
+		return strings.Fields(string(data))
+	}
+	eventually(t, "the set-up at the start", func() bool { return len(setupRuns()) == 1 })
+
+	putToSleep(t, h, s.ID)
+	if _, err := h.WakeThread(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(500 * time.Millisecond)
+	if got := setupRuns(); len(got) != 1 {
+		t.Errorf("set-up runs = %q, want none at a wake into the worktree that is still there", got)
+	}
+
+	cleanedUpAfterAMerge(t, h, s)
+	if _, err := h.WakeThread(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the set-up in the restored worktree", func() bool { return len(setupRuns()) == 2 })
+	if got := setupRuns()[1]; realDir(t, got) != realDir(t, s.Worktree) {
+		t.Errorf("the set-up ran in %s, want the restored worktree %s", got, s.Worktree)
+	}
+}
+
 func TestWakeRestoresFromOriginWhenTheLocalBranchIsGone(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

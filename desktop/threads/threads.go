@@ -2285,7 +2285,8 @@ func (s *Threads) startAgain(name thread.Name, handover string) error {
 	if err := s.agents.CheckInstalled(p); err != nil {
 		return err
 	}
-	if err := s.life.restore(ctx, proj, id); err != nil {
+	restored, err := s.life.restore(ctx, proj, id)
+	if err != nil {
 		return err
 	}
 	dir := cmp.Or(in.Path, proj.Dir)
@@ -2315,6 +2316,10 @@ func (s *Threads) startAgain(name thread.Name, handover string) error {
 	s.info = append(s.info, in)
 	s.sync()
 	s.mu.Unlock()
+	// After the agent, as at a start: a worktree made again holds only what git tracks, as a new one does.
+	if restored {
+		s.runSetup(ctx, proj, name, dir, in.Branch)
+	}
 	if in.Branch != "" {
 		s.life.ensureWatchers(ctx)
 	}
