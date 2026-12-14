@@ -1254,7 +1254,8 @@ type branchPlan struct {
 // the branch always stays. The worktree goes only while it is on the thread's branch, the one whose PR merged or
 // closed. With unchanged, the worktree holds no commit since the one it started at, so only its changes count and
 // origin is not fetched. The threads of family, a Delete's, do not count as others in the worktree. A shell in it that
-// runs a command keeps it; the idle ones do not, since the worktree's removal closes them.
+// runs a command keeps it; the idle ones do not, since the worktree's removal closes them. A mutagen sync session that
+// uses it keeps it, forced or not.
 func (l *Lifecycle) planFor(ctx context.Context, t target, pr *PR, force, unchanged bool, family ...string) (cleanupPlan, string) {
 	p := cleanupPlan{branchPlan: branchPlan{branch: t.branch}, force: force, family: family}
 	w, ok := l.threads.made.Of(t.proj.Key(), t.id)
@@ -1266,6 +1267,9 @@ func (l *Lifecycle) planFor(ctx context.Context, t target, pr *PR, force, unchan
 		return p, ""
 	}
 	dir := t.proj.Dir
+	if reason := l.synced(ctx, dir, w.Path); reason != "" {
+		return p, reason
+	}
 	trees, err := l.worktrees(ctx, dir)
 	switch {
 	case err != nil:
@@ -1321,6 +1325,9 @@ func (l *Lifecycle) localKept(ctx context.Context, t target) string {
 	w, ok := l.threads.made.Of(t.proj.Key(), t.id)
 	if !ok || w.Removed != 0 || gone(w.Path) {
 		return ""
+	}
+	if reason := l.synced(ctx, t.proj.Dir, w.Path); reason != "" {
+		return reason
 	}
 	trees, err := l.worktrees(ctx, t.proj.Dir)
 	if err != nil {

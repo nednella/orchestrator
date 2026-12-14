@@ -739,6 +739,39 @@ func TestCleanupKeepsAChangedWorktreeUnlessForced(t *testing.T) {
 	}
 }
 
+func TestCleanupKeepsAWorktreeAMutagenSessionUses(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	s := issueThread(h, t, 7)
+	wt := s.Worktree
+	pushWork(t, wt)
+	syncs := func(path string) string {
+		return fmt.Sprintf(`[{"name":"ld","alpha":{"protocol":"local","path":%q},"beta":{"protocol":"ssh","host":"box","path":%q}}]`, path, path)
+	}
+	h.GH.SetSyncs(syncs(filepath.Join(wt, "api")))
+	reason := "the mutagen sync session ld uses this worktree"
+
+	if got := h.DeletePlan(s.ID).Kept; got != fmt.Sprintf("Thread %d keeps its worktree: %s", s.N, reason) {
+		t.Errorf("DeletePlan's kept = %q, want the sync session named", got)
+	}
+	openThenMerge(h)
+	keptFor(t, h, s.ID, wt, reason)
+	if err := h.Cleanup(s.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	keptFor(t, h, s.ID, wt, reason)
+
+	// A session whose end holds the worktree, the project folder, does not end at the worktree's removal.
+	h.GH.SetSyncs(syncs(h.Dir))
+	if err := h.Cleanup(s.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if exists(wt) {
+		t.Errorf("the worktree is still there: %+v", h.Cleanups())
+	}
+}
+
 func TestCleanupRemovesTheWorktreeAndKeepsTheBranch(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
