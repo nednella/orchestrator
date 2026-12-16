@@ -139,6 +139,43 @@ func TestChildChangesCountFromMainOnceRebasedOffItsStart(t *testing.T) {
 	}
 }
 
+func TestChildChangesLeaveOutWhatLandedOnMainItRebasedOnto(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	parent := issueThread(h, t, 7)
+	child := childOf(t, h, parent, "Builder", threads.WhereWorktree)
+	write(t, h.Dir, "theirs.txt", "1\n2\n3\n4\n")
+	gitIn(t, h.Dir, "add", "theirs.txt")
+	gitIn(t, h.Dir, "commit", "-m", "theirs")
+	gitIn(t, h.Dir, "push", "origin", "main")
+	write(t, child.Worktree, "child.txt", "one\n")
+	gitIn(t, child.Worktree, "add", "child.txt")
+	gitIn(t, child.Worktree, "commit", "-m", "child")
+	gitIn(t, child.Worktree, "rebase", "origin/main")
+
+	if got, want := h.Threads().Changes(child.ID), (threads.Changes{Base: "origin/main", Added: 1}); got != want {
+		t.Errorf("child changes = %+v, want %+v", got, want)
+	}
+}
+
+func TestChildChangesLeaveOutTheParentsCommitsItRebasedOnto(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	parent, child, _ := stackedChild(t, h, threads.WhereWorktree)
+	write(t, parent.Worktree, "later.txt", "1\n2\n")
+	gitIn(t, parent.Worktree, "add", "later.txt")
+	gitIn(t, parent.Worktree, "commit", "-m", "later")
+	write(t, child.Worktree, "child.txt", "one\n")
+	gitIn(t, child.Worktree, "add", "child.txt")
+	gitIn(t, child.Worktree, "commit", "-m", "child")
+	gitIn(t, child.Worktree, "rebase", parent.Branch)
+
+	if got, want := h.Threads().Changes(child.ID), (threads.Changes{Base: parent.Branch, Added: 1}); got != want {
+		t.Errorf("child changes = %+v, want %+v", got, want)
+	}
+}
+
 func TestChildInItsParentsFolderCountsAsToday(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
