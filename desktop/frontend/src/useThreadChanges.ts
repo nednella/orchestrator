@@ -3,8 +3,8 @@ import { api } from './api'
 import { turnEnded } from './serversRead'
 import type { Changes, State } from './types'
 
-// useThreadChanges reads the lines thread id changes against origin's default branch when the caller mounts and at each
-// turn end of the thread, null until the first read and when there is nothing to compare with. Only the latest read
+// useThreadChanges reads the lines thread id changes against the nearest point its branch left when the caller mounts and
+// at each turn end of the thread, null until the first read and when there is nothing to compare with. Only the latest read
 // counts; a read that fails shows nothing.
 export function useThreadChanges(id: string, state: State | undefined): Changes | null {
   const [found, setFound] = useState<{ id: string; changes: Changes | null }>({ id, changes: null })

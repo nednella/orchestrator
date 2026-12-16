@@ -18,6 +18,7 @@ Drive it on the mock front end: `cd desktop/frontend && npx vite --port <port>`.
 
 - The card can stay closed after a new thread is selected; ⌘⇧B toggles it, so a second press closes it.
 - A click on a chip must not select the child: the top bar must still name the parent after it.
+- A changes chip counts from the nearest point the branch left: `origin/<default>`, the parent's branch or the commit the child's worktree started at. A child rebased onto a newer default branch, or onto new commits of its parent, must show only its own lines. The mock cannot show this; check it in the real app with a Lead thread that delegates two `worktree` children, commits made by hand in their worktrees, and `threads.Service/Changes` over the HTTP shim.
 - A child in its parent's folder must show no changes chip, since its read would give the parent's numbers.
 - The fold's rows mount only while it is open, so a closed fold has no child or subagent rows in the DOM.
 - A sleeping child has no step line and keeps its PR chip. It keeps its changes chip only while its worktree is on disk.
