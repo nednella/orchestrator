@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.18.1](https://github.com/nednella/orchestrator/compare/v0.18.0...v0.18.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **chat:** open the chat's images over the thread details card ([dcc8406](https://github.com/nednella/orchestrator/commit/dcc8406bb5d2d161fc83f41fc7954495640bbaac))
+* **chat:** show the Quote pill over the composer ([aceb341](https://github.com/nednella/orchestrator/commit/aceb3419b7f9f0d33e6affc1994cf6357109fb8c))
+* **ui:** show toasts over modals ([f9ad162](https://github.com/nednella/orchestrator/commit/f9ad1626f9e0fd7f922827ae5f583d32e87fda33))
+
 ## [0.18.0](https://github.com/nednella/orchestrator/compare/v0.17.2...v0.18.0) (2026-12-17)
 
 
