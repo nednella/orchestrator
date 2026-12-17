@@ -4,10 +4,10 @@ import { showTerminal, splitTerminal } from '../terminalSurface'
 import type { Action, ActionContext, Shortcut } from './types'
 
 export const NEW_TERMINAL_KEY: Shortcut = { key: 't' }
-export const SPLIT_TERMINAL_KEY: Shortcut = { key: 'd' }
 // The keys the terminal takes while it has the focus, in the place of the app's own on the same keys.
 export const NEW_TERMINAL_IN_TERMINAL_KEY: Shortcut = { key: 'n' }
-export const SPLIT_STACKED_KEY: Shortcut = { key: 'd', shift: true }
+export const SPLIT_TERMINAL_KEY: Shortcut = { key: 'd' }
+export const SPLIT_STACKED_KEY: Shortcut = { key: 'd', code: 'KeyD', alt: true }
 export const CLOSE_TERMINAL_KEY: Shortcut = { key: 'w' }
 
 export const shellActions = ({ a, layout }: ActionContext): Action[] => [
@@ -36,7 +36,7 @@ export const shellActions = ({ a, layout }: ActionContext): Action[] => [
   {
     id: 'split-terminal',
     label: 'Split terminal side by side',
-    shortcut: SPLIT_TERMINAL_KEY,
+    terminalShortcut: SPLIT_TERMINAL_KEY,
     run: () => splitTerminal(a, layout, 'row'),
   },
   {
