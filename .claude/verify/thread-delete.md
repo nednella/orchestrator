@@ -15,6 +15,7 @@ The real app in a browser, isolated as the README says. A child needs a parent t
 ## What goes wrong
 
 - A child that has just been put to sleep can still count as live for a second: read `DeletePlan` until `refused` is empty before you click Delete.
+- A toast must show over the confirm and its backdrop, as over every modal.
 - The mock (`npx vite`) refuses in `DeleteThread` and `DeletePlan` with its own copy of the sentence; check the real app for the Go side.
 - After a Delete, check `git branch` in the project: the app's stderr has `orchestrator: deleted the empty branch <b> at <oid>` for each branch it took. A throwaway project needs an `origin` (a bare repo is enough) so that `origin/main` exists.
 - A thread's own `TMPDIR` is too long for the test harness's sockets: run `go test` with `TMPDIR` in `/tmp`.
