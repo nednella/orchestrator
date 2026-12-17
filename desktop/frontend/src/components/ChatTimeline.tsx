@@ -1,6 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import type { Ref } from 'react'
+import { createPortal } from 'react-dom'
 import { ACCESS_LABEL } from '../access'
 import { useOrchestrator } from '../OrchestratorContext'
 import { authFailed, refusedCommand } from '../auth'
@@ -262,8 +263,8 @@ export function ChatTimeline({ id, items, folder, inset, endRef, onFollowing, on
       </div>
       <ChatMinimap scroller={scroller} lane={lane} items={items} rows={rows} total={total} onJump={scrollToItem} />
       <ChatQuoteButton onQuote={onQuote} />
-      {viewingMedia && <ChatMediaViewer thread={id} startId={viewingMedia} onClose={() => setViewingMedia(null)} />}
-      {viewing && <ImageViewer url={viewing} alt="Attached to the message" onClose={() => setViewing(null)} />}
+      {viewingMedia && createPortal(<ChatMediaViewer thread={id} startId={viewingMedia} onClose={() => setViewingMedia(null)} />, document.body)}
+      {viewing && createPortal(<ImageViewer url={viewing} alt="Attached to the message" onClose={() => setViewing(null)} />, document.body)}
     </div>
   )
 }

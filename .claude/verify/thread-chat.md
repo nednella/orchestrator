@@ -19,5 +19,6 @@ Click a thread in the left sidebar, such as `#444 checkout route`. Selecting it 
 - A scroll set from code fires a scroll event like a user's, so setting `scrollTop` up stops the follow.
 - Check all three themes.
 - The Quote pill is a `.chat-jump` too: find it by its text. It must show over the composer, the column grips and the minimap, and under a side panel opened over the thread. Drag-select a line, then wheel the chat so the line goes under the composer.
+- An image the chat opens must cover the whole window, the thread details card too, also from a side chat in a panel opened over the thread: its viewer lives under `body`.
 - To test how a user's markdown message shows, paste it: the composer's editor escapes some typed characters. Send `.ProseMirror` a `paste` event with the text, then press Enter.
 - A rail line that starts in empty space: a run of calls with no thought before it has no dot and no line.
