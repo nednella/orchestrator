@@ -45,8 +45,9 @@ export function ChatQuoteButton({ onQuote }: ChatQuoteButtonProps) {
   if (!current) return null
 
   return (
+    // Over the composer, the column grips and the minimap; under a side panel opened over the thread.
     <button
-      className="btn chat-jump fixed z-20 -translate-x-1/2 -translate-y-full"
+      className="btn chat-jump fixed z-23 -translate-x-1/2 -translate-y-full"
       style={{ left: current.x, top: current.y }}
       // A press must not clear the selection.
       onMouseDown={(e) => e.preventDefault()}
