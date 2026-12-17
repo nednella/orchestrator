@@ -2,7 +2,7 @@ import { Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useOrchestrator } from '../OrchestratorContext'
 import { formatShortcut, LIST_KEYS, useActions } from '../actions'
-import { CLOSE_TERMINAL_KEY, NEW_TERMINAL_IN_TERMINAL_KEY, SPLIT_STACKED_KEY } from '../actions/shell'
+import { CLOSE_TERMINAL_KEY, NEW_TERMINAL_IN_TERMINAL_KEY, SPLIT_STACKED_KEY, SPLIT_TERMINAL_KEY } from '../actions/shell'
 import type { Action } from '../actions'
 import { Keycap } from './Keycap'
 import { Overlay } from './Overlay'
@@ -17,9 +17,10 @@ const GROUPS: Group[] = [
   { title: 'Views', ids: ['digest', 'view-previous', 'view-next', 'zoom-in', 'zoom-out', 'zoom-reset'] },
   {
     title: 'Terminal',
-    ids: ['toggle-terminal', 'new-terminal', 'split-terminal'],
+    ids: ['toggle-terminal', 'new-terminal'],
     extra: [
       { id: 'terminal-new', label: 'New terminal, with a terminal in focus', keys: formatShortcut(NEW_TERMINAL_IN_TERMINAL_KEY) },
+      { id: 'terminal-side', label: 'Split terminal side by side, with a terminal in focus', keys: formatShortcut(SPLIT_TERMINAL_KEY) },
       { id: 'terminal-stacked', label: 'Split terminal stacked, with a terminal in focus', keys: formatShortcut(SPLIT_STACKED_KEY) },
       { id: 'terminal-close', label: 'Close terminal, with a terminal in focus', keys: formatShortcut(CLOSE_TERMINAL_KEY) },
       { id: 'shell-keys', label: 'Back to the chat', keys: 'Esc Esc' },
