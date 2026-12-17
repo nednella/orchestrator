@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.2](https://github.com/nednella/orchestrator/compare/v0.17.1...v0.17.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **threads:** count a thread's changes from the nearest fork point ([20e9cdd](https://github.com/nednella/orchestrator/commit/20e9cdd91e8b2b4a663940cbf977c3a1d1943b48))
+
 ## [0.17.1](https://github.com/nednella/orchestrator/compare/v0.17.0...v0.17.1) (2026-12-14)
 
 
