@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/nednella/orchestrator/compare/v0.17.2...v0.18.0) (2026-12-17)
+
+
+### Features
+
+* **ui:** split the terminal with ⌘D and ⌥⌘D only while it has the focus ([aab25a4](https://github.com/nednella/orchestrator/commit/aab25a40aa79393843d2138772663f505debe7b8))
+
 ## [0.17.2](https://github.com/nednella/orchestrator/compare/v0.17.1...v0.17.2) (2026-12-17)
 
 
