@@ -106,6 +106,7 @@ type Backend = {
   BrowserClose(id: string): Promise<void>
   Evidence(id: string): Promise<Evidence[]>
   DeleteEvidence(id: string, evidenceId: string): Promise<void>
+  DeleteAllEvidence(id: string): Promise<void>
   Digest(): Promise<Digest>
   RunDigest(): Promise<void>
   DigestToNote(itemId: string): Promise<Note>
@@ -166,7 +167,7 @@ const namespaces = {
   issues: ['Issues', 'StartIssue', 'MoveIssue', 'UndoMove', 'IssueDetail'],
   notes: ['AddNote', 'UpdateNote', 'SetNotePinned', 'SetNoteArchived', 'AddNoteImage', 'RemoveNoteImage', 'DeleteNote', 'NoteToIssue', 'NoteToThread'],
   stats: ['Ledger'],
-  evidence: ['Evidence', 'DeleteEvidence'],
+  evidence: ['Evidence', 'DeleteEvidence', 'DeleteAllEvidence'],
   browser: ['BrowserOpen', 'BrowserGoto', 'BrowserShow', 'BrowserState', 'BrowserScreenshot', 'BrowserClose'],
   digest: ['Digest', 'RunDigest', 'DigestToNote', 'DismissDigestItem'],
   update: ['AppVersion', 'UpdateState', 'CheckUpdate', 'DownloadUpdate', 'InstallUpdate', 'NewReleaseNotes', 'ReleaseNotes'],
@@ -320,6 +321,7 @@ export const api = {
   browserClose: (id: string) => backend.BrowserClose(id),
   evidence: (id: string) => backend.Evidence(id),
   deleteEvidence: (id: string, evidenceId: string) => backend.DeleteEvidence(id, evidenceId),
+  deleteAllEvidence: (id: string) => backend.DeleteAllEvidence(id),
   awake: () => backend.Awake(),
   settings: () => backend.Settings(),
   setTheme: (theme: ThemeSetting) => backend.SetTheme(theme),

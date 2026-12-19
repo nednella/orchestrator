@@ -1,6 +1,7 @@
-import { Bot, Check, User } from 'lucide-react'
+import { Bot, Check, Trash2, User } from 'lucide-react'
 import type { Evidence } from '../types'
 import { Ago } from './Ago'
+import { ChatActionButton } from './ChatActionButton'
 
 type EvidenceCardProps = {
   item: Evidence
@@ -8,9 +9,10 @@ type EvidenceCardProps = {
   selected: boolean
   onOpen(): void
   onToggle(): void
+  onDelete(): void
 }
 
-export function EvidenceCard({ item, selectable, selected, onOpen, onToggle }: EvidenceCardProps) {
+export function EvidenceCard({ item, selectable, selected, onOpen, onToggle, onDelete }: EvidenceCardProps) {
   const image = item.kind === 'image'
   const Source = item.source === 'agent' ? Bot : User
 
@@ -40,6 +42,13 @@ export function EvidenceCard({ item, selectable, selected, onOpen, onToggle }: E
           <span>{item.source === 'agent' ? 'Agent' : 'You'}</span>
           <span aria-hidden="true">·</span>
           <span><Ago at={item.at} /></span>
+          {!selectable && (
+            <span className="-my-1 ml-auto">
+              <ChatActionButton label="Delete" muted onClick={onDelete}>
+                <Trash2 size={14} aria-hidden="true" />
+              </ChatActionButton>
+            </span>
+          )}
         </p>
       </div>
     </article>
