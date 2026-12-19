@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log"
-	"strings"
 	"time"
 
 	"github.com/nednella/orchestrator/desktop/threads"
@@ -128,7 +127,7 @@ func (c *Commands) give(r report) {
 	}
 	if !given && c.claim(w, end, false) {
 		later := c.threads.Reported(r.child) > 0
-		text := threads.FromApp(prompts.ChildDone(c.threads.Title(r.child), r.child, outcomeText(t, asleep), t.reply, later, strings.HasSuffix(t.reply, cutMark)))
+		text := threads.FromApp(prompts.ChildDone(c.threads.Title(r.child), r.child, outcomeText(t, asleep), t.reply, c.notesOf(r.child, t), later))
 		if !c.sendResult(ctx, w, threads.Told{From: r.child, Text: text, Body: t.reply, Result: true}) {
 			return
 		}

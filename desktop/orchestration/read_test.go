@@ -1,8 +1,12 @@
 package orchestration_test
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -18,6 +22,8 @@ type readEntry struct {
 	From, Text string
 	Error      bool
 }
+
+var pngBytes, _ = base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
 
 type readPage struct {
 	Items  []readEntry
@@ -243,7 +249,7 @@ func TestReadChecksItsInput(t *testing.T) {
 	}
 	tests := []struct{ input, want string }{
 		{`{}`, "read needs the id of a thread"},
-		{`{"thread":"` + reader + `","view":"all"}`, `view is messages or activity, not "all"`},
+		{`{"thread":"` + reader + `","view":"all"}`, `view is messages, activity or media, not "all"`},
 		{`{"thread":"` + reader + `","limit":101}`, "limit is 1 to 100, not 101"},
 		{`{"thread":"` + reader + `","limit":-1}`, "limit is 1 to 100, not -1"},
 		{`{"thread":"main/zzzzzzzz"}`, "No thread main/zzzzzzzz"},
@@ -258,5 +264,48 @@ func TestReadChecksItsInput(t *testing.T) {
 	}
 	if p := readAs(t, h, reader, `{"thread":"`+reader+`"}`); p.Items == nil || p.Before != 0 {
 		t.Errorf("a thread's own empty chat = %+v, want no items and no before", p)
+	}
+}
+
+func TestReadListsTheMediaAThreadShowed(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	shower := threadWith(t, h, "Show it", thread.Supervised).ID
+	folder, err := h.Threads().ChatOf(shower)
+	if err != nil {
+		t.Fatal(err)
+	}
+	picture := filepath.Join(folder.Dir, "shot.png")
+	if err := os.WriteFile(picture, pngBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mustUse(t, h, shower, "show", fmt.Sprintf(`{"file":%q,"caption":"The list"}`, picture), nil)
+	mustUse(t, h, shower, "show", `{"text":"go test: ok","caption":"Checks"}`, nil)
+	reader := threadWith(t, h, "Read it", thread.Read).ID
+
+	var p struct {
+		Items []struct {
+			ID, Kind, From, Caption, File, Text string
+			At                                  int64
+		}
+		Before int64
+	}
+	mustUse(t, h, reader, "read", fmt.Sprintf(`{"thread":%q,"view":"media"}`, shower), &p)
+	if len(p.Items) != 2 || p.Before != 0 {
+		t.Fatalf("media = %+v, want the two items and no before", p)
+	}
+	image, text := p.Items[0], p.Items[1]
+	if image.Kind != "image" || image.Caption != "The list" || image.From != "agent" || image.Text != "" {
+		t.Errorf("the image = %+v", image)
+	}
+	if data, err := os.ReadFile(image.File); err != nil || !bytes.Equal(data, pngBytes) {
+		t.Errorf("the image's file %q holds %d bytes (%v), want the picture shown", image.File, len(data), err)
+	}
+	if text.Kind != "text" || text.Text != "go test: ok" || text.Caption != "Checks" || text.File != "" {
+		t.Errorf("the text card = %+v", text)
+	}
+	mustUse(t, h, reader, "read", fmt.Sprintf(`{"thread":%q,"view":"media","limit":1}`, shower), &p)
+	if len(p.Items) != 1 || p.Items[0].Kind != "text" || p.Before != p.Items[0].At {
+		t.Errorf("a page of one = %+v, want the newest item and its at as before", p)
 	}
 }

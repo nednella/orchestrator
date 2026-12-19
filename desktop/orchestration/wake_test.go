@@ -22,7 +22,7 @@ import (
 
 // resultText is the line of a child's result as the parent's Claude reads it.
 func resultText(title, child, outcome, result string, later bool) string {
-	return jsonText("APPLICATION_PROMPT: " + prompts.ChildDone(title, child, outcome, result, later, false))
+	return jsonText("APPLICATION_PROMPT: " + prompts.ChildDone(title, child, outcome, result, "", later))
 }
 
 // resultLines are the user lines the parent's stand-in claude read that hold a result of the child.
@@ -122,6 +122,22 @@ func TestChildResultWakesItsParent(t *testing.T) {
 	noMoreResults(t, h, parent, c, 1)
 	if !slices.ContainsFunc(logOf(t, h, parent), func(e chat.Event) bool { return e.Kind == chat.KindMessage }) {
 		t.Error("the parent did not reply to the result")
+	}
+}
+
+func TestChildResultNamesTheMediaOfItsTurn(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	parent := newThread(t, h, "Plan the release").ID
+	c := mustDelegate(t, h, parent, `{"task":"Check the page slow","title":"Check page","access":"supervised"}`).ID
+	apptest.Eventually(t, "the child's turn started", func() bool {
+		return slices.ContainsFunc(logOf(t, h, c), func(e chat.Event) bool { return e.Kind == chat.KindUser })
+	})
+	mustUse(t, h, c, "show", `{"text":"go test: ok","caption":"Checks"}`, nil)
+	apptest.Eventually(t, "the result in the parent's log", func() bool { return len(results(t, h, parent, c)) > 0 })
+	got := results(t, h, parent, c)[0]
+	if want := "done\n\nIn this turn it showed the owner:\n\n- text: Checks\n\n"; !strings.Contains(got.Text, want) || got.Body != "done" {
+		t.Errorf("the result is %q with the body %q, want the text to name the card and the body to be the bare reply", got.Text, got.Body)
 	}
 }
 

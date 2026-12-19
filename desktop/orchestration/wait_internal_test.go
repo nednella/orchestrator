@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nednella/orchestrator/desktop/evidence"
 	chatlog "github.com/nednella/orchestrator/internal/chat"
+	"github.com/nednella/orchestrator/internal/prompts"
 )
 
 func TestTurnInReadsTheLastTurn(t *testing.T) {
@@ -19,7 +21,7 @@ func TestTurnInReadsTheLastTurn(t *testing.T) {
 		return chatlog.Event{Kind: chatlog.KindMessage, ID: "msg-" + text, Text: text}
 	}
 	end := chatlog.Event{Kind: chatlog.KindTurnEnd}
-	long := strings.Repeat("é", 3000)
+	long := strings.Repeat("é", prompts.ResultMost+1)
 	for _, tc := range []struct {
 		name   string
 		events []chatlog.Event
@@ -29,7 +31,7 @@ func TestTurnInReadsTheLastTurn(t *testing.T) {
 		{"a turn that runs", []chatlog.Event{user("u1")}, turn{user: 1, outcome: outcomeCompleted}},
 		{"a turn that ended", []chatlog.Event{user("u1"), reply("first"), reply("done"), end}, turn{user: 1, end: 4, ended: true, outcome: outcomeCompleted, reply: "done"}},
 		{"a reply before the last message is not its", []chatlog.Event{user("u1"), reply("old"), end, user("u2"), end}, turn{user: 4, end: 5, ended: true, outcome: outcomeCompleted}},
-		{"a long reply is cut", []chatlog.Event{user("u1"), reply(long), end}, turn{user: 1, end: 3, ended: true, outcome: outcomeCompleted, reply: strings.Repeat("é", textMost) + cutMark}},
+		{"a long reply is cut", []chatlog.Event{user("u1"), reply(long), end}, turn{user: 1, end: 3, ended: true, outcome: outcomeCompleted, reply: strings.Repeat("é", prompts.ResultMost) + cutMark}},
 		{"a queued message waits", []chatlog.Event{user("u1"), {Kind: chatlog.KindQueued, ID: "q1"}, end}, turn{user: 1, end: 3, outcome: outcomeCompleted}},
 		{"a queued message taken in", []chatlog.Event{user("u1"), {Kind: chatlog.KindQueued, ID: "q1"}, end, user("q1"), reply("done"), end}, turn{user: 4, end: 6, ended: true, outcome: outcomeCompleted, reply: "done"}},
 		{"a queued message unsent", []chatlog.Event{user("u1"), {Kind: chatlog.KindQueued, ID: "q1"}, {Kind: chatlog.KindUnsent, ID: "q1"}, end}, turn{user: 1, end: 4, ended: true, outcome: outcomeCompleted}},
@@ -193,6 +195,58 @@ func TestThreadDeletedForgetsItsResults(t *testing.T) {
 			}
 			if got := slices.SortedFunc(maps.Keys(c.waiting), byName); !slices.Equal(got, tc.want) {
 				t.Errorf("waiting has %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+type fakeMedia []evidence.Evidence
+
+func (m fakeMedia) List(string) []evidence.Evidence { return m }
+func (fakeMedia) File(url string) string           { return "/data" + url }
+
+func TestNotesNameTheMediaOfTheTurn(t *testing.T) {
+	t.Parallel()
+	c := &Commands{media: fakeMedia{
+		{ID: "a", Kind: "image", URL: "/a.png", Caption: "Before the turn", At: 99},
+		{ID: "b", Kind: "image", URL: "/b.png", Caption: "After", At: 100},
+		{ID: "c", Kind: "text", Text: "go test: ok", Caption: "Checks", At: 150},
+	}}
+	for _, tc := range []struct {
+		name string
+		t    turn
+		want string
+	}{
+		{"nothing shown in the turn", turn{since: 200, reply: "done"}, ""},
+		{"media of the turn", turn{since: 100, reply: "done"}, prompts.MediaNotes("main/abcdefgh", []prompts.Shown{{Kind: "image", Caption: "After", File: "/data/b.png"}, {Kind: "text", Caption: "Checks"}})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := c.notesOf("main/abcdefgh", tc.t); got != tc.want {
+				t.Errorf("notesOf = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAnswerPutsTheNotesAfterWhatItSays(t *testing.T) {
+	t.Parallel()
+	c := &Commands{media: fakeMedia{{ID: "c", Kind: "text", Text: "go test: ok", Caption: "Checks", At: 150}}}
+	notes := prompts.MediaNotes("main/abcdefgh", []prompts.Shown{{Kind: "text", Caption: "Checks"}})
+	for _, tc := range []struct {
+		name    string
+		t       turn
+		outcome string
+		want    string
+	}{
+		{"a reply", turn{since: 100, reply: "done"}, outcomeCompleted, "done" + notes},
+		{"no reply", turn{since: 100}, outcomeCompleted, "Thread main/abcdefgh ended its turn with no reply." + notes},
+		{"a failed turn", turn{since: 100, reply: "half"}, outcomeFailed, "Thread main/abcdefgh's turn failed. Its last reply:\n\nhalf" + notes},
+		{"a deleted thread", turn{since: 100, reply: "done"}, outcomeDeleted, "Thread main/abcdefgh was deleted. Its last reply:\n\ndone"},
+		{"a running thread", turn{since: 100}, "", "Thread main/abcdefgh still runs."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := c.answer("main/abcdefgh", tc.t, tc.outcome).Text; got != tc.want {
+				t.Errorf("answer = %q, want %q", got, tc.want)
 			}
 		})
 	}
