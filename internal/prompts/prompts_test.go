@@ -24,7 +24,7 @@ func TestPromptsKeepTheirText(t *testing.T) {
 		{"access change", AccessChange("{note}", "{text}"), "088dd3fcc91874a1aaa0160b3521171aad9b93c6643a71407757e3f1d4e3be39"},
 		{"issue", Issue(42), "ea4ddd27e79814f2443addb311b319ff80b014a5f03b48b480ce3424190c32ba"},
 		{"fork", Fork("{title}"), "a71c570ca134236eb223adace70649cdfc97d0d7a8d752550a39181cf58bf1a5"},
-		{"child", Child("{parent}"), "92b1e69a9a5e18cdf46c1fa5d1283cf37785ee4db5af70b6c545407d5b3ede25"},
+		{"child", Child("{parent}"), "705f01d3635b846cd580a395b4673a7405832ff8b1f2b7d74c93873b9ae52a0b"},
 		{"delegated", Delegated("{parent}", "{task}"), "33d23894bfa78c17800aff168a9a33e918afdf8acc4edb07e492b01209e2c27a"},
 		{"from thread", FromThread("{title}", "{id}", "{text}"), "92c5efbfeb4efed58314ba6e8fbee1efdf2d9647e82d07e9c4aa456c4918011b"},
 		{"setup brief", SetupBrief(), "dbd7b8ad1607c2f8932c67d8a2a6b8a1b0b9716f0ae465e1a4d132bef9d484ae"},
@@ -32,9 +32,9 @@ func TestPromptsKeepTheirText(t *testing.T) {
 		{"pr update", PRUpdate(12, "{url}", PRNews{Comments: 2, Head: "{head}", FailedChecks: []string{"{names}"}, Conflict: true}), "8c26dfb224660d6d9e12bbf3c723c0736eff89a1182081ded68fff5467e1d72b"},
 		{"pr update of one comment", PRUpdate(12, "{url}", PRNews{Comments: 1}), "c7f9fd33499507b0f78726089179edfc11cd91308880c5fc56ce9d650ac964ae"},
 		{"denied without reason", DeniedWithoutReason(), "589c34db5ffac761f6d79cf17be4d888c8857cd2ebaff301343a4b4c863f132e"},
-		{"child done", ChildDone("{title}", "{id}", "{outcome}", "{result}", false, false), "ffb409488534b8efa4f2ff1cc348fe9b1f2931242082a4f95e37ad445865429a"},
-		{"child later", ChildDone("{title}", "{id}", "{outcome}", "{result}", true, false), "15bd641bbdaa4ae24ad04deb33cbcbaa0936ca7725666162af5c019af5793711"},
-		{"child cut", ChildDone("{title}", "{id}", "{outcome}", "", false, true), "684e2c488b02e6f98320414d950ec8b4372071ef27ab02910981c87da4dbb976"},
+		{"child done", ChildDone("{title}", "{id}", "{outcome}", "{result}", "", false), "ffb409488534b8efa4f2ff1cc348fe9b1f2931242082a4f95e37ad445865429a"},
+		{"child later", ChildDone("{title}", "{id}", "{outcome}", "{result}", "", true), "15bd641bbdaa4ae24ad04deb33cbcbaa0936ca7725666162af5c019af5793711"},
+		{"media notes", MediaNotes("{id}", []Shown{{"image", "{caption}", "{file}"}, {"text", "", ""}}), "49a2a710e1f613a96c98d313cd3cececb20eb20ab0843b54f1e9e554344944d7"},
 		{"side chat", SideChat("{title}", []SideChatTurn{{"{question}", "{answer}"}, {"{question}", ""}}), "52b509a9a53ccf709f363c434c0b9aee3b493aa8932cd4546e562ec02448284f"},
 	}
 	for _, tt := range tests {
@@ -99,28 +99,39 @@ func TestChildDoneSaysHowTheTurnEnded(t *testing.T) {
 	for _, tt := range []struct {
 		name           string
 		title, outcome string
-		result         string
-		later, cut     bool
+		reply, notes   string
+		later          bool
 		prefix, suffix string
-		has, hasNot    string
 	}{
-		{name: "completed", title: "Count \"the\"\nfiles", outcome: "completed", result: "12 files {id}",
-			prefix: "Task Count 'the' files in thread main/abcdefgh completed:\n\n", suffix: "\n\n12 files {id}", hasNot: "`read`"},
-		{name: "failed", title: "Count", outcome: "failed: API Error 500", result: "half done",
+		{name: "completed", title: "Count \"the\"\nfiles", outcome: "completed", reply: "12 files {id}",
+			prefix: "Task Count 'the' files in thread main/abcdefgh completed:\n\n", suffix: "\n\n12 files {id}"},
+		{name: "failed", title: "Count", outcome: "failed: API Error 500", reply: "half done",
 			prefix: "Task Count in thread main/abcdefgh failed: API Error 500:\n\n", suffix: "half done"},
 		{name: "no reply", title: "Count", outcome: "was stopped by the owner",
 			prefix: "Task Count in thread main/abcdefgh was stopped by the owner:\n\n", suffix: "It ended with no reply."},
-		{name: "cut", title: "Count", outcome: "completed", result: "a long … (cut)", cut: true,
-			has: "a long … (cut)\n\n", suffix: "Call `read` on thread main/abcdefgh for the rest."},
-		{name: "later", title: "Count", outcome: "completed", result: "13 files", later: true,
+		{name: "notes", title: "Count", outcome: "completed", reply: "12 files", notes: "\n\n{notes}",
+			prefix: "Task Count in thread main/abcdefgh completed:\n\n", suffix: "12 files\n\n{notes}"},
+		{name: "later", title: "Count", outcome: "completed", reply: "13 files", later: true,
 			prefix: "Task Count in thread main/abcdefgh ran a later turn, which completed. This is a new result, not a copy", suffix: ":\n\n13 files"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ChildDone(tt.title, "main/abcdefgh", tt.outcome, tt.result, tt.later, tt.cut)
-			if !strings.HasPrefix(got, tt.prefix) || !strings.HasSuffix(got, tt.suffix) || !strings.Contains(got, tt.has) || tt.hasNot != "" && strings.Contains(got, tt.hasNot) {
+			got := ChildDone(tt.title, "main/abcdefgh", tt.outcome, tt.reply, tt.notes, tt.later)
+			if !strings.HasPrefix(got, tt.prefix) || !strings.HasSuffix(got, tt.suffix) {
 				t.Errorf("ChildDone = %q", got)
 			}
 		})
+	}
+}
+
+func TestMediaNotesListWhatWasShown(t *testing.T) {
+	if got := MediaNotes("main/abcdefgh", nil); got != "" {
+		t.Errorf("MediaNotes of nothing = %q, want none", got)
+	}
+	got := MediaNotes("main/abcdefgh", []Shown{{Kind: "image", Caption: "Before:\n the list", File: "/data/e/1.png"}, {Kind: "text", Caption: "Checks"}})
+	for _, want := range []string{"\n\nIn this turn it showed the owner:\n\n- image: Before: the list (/data/e/1.png)\n- text: Checks\n\n", "`read` on thread main/abcdefgh with `view` `media`"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("MediaNotes = %q, without %q", got, want)
+		}
 	}
 }
 

@@ -139,7 +139,7 @@ func New(c Config, h Host, runner run.Runner, stream run.Streamer, claude run.En
 	proj := projects.NewService(c.Registry, sess, store, iss, runner, c.StateDir, h.PickDir, machine, ctx)
 	sessSvc := threads.NewService(sess, ctx)
 	a.router = control.New(sess)
-	a.tools = orchestration.NewCommands(sess, chats, a.router, ctx)
+	a.tools = orchestration.NewCommands(sess, chats, proofs, a.router, ctx)
 	chats.OnTurnEnd(a.tools.ChildTurnEnded)
 	sess.OnSlept(a.tools.ChildSlept)
 	sess.OnDelete(func(id string) {

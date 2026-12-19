@@ -11,6 +11,7 @@ import (
 
 	"github.com/nednella/orchestrator/desktop/chat"
 	"github.com/nednella/orchestrator/desktop/control"
+	"github.com/nednella/orchestrator/desktop/evidence"
 	"github.com/nednella/orchestrator/desktop/threads"
 	ctl "github.com/nednella/orchestrator/internal/control"
 	"github.com/nednella/orchestrator/internal/thread"
@@ -35,6 +36,12 @@ type Threads interface {
 	SettleIdle(id string) (bool, error)
 }
 
+// Media is the evidence each thread showed the owner.
+type Media interface {
+	List(id string) []evidence.Evidence
+	File(url string) string
+}
+
 // tool runs one orchestrator tool as the caller, the thread the call's token names.
 type tool func(ctx context.Context, caller string, req ctl.Request) (string, error)
 
@@ -42,6 +49,7 @@ type tool func(ctx context.Context, caller string, req ctl.Request) (string, err
 type Commands struct {
 	threads Threads
 	chats   *chat.Chats
+	media   Media
 	router  *control.Router
 	tools   map[string]tool
 
@@ -58,10 +66,10 @@ type Commands struct {
 	reportNext map[string]report // the next result to give for each of them, once the one in hand is given
 }
 
-// NewCommands answers the orchestrator tools as the threads s, and gives each child's result to its parent until the context
-// ctx gives ends.
-func NewCommands(s *threads.Threads, chats *chat.Chats, r *control.Router, ctx func() context.Context) *Commands {
-	c := &Commands{threads: s, chats: chats, router: r, waiting: map[waitOn]held{}, given: map[waitOn]givenBy{}, ctx: ctx, retryFirst: defaultRetryFirst, reporting: map[string]bool{}, reportNext: map[string]report{}}
+// NewCommands answers the orchestrator tools as the threads s, with the evidence m they showed, and gives each child's
+// result to its parent until the context ctx gives ends.
+func NewCommands(s *threads.Threads, chats *chat.Chats, m Media, r *control.Router, ctx func() context.Context) *Commands {
+	c := &Commands{threads: s, chats: chats, media: m, router: r, waiting: map[waitOn]held{}, given: map[waitOn]givenBy{}, ctx: ctx, retryFirst: defaultRetryFirst, reporting: map[string]bool{}, reportNext: map[string]report{}}
 	c.tools = map[string]tool{"delegate": c.delegate, "threads": c.list, "read": c.read, "send": c.send, "wait": c.wait, "stop": c.stop}
 	for name := range agentTools() {
 		c.tools[name] = c.agentTool(name)

@@ -48,8 +48,8 @@ func specs() []spec {
 		},` + noExtra + `}`, readOnly: true},
 		{name: "read", schema: `{"type":"object","properties":{
 			"thread":` + threadField + `,
-			"view":{"type":"string","enum":["messages","activity"],"description":"What to read. Default: messages."},
-			"before":{"type":"integer","description":"A sequence number: read the entries before it. Default: the newest."},
+			"view":{"type":"string","enum":["messages","activity","media"],"description":"What to read. Default: messages."},
+			"before":{"type":"integer","description":"A sequence number, or with media an item's at: read the entries before it. Default: the newest."},
 			"limit":{"type":"integer","minimum":1,"maximum":100,"description":"How many entries. Default: 20."}
 		},"required":["thread"],` + noExtra + `}`, readOnly: true},
 		{name: "send", schema: `{"type":"object","properties":{

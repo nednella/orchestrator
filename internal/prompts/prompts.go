@@ -56,8 +56,8 @@ var (
 	childDone string
 	//go:embed child-later.md
 	childLater string
-	//go:embed child-cut.md
-	childCut string
+	//go:embed child-media.md
+	childMedia string
 	//go:embed child-no-reply.md
 	childNoReply string
 	//go:embed handover.md
@@ -143,8 +143,12 @@ func Fork(title string) string { return strings.Replace(body(fork), "{title}", q
 // Child follows Base in the system prompt of a thread that the thread called parent
 // started with delegate: its first message is its task, and its last reply of each turn is its result.
 func Child(parent string) string {
-	return strings.Replace(body(child), "{parent}", quotable(parent), 1)
+	return strings.NewReplacer("{parent}", quotable(parent), "{most}", strconv.Itoa(ResultMost)).Replace(body(child))
 }
+
+// ResultMost is how many characters of a child's last reply its result gives. Child tells the child to keep its reply
+// under it.
+const ResultMost = 16000
 
 // Orchestrator follows Base in the system prompt of an orchestrator, in place of Read: it plans, delegates and
 // reviews, and its children get up to grant access.
@@ -166,21 +170,41 @@ func FromThread(title, id, text string) string {
 }
 
 // ChildDone tells a thread the result of a turn of its child, the thread of that id that does the task called title:
-// how the turn ended, as outcome says ("completed", "failed: <why>" or "was stopped by the owner"), and the child's last
-// reply, result. later marks a turn after the one whose result came first, so the result is not taken for a copy, and
-// cut a result cut short, which read gives whole.
-func ChildDone(title, id, outcome, result string, later, cut bool) string {
+// how the turn ended, as outcome says ("completed", "failed: <why>" or "was stopped by the owner"), the child's last
+// reply, and the notes that MediaNotes gives for it. later marks a turn after the one whose result came first, so the
+// result is not taken for a copy.
+func ChildDone(title, id, outcome, reply, notes string, later bool) string {
 	text := childDone
 	if later {
 		text = childLater
 	}
-	if result == "" {
-		result = body(childNoReply)
+	if reply == "" {
+		reply = body(childNoReply)
 	}
-	if cut {
-		result += "\n\n" + strings.Replace(body(childCut), "{id}", id, 1)
+	return strings.NewReplacer("{title}", quotable(title), "{id}", id, "{outcome}", outcome, "{result}", reply+notes).Replace(body(text))
+}
+
+// Shown is one item a thread showed the owner, as its result names it: its kind, image or text, its caption, and an
+// image's file.
+type Shown struct{ Kind, Caption, File string }
+
+// MediaNotes follow the last reply of the thread id where a result or a wait gives it: what the thread showed the
+// owner in its turn. They are "" when it showed nothing.
+func MediaNotes(id string, shown []Shown) string {
+	if len(shown) == 0 {
+		return ""
 	}
-	return strings.NewReplacer("{title}", quotable(title), "{id}", id, "{outcome}", outcome, "{result}", result).Replace(body(text))
+	items := make([]string, len(shown))
+	for i, s := range shown {
+		items[i] = "- " + s.Kind
+		if caption := strings.Join(strings.Fields(s.Caption), " "); caption != "" {
+			items[i] += ": " + caption
+		}
+		if s.File != "" {
+			items[i] += " (" + s.File + ")"
+		}
+	}
+	return "\n\n" + strings.NewReplacer("{id}", id, "{items}", strings.Join(items, "\n")).Replace(body(childMedia))
 }
 
 // quotable is a thread's title as a text may quote it. A title is the owner's to edit, and a thread may set its child's,

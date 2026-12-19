@@ -15,6 +15,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/threads"
 	chatlog "github.com/nednella/orchestrator/internal/chat"
 	ctl "github.com/nednella/orchestrator/internal/control"
+	"github.com/nednella/orchestrator/internal/prompts"
 )
 
 const (
@@ -285,9 +286,9 @@ func (c *Commands) waitFor(ctx context.Context, ch threads.Chat) waited {
 		t := c.turnOf(ch)
 		switch {
 		case !ch.Live || t.ran:
-			return answer(ch.ID, t, outcomeSettled)
+			return c.answer(ch.ID, t, outcomeSettled)
 		case t.ended && !c.threads.HoldsTold(ch.ID):
-			return answer(ch.ID, t, t.outcome)
+			return c.answer(ch.ID, t, t.outcome)
 		}
 		_, err := c.chats.AwaitTurn(ctx, ch.ID, t.newest)
 		switch {
@@ -295,13 +296,13 @@ func (c *Commands) waitFor(ctx context.Context, ch threads.Chat) waited {
 			t, runs, err := c.stillRuns(ch.ID)
 			switch {
 			case err != nil:
-				return answer(ch.ID, turn{}, outcomeDeleted)
+				return c.answer(ch.ID, turn{}, outcomeDeleted)
 			case runs:
-				return answer(ch.ID, t, "")
+				return c.answer(ch.ID, t, "")
 			}
-			return answer(ch.ID, t, outcomeSettled)
+			return c.answer(ch.ID, t, outcomeSettled)
 		case err != nil:
-			return answer(ch.ID, c.turnOf(ch), "")
+			return c.answer(ch.ID, c.turnOf(ch), "")
 		}
 	}
 }
@@ -319,7 +320,8 @@ type turn struct {
 	outcome string // completed, failed or stopped, once ended
 	reason  string // why a failed turn failed, as Claude said
 	stopper string // the thread that asked for the interrupt that stopped the turn, "" for the owner
-	reply   string // the agent's last reply after the last user message, cut as read cuts it
+	since   int64  // when the last user message came, which starts the last turn: 0 when none did
+	reply   string // the agent's last reply after the last user message, cut to prompts.ResultMost characters
 	ran     bool   // Claude exited after its last start: this run is over
 	settled bool   // that exit was the thread settling
 	byOwner bool   // the owner put the thread to sleep there
@@ -352,7 +354,7 @@ func turnIn(events []chatlog.Event) turn {
 		}
 		switch e.Kind {
 		case chatlog.KindUser:
-			user = e.Seq
+			user, t.since = e.Seq, e.At
 			delete(queued, e.ID)
 		case chatlog.KindQueued:
 			queued[e.ID] = true
@@ -388,7 +390,21 @@ func turnIn(events []chatlog.Event) turn {
 			t.reply = e.Text
 		}
 	}
+	t.reply = cut(t.reply, prompts.ResultMost)
 	return t
+}
+
+// notesOf are the notes on the last reply of the thread id in its turn t: what the thread showed the owner since the
+// turn started.
+func (c *Commands) notesOf(id string, t turn) string {
+	var shown []prompts.Shown
+	for _, e := range c.media.List(id) {
+		if e.At >= t.since {
+			m := c.mediumOf(e)
+			shown = append(shown, prompts.Shown{Kind: m.Kind, Caption: m.Caption, File: m.File})
+		}
+	}
+	return prompts.MediaNotes(id, shown)
 }
 
 // result is the seq that ends the last turn as its result: its turn_end, or the exit of a thread put to sleep before
@@ -403,8 +419,9 @@ func (t turn) result() int64 {
 	return 0
 }
 
-// answer is the slice's answer for the thread id with its turn t and the outcome, "" while it runs.
-func answer(id string, t turn, outcome string) waited {
+// answer is the slice's answer for the thread id with its turn t and the outcome, "" while it runs. A turn that is
+// over gives its last reply with the notes on it.
+func (c *Commands) answer(id string, t turn, outcome string) waited {
 	w := waited{Done: outcome != "", end: t.result()}
 	var head string
 	switch outcome {
@@ -416,7 +433,7 @@ func answer(id string, t turn, outcome string) waited {
 		return w
 	case outcomeCompleted:
 		if t.reply != "" {
-			w.Text = t.reply
+			w.Text = t.reply + c.notesOf(id, t)
 			return w
 		}
 		head = fmt.Sprintf("Thread %s ended its turn with no reply.", id)
@@ -438,6 +455,9 @@ func answer(id string, t turn, outcome string) waited {
 	w.Text = head
 	if t.reply != "" {
 		w.Text += " Its last reply:\n\n" + t.reply
+	}
+	if outcome != outcomeDeleted {
+		w.Text += c.notesOf(id, t)
 	}
 	return w
 }
