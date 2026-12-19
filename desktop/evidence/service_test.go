@@ -94,12 +94,29 @@ func TestShowFilesEvidence(t *testing.T) {
 		if err := h.DeleteEvidence(s.ID, items[0].ID); err != nil || len(h.Evidence(s.ID)) != 2 {
 			t.Errorf("DeleteEvidence: %v", err)
 		}
+		picture := filepath.Join(dir, "again.png")
+		if err := os.WriteFile(picture, onePixelPNG, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if resp := show([]string{picture}, nil); !resp.OK {
+			t.Fatalf("show again = %+v", resp)
+		}
+		again := h.Evidence(s.ID)[2]
 		if err := h.SettleThread(s.ID); err != nil {
 			t.Fatal(err)
 		}
 		eventually(t, "the thread to show as settled", func() bool { got, _ := h.Thread(s.ID); return got.State == "settled" })
-		if len(h.Evidence(s.ID)) != 2 {
+		if len(h.Evidence(s.ID)) != 3 {
 			t.Error("evidence went with the ended thread")
+		}
+		h.DeleteAllEvidence(s.ID)
+		if got := h.Evidence(s.ID); len(got) != 0 {
+			t.Errorf("after DeleteAllEvidence the thread has %+v", got)
+		}
+		rec := httptest.NewRecorder()
+		h.App.Media().ServeHTTP(rec, httptest.NewRequest("GET", again.URL, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s after DeleteAllEvidence = %d, want the picture gone", again.URL, rec.Code)
 		}
 		if err := h.DeleteThread(s.ID, false); err != nil {
 			t.Fatal(err)
