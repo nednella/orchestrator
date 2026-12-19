@@ -1675,8 +1675,14 @@
     -webkit-line-clamp: 3;
   }
 
+  /* Opaque, since the chat's text scrolls under it. */
   .chat-jump {
+    background: var(--bg-composer);
     box-shadow: var(--shadow-popup);
+  }
+
+  .chat-jump:hover:not(:disabled) {
+    background: linear-gradient(var(--bg-segment-on), var(--bg-segment-on)) var(--bg-composer);
   }
 
   /* Page background the chat shows through, for what floats over it. */
