@@ -53,6 +53,12 @@ func (s *Service) DeleteEvidence(id, evidenceID string) error {
 	return err
 }
 
+// DeleteAllEvidence removes everything the thread showed, its pictures with it.
+func (s *Service) DeleteAllEvidence(id string) {
+	s.store.Purge(id)
+	s.changes.Changed(s.store, id, false)
+}
+
 // Changed tells the front end that a thread's evidence changed; an agent's new evidence also raises the thread.
 func (c Changes) Changed(store *Store, id string, byAgent bool) {
 	c.Emit("evidence", map[string]any{"id": id, "items": store.List(id)})

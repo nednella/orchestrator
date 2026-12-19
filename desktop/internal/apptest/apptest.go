@@ -1792,6 +1792,7 @@ func (h *Harness) Evidence(id string) []evidence.Evidence { return h.evidence.Ev
 func (h *Harness) DeleteEvidence(id, evidenceID string) error {
 	return h.evidence.DeleteEvidence(id, evidenceID)
 }
+func (h *Harness) DeleteAllEvidence(id string) { h.evidence.DeleteAllEvidence(id) }
 
 func (h *Harness) BrowserOpen(id, url string) (browser.BrowserState, error) {
 	return h.browser.BrowserOpen(id, url)
