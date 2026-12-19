@@ -785,13 +785,25 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
     }
   }, [threads, dismissToast])
 
+  // The open thread's Media view and its children's result cards show what it and its descendants showed, so their
+  // evidence loads with it; a descendant that showed nothing has no items to load.
+  const loadingEvidence = useRef(new Set<string>())
   useEffect(() => {
-    if (!selectedId || evidence[selectedId]) return
-    report(async () => {
-      const items = await api.evidence(selectedId)
-      setEvidence((map) => (map[selectedId] ? map : { ...map, [selectedId]: items }))
-    })
-  }, [selectedId, evidence, report])
+    if (!selectedId) return
+    const family = [selectedId, ...descendantsOf(selectedId, threads).filter((t) => t.evidence > 0).map((t) => t.id)]
+    for (const id of family) {
+      if (evidence[id] || loadingEvidence.current.has(id)) continue
+      loadingEvidence.current.add(id)
+      report(async () => {
+        try {
+          const items = await api.evidence(id)
+          setEvidence((map) => (map[id] ? map : { ...map, [id]: items }))
+        } finally {
+          loadingEvidence.current.delete(id)
+        }
+      })
+    }
+  }, [selectedId, threads, evidence, report])
 
   const loadBrowserState = useCallback(
     async (id: string) => {

@@ -1092,6 +1092,14 @@ export function createMock(params: URLSearchParams) {
   }
   const second = threads.find((s) => s.issue === 326)
   if (second) addEvidence(second, { kind: 'text', url: '', text: 'Totals are summed in cents and formatted once. Rounding each line drifted by a cent on large carts.', caption: 'Why cents', source: 'agent' }, Date.now() - 30 * minute)
+  // The lead's children show what they found, so the lead's result cards and Media view hold it.
+  const notesCheck = threads.find((s) => s.title === 'Check the notes sync for the same race')
+  if (notesCheck && driven) {
+    addEvidence(notesCheck, { kind: 'image', url: capture(driven.id), text: '', caption: 'Notes sync test: 200 runs side by side', source: 'agent' }, Date.now() - 9 * minute)
+    addEvidence(notesCheck, { kind: 'text', url: '', text: 'notes-sync: 200 passed, 0 failed\nlongest run: 41 ms', caption: 'Notes sync runs', source: 'agent' }, Date.now() - 8.5 * minute)
+  }
+  const retryChild = threads.find((s) => s.title === 'Retry the flaky checkout test')
+  if (retryChild) addEvidence(retryChild, { kind: 'text', url: '', text: 'go test -race ./checkout/...\nWARNING: DATA RACE in cart.Total', caption: 'Race detector output', source: 'agent' }, Date.now() - 4 * minute)
 
   const seedDigest = (): DigestItem[] => {
     const now = Date.now()
@@ -1834,6 +1842,13 @@ export function createMock(params: URLSearchParams) {
       s.evidence = items.length
       publish()
       emit('evidence', { id, items })
+    },
+    DeleteAllEvidence: async (id: string) => {
+      const s = find(id)
+      evidence.set(id, [])
+      s.evidence = 0
+      publish()
+      emit('evidence', { id, items: [] })
     },
     Digest: async () => ({ ...digest, items: digest.items.map((i) => ({ ...i })) }),
     RunDigest: async () => {

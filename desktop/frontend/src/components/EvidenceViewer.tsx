@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useOrchestrator } from '../OrchestratorContext'
 import { api } from '../api'
 import { confirmed } from '../confirm'
-import type { Evidence } from '../types'
+import type { ThreadMedia } from '../mediaFamily'
 import { Ago } from './Ago'
 import { ChatActionButton } from './ChatActionButton'
 import { ViewerBar } from './ViewerBar'
@@ -11,14 +11,14 @@ import { FIT, ZOOM_STEP, ZoomableImage, zoomTo, type ImageView } from './Zoomabl
 
 const DELETE_EVIDENCE = { title: 'Delete this media?', confirm: 'Delete', tone: 'danger' } as const
 
+// items name the thread that showed each, which may be a descendant of the thread open.
 type EvidenceViewerProps = {
-  threadId: string
-  items: Evidence[]
+  items: ThreadMedia[]
   startId: string
   onClose(): void
 }
 
-export function EvidenceViewer({ threadId, items, startId, onClose }: EvidenceViewerProps) {
+export function EvidenceViewer({ items, startId, onClose }: EvidenceViewerProps) {
   const { report } = useOrchestrator('report')
   const root = useRef<HTMLDivElement>(null)
   const [id, setId] = useState(startId)
@@ -45,7 +45,7 @@ export function EvidenceViewer({ threadId, items, startId, onClose }: EvidenceVi
     const next = items[at + 1] ?? items[at - 1]
     setView(FIT)
     if (next) setId(next.id)
-    return api.deleteEvidence(threadId, item.id)
+    return api.deleteEvidence(item.thread, item.id)
   }
 
   return (

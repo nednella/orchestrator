@@ -1,19 +1,22 @@
 import { Folder, GitBranch } from 'lucide-react'
-import { memo, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { ACCESS_HINT, ACCESS_LABEL } from '../access'
 import { useOrchestrator, useOrchestratorSelector } from '../OrchestratorContext'
 import { childFacts } from '../childCards'
+import { turnMedia } from '../mediaFamily'
 import type { ChildFacts } from '../childCards'
 import { STATE_LABEL } from '../stateMeta'
 import type { Point } from '../useFloatingAt'
+import { ChatChildMedia } from './ChatChildMedia'
 import { ChatMarkdown } from './ChatMarkdown'
 import { ChildMenu } from './ChildMenu'
 import { StateDot } from './StateDot'
 
 // id is the child's thread, '' while the call that starts it runs; title is what the call named it, for a child the
-// threads list does not hold. result is the child's result, for the card that shows it.
-type ChatChildCardProps = { id: string; title: string; result?: string }
+// threads list does not hold. result is the child's result, for the card that shows it, with the media the child
+// showed in that turn: after since, when its result before came, up to until, when this one came.
+type ChatChildCardProps = { id: string; title: string; result?: string; since?: number; until?: number; onOpenImage?(thread: string, id: string): void }
 
 const isMenuKey = (e: KeyboardEvent) => e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')
 
@@ -21,7 +24,7 @@ const isMenuKey = (e: KeyboardEvent) => e.key === 'ContextMenu' || (e.shiftKey &
 // this card and nothing else of the chat. A click on the card, but not in its result, opens the child; the card's line
 // is the button that does it from the keyboard, so nothing interactive nests in another. Its actions are in its
 // right-click menu.
-export const ChatChildCard = memo(function ChatChildCard({ id, title, result }: ChatChildCardProps) {
+export const ChatChildCard = memo(function ChatChildCard({ id, title, result, since = 0, until = 0, onOpenImage }: ChatChildCardProps) {
   const a = useOrchestrator('select')
   const child = useOrchestratorSelector((s) => (id ? s.threads.find((x) => x.id === id) : undefined))
   const parentProject = useOrchestratorSelector((s) => s.threads.find((x) => x.id === child?.parent)?.project ?? '')
@@ -29,6 +32,8 @@ export const ChatChildCard = memo(function ChatChildCard({ id, title, result }: 
   const projectName = useOrchestratorSelector((s) => s.projects.find((p) => p.key === facts.project)?.name ?? facts.project)
   const [menuAt, setMenuAt] = useState<Point | null>(null)
   const card = useRef<HTMLDivElement>(null)
+  const shown = useOrchestratorSelector((s) => (result !== undefined && id ? s.evidence[id] : undefined))
+  const media = useMemo(() => turnMedia(shown, since, until), [shown, since, until])
 
   const open = () => child && a.select(child.id)
   const onKeyDown = (e: KeyboardEvent) => {
@@ -72,7 +77,12 @@ export const ChatChildCard = memo(function ChatChildCard({ id, title, result }: 
             </span>
           </div>
         )}
-        {result && <ChildResult text={result} />}
+        {(result || media.length > 0) && (
+          <div className="flex cursor-auto flex-col gap-2 border-t border-line pt-2" onClick={(e) => e.stopPropagation()}>
+            {result && <ChildResult text={result} />}
+            {media.length > 0 && onOpenImage && <ChatChildMedia child={id} items={media} onOpenImage={onOpenImage} />}
+          </div>
+        )}
       </div>
       {menuAt && child && <ChildMenu child={child} at={menuAt} onClose={() => setMenuAt(null)} />}
     </div>
@@ -125,7 +135,7 @@ function ChildResult({ text }: ChildResultProps) {
   }, [text, full])
 
   return (
-    <div className="flex cursor-auto flex-col items-start gap-1 border-t border-line pt-2" onClick={(e) => e.stopPropagation()}>
+    <div className="flex flex-col items-start gap-1">
       <div ref={body} className={`w-full text-ink select-text ${full ? '' : 'line-clamp-3'}`}>
         <ChatMarkdown text={text} />
       </div>

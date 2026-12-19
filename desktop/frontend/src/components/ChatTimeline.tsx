@@ -10,6 +10,7 @@ import { jumpIndex } from '../chatJump'
 import { jumpOffset } from '../chatMinimap'
 import { ANCHOR_SLACK, followScroll, keepScroll, keptScroll, stillFollows } from '../chatScroll'
 import type { ChildItem, TimelineItem } from '../chatTimeline'
+import { resultSince } from '../mediaFamily'
 import { useChatJump } from '../useChatJump'
 import { ChatAgentRow } from './ChatAgentRow'
 import { ChatApprovalCard } from './ChatApprovalCard'
@@ -63,7 +64,7 @@ type ChatTimelineProps = {
 
 // rowOf gives each row only the plain values it shows, so that a memoised row renders again only when they change:
 // the timeline is built anew on every streamed delta, and only the streaming reply's text is new.
-function rowOf(items: TimelineItem[], index: number, thread: string, folder: string, onReply: (text: string) => void, onFork: ((at: string, draft: string) => Promise<void>) | undefined, onOpenImage: (url: string) => void, onOpenMedia: (id: string) => void, onOpenThread: (id: string) => void, edit?: ChatEdit) {
+function rowOf(items: TimelineItem[], index: number, thread: string, folder: string, onReply: (text: string) => void, onFork: ((at: string, draft: string) => Promise<void>) | undefined, onOpenImage: (url: string) => void, onOpenMedia: (thread: string, id: string) => void, onOpenThread: (id: string) => void, edit?: ChatEdit) {
   const item = items[index]
   switch (item.kind) {
     case 'user':
@@ -144,7 +145,7 @@ function rowOf(items: TimelineItem[], index: number, thread: string, folder: str
       return <ChatLineageDivider parent={item.title} onOpenParent={() => onOpenThread(item.parent)} />
     case 'childResult': {
       const title = items.find((i): i is ChildItem => i.kind === 'child' && i.child === item.child)?.title ?? 'Child thread'
-      return <ChatChildCard id={item.child} title={title} result={item.text} />
+      return <ChatChildCard id={item.child} title={title} result={item.text} since={resultSince(items, index)} until={item.at} onOpenImage={onOpenMedia} />
     }
     case 'childAsk':
       return <ChatChildAsk id={item.child} />
@@ -164,7 +165,8 @@ export function ChatTimeline({ id, items, folder, inset, endRef, onFollowing, on
   const lastTop = useRef(0)
   // A row is moved into place with a transform, which would hold a fixed overlay inside it.
   const [viewing, setViewing] = useState<string | null>(null)
-  const [viewingMedia, setViewingMedia] = useState<string | null>(null)
+  const [viewingMedia, setViewingMedia] = useState<{ thread: string; id: string } | null>(null)
+  const openMedia = useCallback((thread: string, id: string) => setViewingMedia({ thread, id }), [])
 
   const virtualizer = useVirtualizer({
     count: items.length,
@@ -256,14 +258,14 @@ export function ChatTimeline({ id, items, folder, inset, endRef, onFollowing, on
         <div ref={lane} className="chat-column relative" style={{ height: total }}>
           {virtualizer.getVirtualItems().map((row) => (
             <div key={row.key} data-index={row.index} data-marked={row.key === marked || undefined} ref={virtualizer.measureElement} className={`absolute top-0 left-0 w-full ${headsSteps(items, row.index) ? '' : 'pb-5'}`} style={{ transform: `translateY(${row.start}px)` }}>
-              {rowOf(items, row.index, id, folder, onReply, onFork, setViewing, setViewingMedia, select, edit)}
+              {rowOf(items, row.index, id, folder, onReply, onFork, setViewing, openMedia, select, edit)}
             </div>
           ))}
         </div>
       </div>
       <ChatMinimap scroller={scroller} lane={lane} items={items} rows={rows} total={total} onJump={scrollToItem} />
       <ChatQuoteButton onQuote={onQuote} />
-      {viewingMedia && createPortal(<ChatMediaViewer thread={id} startId={viewingMedia} onClose={() => setViewingMedia(null)} />, document.body)}
+      {viewingMedia && createPortal(<ChatMediaViewer thread={viewingMedia.thread} startId={viewingMedia.id} onClose={() => setViewingMedia(null)} />, document.body)}
       {viewing && createPortal(<ImageViewer url={viewing} alt="Attached to the message" onClose={() => setViewing(null)} />, document.body)}
     </div>
   )
