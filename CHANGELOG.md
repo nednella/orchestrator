@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.19.0](https://github.com/nednella/orchestrator/compare/v0.18.1...v0.19.0) (2026-12-19)
+
+
+### Features
+
+* **evidence:** delete all the media a thread showed ([73e3037](https://github.com/nednella/orchestrator/commit/73e3037446546216e443f64c94758fdbb8029718))
+* **orchestration:** give a parent its child's whole result and the media it showed ([ba739c9](https://github.com/nednella/orchestrator/commit/ba739c90c6f4918e9d903ae7cd77cc980df17fca))
+* **ui:** show a parent its children's media, with delete ([6040f9c](https://github.com/nednella/orchestrator/commit/6040f9c52a968d8782ba12622f49f295258085b8))
+
+
+### Bug Fixes
+
+* **chat:** give the Quote pill an opaque background ([2824f61](https://github.com/nednella/orchestrator/commit/2824f61b98662f5e522b8c221d8d7c28df725f9e))
+
 ## [0.18.1](https://github.com/nednella/orchestrator/compare/v0.18.0...v0.18.1) (2026-12-17)
 
 
