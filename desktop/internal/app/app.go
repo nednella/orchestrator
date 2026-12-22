@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"path/filepath"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/control"
 	"github.com/nednella/orchestrator/desktop/digest"
 	"github.com/nednella/orchestrator/desktop/evidence"
+	"github.com/nednella/orchestrator/desktop/github"
 	"github.com/nednella/orchestrator/desktop/internal/media"
 	"github.com/nednella/orchestrator/desktop/internal/network"
 	"github.com/nednella/orchestrator/desktop/internal/run"
@@ -72,6 +74,7 @@ type App struct {
 	registry   *projects.Registry
 	agents     agent.Registry
 	issues     *issues.Issues
+	github     *github.Gateway
 	warn       *warn.Warnings
 	media      http.Handler
 	assets     http.Handler
@@ -89,7 +92,8 @@ func New(c Config, h Host, runner run.Runner, stream run.Streamer, claude run.En
 		return context.Background()
 	}
 	watch := network.New(h.Emit)
-	runner = watch.Runner(runner)
+	hub := github.New(github.Options{Run: runner, Env: c.Env, Token: c.GitHubToken, StateDir: c.StateDir, Emit: h.Emit})
+	runner, stream = hub.Runner(watch.Runner(runner)), hub.Streamer(stream)
 	events := stats.NewLog(c.DataDir, c.Machine)
 	proofs := evidence.New(c.DataDir, events)
 	browsers := browser.New(c.LocalDir, h.Emit, c.Env)
@@ -98,14 +102,14 @@ func New(c Config, h Host, runner run.Runner, stream run.Streamer, claude run.En
 	sess := threads.New(threads.Options{
 		Tmux: c.Tmux, Agents: c.Agents, Binary: c.Binary, StateDir: c.StateDir, LocalDir: c.LocalDir, Projects: c.Registry,
 		Current: c.Project, Emit: h.Emit, Run: runner, Stream: stream, Activity: events, CloseTerminal: terms.Close, Evidence: proofs, Browsers: browsers,
-		Awake: stayAwake, KeepAwake: c.Registry.KeepsAwake, EditorApp: c.Registry.EditorApp, ThreadPlace: c.Registry.ThreadPlace,
+		GitHub: hub, Awake: stayAwake, KeepAwake: c.Registry.KeepsAwake, EditorApp: c.Registry.EditorApp, ThreadPlace: c.Registry.ThreadPlace,
 	})
 	chats := chat.New(sess, c.LocalDir, h.Emit)
 	a.limits = limits.New(sess, host.Usage, limits.Exec(c.Env), filepath.Join(c.StateDir, "usage-probe"), h.Emit)
 	chats.OnRateLimit(a.limits.Seen)
 	iss := issues.New(runner, sess, h.Emit)
 	sess.Hook(iss.CachedRepo, iss.Emit, iss)
-	a.registry, a.issues, a.warn, a.agents = c.Registry, iss, warn.New(h.Emit), c.Agents
+	a.registry, a.issues, a.github, a.warn, a.agents = c.Registry, iss, hub, warn.New(h.Emit), c.Agents
 	store := notes.New(c.DataDir)
 	a.threads, a.chats, a.terms, a.notes, a.evidence, a.events, a.stateDir = sess, chats, terms, store, proofs, events, c.StateDir
 	a.browsers, a.awake = browsers, stayAwake
@@ -138,6 +142,12 @@ func New(c Config, h Host, runner run.Runner, stream run.Streamer, claude run.En
 	}
 	proj := projects.NewService(c.Registry, sess, store, iss, runner, c.StateDir, h.PickDir, machine, ctx)
 	sessSvc := threads.NewService(sess, ctx)
+	// What the app could not read while it had no token is read again once one comes.
+	hub.Hook(sess.AccessOf, func() {
+		a.lookUpRepos(ctx())
+		iss.Reload(ctx(), sess.Current())
+		sessSvc.RefreshPRs()
+	})
 	a.router = control.New(sess)
 	a.tools = orchestration.NewCommands(sess, chats, proofs, a.router, ctx)
 	chats.OnTurnEnd(a.tools.ChildTurnEnded)
@@ -168,6 +178,7 @@ func New(c Config, h Host, runner run.Runner, stream run.Streamer, claude run.En
 		chat.NewService(chats, runner, c.Registry.Dir, ctx),
 		terminal.NewService(terms),
 		issues.NewService(iss, ctx),
+		github.NewService(hub, ctx),
 		notes.NewService(store, sess, sess, iss, events, runner, h.Emit, ctx),
 		evidence.NewService(proofs, changes),
 		browser.NewService(browsers, proofs, changes, ctx),
@@ -201,6 +212,10 @@ func (a *App) Start(ctx context.Context) error {
 		a.warn.Report("config", err.Error())
 	}
 	go a.events.Load()
+	// Before the threads, which get their way to GitHub from it.
+	if err := a.github.Start(ctx); err != nil {
+		log.Printf("orchestrator: gh and git cannot reach GitHub: %v", err)
+	}
 	if err := a.threads.Run(ctx); err != nil {
 		return err
 	}
@@ -267,6 +282,7 @@ func (a *App) Stop() {
 	a.awake.Hold(false)
 	a.threads.Stop()
 	a.router.Close()
+	a.github.Stop()
 }
 
 // Media serves the pictures of notes, evidence and chats under /media/<project key>/<folder>/.
@@ -286,6 +302,9 @@ func (a *App) Tools() *orchestration.Commands { return a.tools }
 
 // Threads is the thread list, for tests and wiring.
 func (a *App) Threads() *threads.Threads { return a.threads }
+
+// GitHub is the gateway to GitHub, for tests.
+func (a *App) GitHub() *github.Gateway { return a.github }
 
 // Notes is the notes store, for tests.
 func (a *App) Notes() *notes.Notes { return a.notes }

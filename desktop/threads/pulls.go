@@ -3,11 +3,13 @@ package threads
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
 	"time"
 
+	"github.com/nednella/orchestrator/desktop/github"
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/util"
 )
@@ -88,14 +90,21 @@ func (l *Lifecycle) openPulls(ctx context.Context, proj project.Project) RepoPul
 	case !kept.failedAt.IsZero() && l.now().Sub(kept.failedAt) < pullsBackoff:
 		failed = pullsFailed
 	case !ok || l.now().Sub(kept.at) > pullsFresh:
-		repo := l.repos.Repo(ctx, proj.Dir)
+		repo, err := l.repos.FindRepo(ctx, proj.Dir)
+		if err != nil {
+			return RepoPulls{Pulls: []RepoPull{}, Error: err.Error()}
+		}
 		if repo == "" {
 			return RepoPulls{Pulls: []RepoPull{}, Error: "This project has no GitHub repository."}
 		}
 		l.mu.Lock()
 		keepETag := !l.polling[key]
 		l.mu.Unlock()
-		if _, _, err := l.listPulls(ctx, proj, repo, keepETag); err != nil {
+		_, _, err = l.listPulls(ctx, proj, repo, keepETag)
+		switch {
+		case errors.Is(err, github.ErrNotConnected):
+			failed = err.Error()
+		case err != nil:
 			fmt.Fprintf(os.Stderr, "orchestrator: %v\n", err)
 			failed = pullsFailed
 			l.mu.Lock()

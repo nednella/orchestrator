@@ -34,7 +34,7 @@ func TestSettleClosesNoTerminal(t *testing.T) {
 	var closed []string
 	s := New(Options{
 		Tmux: tmux, LocalDir: t.TempDir(), StateDir: t.TempDir(), Run: noCommands, Projects: fixedProjects{proj}, Current: proj,
-		Activity: noActivity{}, Browsers: fakeBrowsers{}, Evidence: noEvidence{}, Emit: func(string, any) {},
+		Activity: noActivity{}, Browsers: fakeBrowsers{}, Evidence: noEvidence{}, GitHub: noGitHub{}, Emit: func(string, any) {},
 		CloseTerminal: func(id string) { closed = append(closed, id) },
 	})
 	name := thread.Name{Project: "p", Token: "abcdefgh"}

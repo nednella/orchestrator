@@ -18,7 +18,7 @@ import (
 // continues the conversation up to there under a new id. Access is what the agent may do without asking. Prompt is
 // the text orchestrator adds to the agent's system prompt. Browser says the thread drives its browser tab with
 // agent-browser. TmpDir is the thread's own temp folder. MCPConfig is the file that starts the orchestrator tools' server
-// with the thread's token, "" for none.
+// with the thread's token, "" for none. ShellFile is a script the agent's shell runs before each command, "" for none.
 type Launch struct {
 	Model, Effort, Resume string
 	ForkAt                string
@@ -28,6 +28,7 @@ type Launch struct {
 	Prompt                string
 	TmpDir                string
 	MCPConfig             string
+	ShellFile             string
 }
 
 // Provider is one agent CLI as orchestrator runs it: the command and environment a thread starts with, and the way its
