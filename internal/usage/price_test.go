@@ -14,8 +14,10 @@ func TestPriceOfEachModel(t *testing.T) {
 		{"claude-mythos-5-1", price{10, 50, 0.25}},
 		{"claude-fable-5", price{10, 50, 1}},
 		{"claude-mythos-5", price{10, 50, 1}},
+		{"claude-sonnet-5-6", price{2, 10, 0.1}},
 		{"claude-sonnet-5-5", price{2, 10, 0.1}},
 		{"claude-sonnet-5", price{2, 10, 0.2}},
+		{"claude-opus-5-6", price{4, 20, 0.2}},
 		{"claude-opus-5-5", price{4, 20, 0.2}},
 		{Haiku, price{0.1, 0.5, 0.01}},
 	}
