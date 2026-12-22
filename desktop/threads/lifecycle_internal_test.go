@@ -541,3 +541,24 @@ func TestDropEmptyBranchOnlyForADeletesEmptyBranch(t *testing.T) {
 		})
 	}
 }
+
+// A fine-grained token cannot read checks, and gh then gives nothing of the pull request.
+func TestAPullRequestShowsWithoutChecksTheTokenCannotRead(t *testing.T) {
+	var fields []string
+	gh := func(_ context.Context, _, _ string, args ...string) ([]byte, error) {
+		if args[0] == "api" {
+			return []byte("me"), nil
+		}
+		asked := args[slices.Index(args, "--json")+1]
+		fields = append(fields, asked)
+		if strings.Contains(asked, "statusCheckRollup") {
+			return nil, errors.New("gh pr: exit status 1: GraphQL: Resource not accessible by personal access token (repository.pullRequests.nodes.0.statusCheckRollup)")
+		}
+		return []byte(`[{"number":12,"url":"u","state":"OPEN"}]`), nil
+	}
+	l := newLifecycle(gh, nil, t.TempDir(), t.TempDir(), newThreads(Options{LocalDir: t.TempDir(), Projects: noProjects{}}), noActivity{}, func(string, any) {})
+	pr, err := l.findPR(t.Context(), t.TempDir(), "b")
+	if err != nil || pr == nil || pr.Number != 12 || pr.Checks != "none" || len(fields) != 2 {
+		t.Errorf("findPR = %+v, %v after %q", pr, err, fields)
+	}
+}
