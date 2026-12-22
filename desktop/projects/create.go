@@ -263,8 +263,12 @@ func (s *Service) PublishProject(key string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(s.ctx(), 2*run.GHTimeout)
 	defer cancel()
-	if _, err := s.run(ctx, dir, "gh", "repo", "create", filepath.Base(dir), "--private", "--source", ".", "--push"); err != nil {
+	if _, err := s.run(ctx, dir, "gh", "repo", "create", filepath.Base(dir), "--private", "--source", "."); err != nil {
 		return "", errors.New(reason(err))
+	}
+	// Not gh's own --push: the git it runs does not go through the app, which has the token.
+	if _, err := s.run(ctx, dir, "git", "push", "--quiet", "--set-upstream", "origin", "HEAD"); err != nil {
+		return "", fmt.Errorf("The repository is on GitHub, but the push failed: %s", reason(err))
 	}
 	repo := s.repos.FreshRepo(ctx, dir)
 	if repo == "" {
