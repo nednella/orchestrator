@@ -49,7 +49,7 @@ func TestEveryMethodTheFrontEndCallsIsBound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := app.New(cfg, app.Host{Emit: func(string, any) {}, Clipboard: func(string) {}}, apptest.NoGH, apptest.NoStream, apptest.NoClaude)
+	a := app.New(cfg, app.Host{Emit: func(string, any) {}, Clipboard: func(string) {}}, apptest.NoGH, apptest.NoClaude)
 	bound := map[string]reflect.Type{}
 	for _, svc := range a.Services() {
 		typ := reflect.TypeOf(svc)

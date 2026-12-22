@@ -272,7 +272,6 @@ type Options struct {
 	Current       project.Project
 	Emit          func(event string, payload any)
 	Run           run.Runner
-	Stream        run.Streamer // long-running commands: gh webhook forward
 	Activity      Activity
 	CloseTerminal func(id string)
 	Evidence      Evidence
@@ -287,7 +286,7 @@ type Options struct {
 // New tracks the threads of o.Tmux, and follows their pull requests.
 func New(o Options) *Threads {
 	s := newThreads(o)
-	s.life = newLifecycle(o.Run, o.Stream, o.LocalDir, o.StateDir, s, o.Activity, o.Emit)
+	s.life = newLifecycle(o.Run, o.LocalDir, o.StateDir, s, o.Activity, o.Emit)
 	return s
 }
 

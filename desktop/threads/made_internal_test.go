@@ -41,7 +41,7 @@ func madeRepo(t *testing.T) (l *Lifecycle, dir, local string) {
 		return run.ExecEnv(ctx, dir, append(os.Environ(), isolatedGit...), name, args...)
 	}
 	s := newThreads(Options{LocalDir: local})
-	return newLifecycle(runner, nil, local, t.TempDir(), s, noActivity{}, func(string, any) {}), dir, local
+	return newLifecycle(runner, local, t.TempDir(), s, noActivity{}, func(string, any) {}), dir, local
 }
 
 // madeTree adds a worktree on a new branch at trees/<branch>, records it for thread and marks it.

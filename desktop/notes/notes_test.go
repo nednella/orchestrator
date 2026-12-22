@@ -375,7 +375,7 @@ func TestNotesLiveInTheDataDir(t *testing.T) {
 	if fixed, _ := app.Load(); !stats.ValidMachine(fixed.Machine) {
 		t.Errorf("machine id = %q after a hand edit, want a new valid one", fixed.Machine)
 	}
-	a := app.New(cfg, app.Host{Emit: func(string, any) {}, Clipboard: func(string) {}}, apptest.NoGH, apptest.NoStream, apptest.NoClaude)
+	a := app.New(cfg, app.Host{Emit: func(string, any) {}, Clipboard: func(string) {}}, apptest.NoGH, apptest.NoClaude)
 	if _, err := addNote(a, "kept in the synced folder"); err != nil {
 		t.Fatal(err)
 	}
