@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"net/http"
@@ -246,17 +245,6 @@ func (g *Gateway) Runner(r run.Runner) run.Runner {
 			return nil, err
 		}
 		return r(ctx, dir, name, args...)
-	}
-}
-
-// Streamer is s for the app's own calls, as Runner is r.
-func (g *Gateway) Streamer(s run.Streamer) run.Streamer {
-	return func(ctx context.Context, dir, name string, args ...string) (io.ReadCloser, error) {
-		ctx, err := g.own(ctx, dir, name, args)
-		if err != nil {
-			return nil, err
-		}
-		return s(ctx, dir, name, args...)
 	}
 }
 

@@ -83,7 +83,7 @@ type App struct {
 }
 
 // New wires the services: who needs whom is decided here, and nowhere else.
-func New(c Config, h Host, runner run.Runner, stream run.Streamer, claude run.EnvRunner) *App {
+func New(c Config, h Host, runner run.Runner, claude run.EnvRunner) *App {
 	a := &App{configTick: defaultConfigTick}
 	ctx := func() context.Context {
 		if c := a.ctx.Load(); c != nil {
@@ -93,7 +93,7 @@ func New(c Config, h Host, runner run.Runner, stream run.Streamer, claude run.En
 	}
 	watch := network.New(h.Emit)
 	hub := github.New(github.Options{Run: runner, Env: c.Env, Token: c.GitHubToken, StateDir: c.StateDir, Emit: h.Emit})
-	runner, stream = hub.Runner(watch.Runner(runner)), hub.Streamer(stream)
+	runner = hub.Runner(watch.Runner(runner))
 	events := stats.NewLog(c.DataDir, c.Machine)
 	proofs := evidence.New(c.DataDir, events)
 	browsers := browser.New(c.LocalDir, h.Emit, c.Env)
@@ -101,7 +101,7 @@ func New(c Config, h Host, runner run.Runner, stream run.Streamer, claude run.En
 	stayAwake := awake.New(h.Awake, h.Emit)
 	sess := threads.New(threads.Options{
 		Tmux: c.Tmux, Agents: c.Agents, Binary: c.Binary, StateDir: c.StateDir, LocalDir: c.LocalDir, Projects: c.Registry,
-		Current: c.Project, Emit: h.Emit, Run: runner, Stream: stream, Activity: events, CloseTerminal: terms.Close, Evidence: proofs, Browsers: browsers,
+		Current: c.Project, Emit: h.Emit, Run: runner, Activity: events, CloseTerminal: terms.Close, Evidence: proofs, Browsers: browsers,
 		GitHub: hub, Awake: stayAwake, KeepAwake: c.Registry.KeepsAwake, EditorApp: c.Registry.EditorApp, ThreadPlace: c.Registry.ThreadPlace,
 	})
 	chats := chat.New(sess, c.LocalDir, h.Emit)

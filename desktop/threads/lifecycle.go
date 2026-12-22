@@ -153,7 +153,6 @@ func (noRepos) Reload(context.Context, project.Project)          {}
 type Lifecycle struct {
 	originWait time.Duration // how long asking origin about a branch may take; 0 is gitTimeout
 	run        run.Runner
-	stream     run.Streamer
 	dataDir    string
 	stateDir   string
 	emit       func(event string, payload any)
@@ -192,10 +191,10 @@ type Lifecycle struct {
 	stopClean context.CancelFunc
 }
 
-func newLifecycle(runner run.Runner, stream run.Streamer, dataDir, stateDir string, s *Threads, activity Activity, emit func(string, any)) *Lifecycle {
+func newLifecycle(runner run.Runner, dataDir, stateDir string, s *Threads, activity Activity, emit func(string, any)) *Lifecycle {
 	stopped, stop := context.WithCancel(context.Background())
 	return &Lifecycle{
-		run: runner, stream: stream, dataDir: dataDir, stateDir: stateDir, threads: s, activity: activity, emit: emit, warn: warn.New(emit), repos: noRepos{},
+		run: runner, dataDir: dataDir, stateDir: stateDir, threads: s, activity: activity, emit: emit, warn: warn.New(emit), repos: noRepos{},
 		tracks: map[string]*track{}, gone: map[string]bool{}, files: map[string]*prsFile{}, etags: map[string]string{}, watchers: map[string]*watcher{}, lists: map[string]openPulls{}, polling: map[string]bool{}, now: time.Now, logins: map[string]string{},
 		fetchSlots: map[string]chan struct{}{}, polled: make(chan struct{}), sweepEvery: cleanupSweep, removeCommand: removeCommand, stopped: stopped, stopClean: stop,
 	}

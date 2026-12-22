@@ -57,7 +57,7 @@ func launch() error {
 			Emit: hub.Emit, Clipboard: func(string) {}, PickDir: func() (string, error) { return "", nil },
 			Quit:  func() { _ = syscall.Kill(os.Getpid(), syscall.SIGTERM) },
 			Awake: awake.Caffeinate, Machine: computerName,
-		}, run.Exec, run.Stream, run.ExecEnv)
+		}, run.Exec, run.ExecEnv)
 		quitOnSignal(a)
 		return devhttp.Serve(devhttp.Options{Services: a.Services(), Start: a.Start, Stop: func() { stop(a) }, Hub: hub, Assets: assets, Handler: a.Assets(), Addr: addr})
 	}
@@ -85,7 +85,7 @@ func launch() error {
 		Awake:    awake.Caffeinate,
 		Machine:  computerName,
 		DockIcon: dockIcon(setDockIcon),
-	}, run.Exec, run.Stream, run.ExecEnv)
+	}, run.Exec, run.ExecEnv)
 	quitOnSignal(a)
 
 	darkTheme, lightTheme := cfg.Registry.Themes()

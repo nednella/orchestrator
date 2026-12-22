@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -316,25 +315,23 @@ type FakeGH struct {
 	mu            sync.Mutex
 	calls         []string
 	Repo          error
-	LoggedOut     bool                   // gh has no login of its own, so the app asks op for the token
-	Op            func() ([]byte, error) // what op answers a gh that is LoggedOut; nil gives GitHubToken
-	UserErr       error                  // what gh api user fails with, if set: gh is not signed in
-	CreateRepoErr error                  // what gh repo create fails with, if set
-	Create        string                 // what gh issue create prints
-	CreateErr     error                  // what gh issue create fails with, if set; it still prints Create
-	Delay         time.Duration          // how long gh issue create takes
-	Releases      string                 // the latest release's tag; "" fails the check
-	Notes         map[string]string      // the body of each release, by version without the v; a version missing has no release
-	NotesErr      error                  // what reading a release's notes fails with, if set: GitHub is not reachable
-	pr            string                 // what gh pr list prints
-	prByHead      map[string]string      // what gh pr list --head <branch> prints instead, by branch
-	PRErr         error                  // what gh pr list fails with, if set
-	IssuesErr     error                  // what gh issue list fails with, if set
-	issues        string                 // what gh issue list prints instead of the usual six issues, if set
-	pulls         string                 // the body gh api prints for the repo's pull request list
-	etag          string                 // its ETag: a request carrying it gets a 304
-	hooks         []*io.PipeWriter
-	hooked        bool                                  // gh webhook forward works
+	LoggedOut     bool                                  // gh has no login of its own, so the app asks op for the token
+	Op            func() ([]byte, error)                // what op answers a gh that is LoggedOut; nil gives GitHubToken
+	UserErr       error                                 // what gh api user fails with, if set: gh is not signed in
+	CreateRepoErr error                                 // what gh repo create fails with, if set
+	Create        string                                // what gh issue create prints
+	CreateErr     error                                 // what gh issue create fails with, if set; it still prints Create
+	Delay         time.Duration                         // how long gh issue create takes
+	Releases      string                                // the latest release's tag; "" fails the check
+	Notes         map[string]string                     // the body of each release, by version without the v; a version missing has no release
+	NotesErr      error                                 // what reading a release's notes fails with, if set: GitHub is not reachable
+	pr            string                                // what gh pr list prints
+	prByHead      map[string]string                     // what gh pr list --head <branch> prints instead, by branch
+	PRErr         error                                 // what gh pr list fails with, if set
+	IssuesErr     error                                 // what gh issue list fails with, if set
+	issues        string                                // what gh issue list prints instead of the usual six issues, if set
+	pulls         string                                // the body gh api prints for the repo's pull request list
+	etag          string                                // its ETag: a request carrying it gets a 304
 	syncs         string                                // what mutagen sync list prints; none by default
 	before        func(dir, name string, args []string) // runs before each command, in the command's goroutine
 }
@@ -535,60 +532,6 @@ func (f *FakeGH) SetPulls(etag, body string) {
 	f.etag, f.pulls = etag, body
 }
 
-// Stream is the run.Streamer: gh webhook forward streams the events the test sends, when the test
-// said it works; any other command fails.
-func (f *FakeGH) Stream(_ context.Context, _, name string, args ...string) (io.ReadCloser, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, strings.Join(args, " "))
-	if name != "gh" || args[0] != "webhook" || !f.hooked {
-		return nil, fmt.Errorf("gh %s: exit status 1: unknown command %q for \"gh\"", args[0], args[0])
-	}
-	r, w := io.Pipe()
-	f.hooks = append(f.hooks, w)
-	return r, nil
-}
-
-// WebhookWorks makes gh webhook forward run, as it does where the user is admin.
-func (f *FakeGH) WebhookWorks() {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.hooked = true
-}
-
-// Event sends a webhook payload down every forward stream.
-func (f *FakeGH) Event(payload string) {
-	f.mu.Lock()
-	hooks := slices.Clone(f.hooks)
-	f.mu.Unlock()
-	for _, w := range hooks {
-		_, _ = io.WriteString(w, payload+"\n")
-	}
-}
-
-// DropWebhooks ends every forward stream, as a lost connection would.
-func (f *FakeGH) DropWebhooks() {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, w := range f.hooks {
-		_ = w.Close()
-	}
-	f.hooks = nil
-}
-
-// Forwards counts the gh webhook forward runs.
-func (f *FakeGH) Forwards() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	n := 0
-	for _, c := range f.calls {
-		if strings.HasPrefix(c, "webhook forward") {
-			n++
-		}
-	}
-	return n
-}
-
 // SetPR sets what gh pr list prints.
 func (f *FakeGH) SetPR(out string) {
 	f.mu.Lock()
@@ -615,11 +558,6 @@ func (f *FakeGH) CallLog() []string {
 // NoGH is a runner for tests that must not reach GitHub.
 func NoGH(context.Context, string, string, ...string) ([]byte, error) {
 	return nil, errors.New("gh is not available in this test")
-}
-
-// NoStream is a streamer for tests that must not start anything.
-func NoStream(context.Context, string, string, ...string) (io.ReadCloser, error) {
-	return nil, errors.New("streams are not available in this test")
 }
 
 // NoClaude is an env runner for tests that must not run claude.
@@ -844,7 +782,7 @@ func (h *Harness) build(t *testing.T) *app.App {
 		t.Fatal(err)
 	}
 	cfg.Binary = CLIPath(t) // the test binary runs the app but has no host command
-	a := app.New(cfg, app.Host{Emit: h.Rec.Emit, Clipboard: h.Rec.Clip, PickDir: h.Rec.Picker, Quit: h.Rec.Quit, Awake: h.Rec.Awake}, h.GH.Run, h.GH.Stream, h.Claude.RunEnv)
+	a := app.New(cfg, app.Host{Emit: h.Rec.Emit, Clipboard: h.Rec.Clip, PickDir: h.Rec.Picker, Quit: h.Rec.Quit, Awake: h.Rec.Awake}, h.GH.Run, h.Claude.RunEnv)
 	a.GitHub().SetUpstream(noGitHub{})
 	for _, svc := range a.Services() {
 		switch s := svc.(type) {

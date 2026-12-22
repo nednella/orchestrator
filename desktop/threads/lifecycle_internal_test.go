@@ -129,7 +129,7 @@ func (noActivity) Since(string, string, func(activity.Event)) {}
 
 func TestPollResultForAForgottenThreadIsDropped(t *testing.T) {
 	t.Parallel()
-	l := newLifecycle(nil, nil, t.TempDir(), t.TempDir(), nil, noActivity{}, func(string, any) {})
+	l := newLifecycle(nil, t.TempDir(), t.TempDir(), nil, noActivity{}, func(string, any) {})
 	proj := project.Project{Name: "p"}
 	for _, tt := range []struct {
 		name   string
@@ -152,7 +152,7 @@ func TestPollResultForAForgottenThreadIsDropped(t *testing.T) {
 
 func TestThreadGetsItsPRsCommandsAndOpenedAlert(t *testing.T) {
 	t.Parallel()
-	l := newLifecycle(nil, nil, t.TempDir(), t.TempDir(), nil, noActivity{}, func(string, any) {})
+	l := newLifecycle(nil, t.TempDir(), t.TempDir(), nil, noActivity{}, func(string, any) {})
 	proj := project.Project{Name: "p"}
 	tg := target{id: "p/a", proj: proj, branch: "x"}
 	l.update(tg, "", &PR{Number: 7, State: "open"})
@@ -166,7 +166,7 @@ func TestThreadGetsItsPRsCommandsAndOpenedAlert(t *testing.T) {
 
 func TestReviewAfterACommentIsDeletedWakesTheThread(t *testing.T) {
 	t.Parallel()
-	l := newLifecycle(nil, nil, t.TempDir(), t.TempDir(), nil, noActivity{}, func(string, any) {})
+	l := newLifecycle(nil, t.TempDir(), t.TempDir(), nil, noActivity{}, func(string, any) {})
 	proj := project.Project{Name: "p"}
 	tg := target{id: "p/a", proj: proj, branch: "x"}
 	for i, tt := range []struct {
@@ -457,7 +457,7 @@ func TestNudgeListsEveryNewEventInOneUpdate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			l := newLifecycle(nil, nil, t.TempDir(), t.TempDir(), nil, noActivity{}, func(string, any) {})
+			l := newLifecycle(nil, t.TempDir(), t.TempDir(), nil, noActivity{}, func(string, any) {})
 			proj := project.Project{Name: "p"}
 			tt.first.Number, tt.first.URL, tt.next.Number, tt.next.URL = 7, url, 7, url
 			l.mu.Lock()
@@ -564,7 +564,7 @@ func TestAPullRequestShowsWithoutChecksTheTokenCannotRead(t *testing.T) {
 		}
 		return []byte(`[{"number":12,"url":"u","state":"OPEN"}]`), nil
 	}
-	l := newLifecycle(gh, nil, t.TempDir(), t.TempDir(), newThreads(Options{LocalDir: t.TempDir(), Projects: noProjects{}}), noActivity{}, func(string, any) {})
+	l := newLifecycle(gh, t.TempDir(), t.TempDir(), newThreads(Options{LocalDir: t.TempDir(), Projects: noProjects{}}), noActivity{}, func(string, any) {})
 	pr, err := l.findPR(t.Context(), t.TempDir(), "b")
 	if err != nil || pr == nil || pr.Number != 12 || pr.Checks != "none" || len(fields) != 2 {
 		t.Errorf("findPR = %+v, %v after %q", pr, err, fields)

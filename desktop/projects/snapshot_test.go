@@ -20,7 +20,7 @@ func useConfig(t *testing.T, body string) {
 }
 
 func snapshot(cfg app.Config) projects.Snapshot {
-	a := app.New(cfg, app.Host{Emit: func(string, any) {}, Clipboard: func(string) {}}, apptest.NoGH, apptest.NoStream, apptest.NoClaude)
+	a := app.New(cfg, app.Host{Emit: func(string, any) {}, Clipboard: func(string) {}}, apptest.NoGH, apptest.NoClaude)
 	for _, svc := range a.Services() {
 		if s, ok := svc.(*projects.Service); ok {
 			return s.Snapshot()
@@ -81,7 +81,7 @@ func TestSnapshotNamesTheMachineFromOneRead(t *testing.T) {
 		reads++
 		return "Studio Mac"
 	}
-	a := app.New(cfg, app.Host{Emit: func(string, any) {}, Clipboard: func(string) {}, Machine: machine}, apptest.NoGH, apptest.NoStream, apptest.NoClaude)
+	a := app.New(cfg, app.Host{Emit: func(string, any) {}, Clipboard: func(string) {}, Machine: machine}, apptest.NoGH, apptest.NoClaude)
 	for _, svc := range a.Services() {
 		s, ok := svc.(*projects.Service)
 		if !ok {

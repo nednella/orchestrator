@@ -1,13 +1,10 @@
 package run
 
 import (
-	"bufio"
 	"context"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -62,14 +59,6 @@ func TestGitActsOnTheRepoOfItsFolderWhateverGitDirSays(t *testing.T) {
 	runs := map[string]func() ([]byte, error){
 		"Exec":                 func() ([]byte, error) { return Exec(ctx, repo, "git", gitDir...) },
 		"ExecEnv with its own": func() ([]byte, error) { return ExecEnv(ctx, repo, append(os.Environ(), pointer...), "git", gitDir...) },
-		"Stream": func() ([]byte, error) {
-			out, err := Stream(ctx, repo, "git", gitDir...)
-			if err != nil {
-				return nil, err
-			}
-			got, _ := io.ReadAll(out)
-			return got, out.Close()
-		},
 	}
 	for name, run := range runs {
 		if got, err := run(); err != nil || string(got) != string(want) {
@@ -130,55 +119,18 @@ func TestExecEnvKillsChildrenWhenCancelled(t *testing.T) {
 	}
 }
 
-func TestStreamReadsOutputAsItComes(t *testing.T) {
-	out, err := Stream(context.Background(), t.TempDir(), "sh", "-c", "echo one; sleep 0.2; echo two; echo oops >&2; exit 3")
-	if err != nil {
-		t.Fatal(err)
-	}
-	sc := bufio.NewScanner(out)
-	var lines []string
-	for sc.Scan() {
-		lines = append(lines, sc.Text())
-	}
-	if want := []string{"one", "two"}; !slices.Equal(lines, want) {
-		t.Errorf("lines = %q, want %q", lines, want)
-	}
-	err = out.Close()
-	if err == nil || !strings.Contains(err.Error(), "exit status 3") || !strings.Contains(err.Error(), "oops") {
-		t.Errorf("Close = %v, want the exit status and stderr", err)
-	}
-}
-
-func TestStreamCloseKillsTheCommand(t *testing.T) {
-	out, err := Stream(context.Background(), t.TempDir(), "sh", "-c", "sleep 30")
-	if err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() { done <- out.Close() }()
-	select {
-	case err := <-done:
-		if err == nil {
-			t.Error("Close reported a killed command as a clean exit")
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("Close did not return")
-	}
-}
-
 func TestStopAllKillsEveryRunningCommandAndItsChildren(t *testing.T) {
 	dir := t.TempDir()
-	out, err := Stream(context.Background(), dir, "sh", "-c", "sleep 300 & echo $! > stream; wait")
-	if err != nil {
-		t.Fatal(err)
+	files := []string{"one", "two"}
+	ran := make(chan error, len(files))
+	for _, file := range files {
+		go func() {
+			_, err := ExecEnv(context.Background(), dir, nil, "sh", "-c", "sleep 300 & echo $! > "+file+"; wait")
+			ran <- err
+		}()
 	}
-	ran := make(chan error, 1)
-	go func() {
-		_, err := ExecEnv(context.Background(), dir, nil, "sh", "-c", "sleep 300 & echo $! > exec; wait")
-		ran <- err
-	}()
 	var pids []int
-	for _, file := range []string{"stream", "exec"} {
+	for _, file := range files {
 		for range 100 {
 			data, _ := os.ReadFile(dir + "/" + file)
 			if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil {
@@ -207,15 +159,16 @@ func TestStopAllKillsEveryRunningCommandAndItsChildren(t *testing.T) {
 			t.Errorf("process %d still runs after StopAll", pid)
 		}
 	}
-	select {
-	case err := <-ran:
-		if err == nil {
-			t.Error("a killed command succeeded")
+	for range files {
+		select {
+		case err := <-ran:
+			if err == nil {
+				t.Error("a killed command succeeded")
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("ExecEnv did not return")
 		}
-	case <-time.After(5 * time.Second):
-		t.Error("ExecEnv did not return")
 	}
-	_ = out.Close()
 }
 
 func TestWithEnvReachesTheCommandAlone(t *testing.T) {
@@ -223,14 +176,6 @@ func TestWithEnvReachesTheCommandAlone(t *testing.T) {
 	ctx := WithEnv(t.Context(), "ORC_TEST=given")
 	if out, err := Exec(ctx, "", "sh", "-c", "printf %s $ORC_TEST"); err != nil || string(out) != "given" {
 		t.Errorf("Exec = %s, %v", out, err)
-	}
-	r, err := Stream(ctx, "", "sh", "-c", "printf %s $ORC_TEST")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer r.Close()
-	if out, _ := io.ReadAll(r); string(out) != "given" {
-		t.Errorf("Stream = %s", out)
 	}
 	if out, _ := Exec(t.Context(), "", "sh", "-c", "printf %s $ORC_TEST"); string(out) != "ours" {
 		t.Errorf("another command got %s", out)
