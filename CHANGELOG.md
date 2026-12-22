@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.22.0](https://github.com/nednella/orchestrator/compare/v0.21.0...v0.22.0) (2026-12-22)
+
+
+### Features
+
+* **github:** add a gateway that holds the GitHub token ([a5c6de2](https://github.com/nednella/orchestrator/commit/a5c6de295acf4968fb709e3604abe6028a346847))
+* **prompts:** tell threads how gh and git reach GitHub ([1cf7d89](https://github.com/nednella/orchestrator/commit/1cf7d8964c79d4e8eac6aca8e5bc2d5c0fdbaa13))
+* **run:** add entries to one command's environment ([eb59f27](https://github.com/nednella/orchestrator/commit/eb59f271a7bd5430ba8bdfd0a932c0aed83d604e))
+* **threads:** send gh and git to GitHub through the app ([9c97349](https://github.com/nednella/orchestrator/commit/9c9734917ae72db47e5b872a597e8ba3b9d34ad2))
+* **ui:** show when GitHub is not connected, with Retry ([3c9adca](https://github.com/nednella/orchestrator/commit/3c9adca443dda161ca3a77249198d4ae7360a538))
+
+
+### Bug Fixes
+
+* **issues:** say when the token may not see the repository ([ed76b55](https://github.com/nednella/orchestrator/commit/ed76b557cc74a686b4735c85b7d7dcf10b66788d))
+* **threads:** show a pull request whose checks the token cannot read ([838a465](https://github.com/nednella/orchestrator/commit/838a465d45892be6b549c43d2d9cc9dea1acc9a1))
+
 ## [0.21.0](https://github.com/nednella/orchestrator/compare/v0.20.0...v0.21.0) (2026-12-22)
 
 
