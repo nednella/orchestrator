@@ -29,11 +29,11 @@ projects:
       close: manual            # auto or manual: after the pull request closed unmerged, also while the app was closed
     browser_enabled: true      # give threads the browser tools, and tell them about the browser. The settings panel writes it
     digest_schedule: weekly    # weekly or off. The settings panel writes it
-    pr_watch_method: ""        # webhook or poll; "" tries gh webhook forward (needs the gh extension and admin rights on the repo) and polls when it does not work
+    pr_watch_method: ""        # webhook or poll; "" tries gh webhook forward and polls when it does not work; orchestrator does not let it make its webhook for now, so every project polls
     pr_poll_interval: 10s      # how often to poll the pull requests; at least 1s
 ```
 
-*Add project* in the project rail makes a new project or opens a folder. *New project* makes `<projects_dir>/<name>` from the typed name (lower case letters and digits, other runs turned into one `-`; `-2`, `-3` and so on when the folder is there), runs `git init` on the branch of git's `init.defaultBranch` (`main` when unset), writes a `README.md` with the name and commits it as `Initial commit`. A commit that fails, for example without a git user, still adds the project and warns. With *Create private repository on GitHub* ticked (shown while `gh` is signed in) it then runs `gh repo create <folder> --private --source . --push` in the background.
+*Add project* in the project rail makes a new project or opens a folder. *New project* makes `<projects_dir>/<name>` from the typed name (lower case letters and digits, other runs turned into one `-`; `-2`, `-3` and so on when the folder is there), runs `git init` on the branch of git's `init.defaultBranch` (`main` when unset), writes a `README.md` with the name and commits it as `Initial commit`. A commit that fails, for example without a git user, still adds the project and warns. With *Create private repository on GitHub* ticked (shown while `gh` is signed in) it then runs `gh repo create <folder> --private --source .` and `git push` in the background.
 
 *Forget project*, last in a project's right-click menu on the rail and shown while the rail has another project, asks first, then deletes every thread of the project as Delete does without the worktree, closes its terminals and removes its entry, with every key of it, from the config. Its worktrees, branches, notes, events and digest stay on disk, and *Add project* on the folder later adds it as a new project.
 
@@ -130,6 +130,16 @@ A thread's branch is the one orchestrator made its worktree on, the one it repor
 
 While a thread of any project is working and `keep_mac_awake` is on (the default), the app runs `caffeinate -i -w <app pid>`: the Mac does not idle-sleep and the display still may. It does not stop a closed lid from sleeping the Mac unless the Mac is in clamshell mode (external display and power connected), and it does not stop a manual sleep or a sleep from low battery.
 
+### GitHub
+
+The app needs a GitHub token with the `repo` and `read:org` scopes. At its start it takes the first it finds: `GH_TOKEN` or `GITHUB_TOKEN` in its own environment, the login of `gh` (`gh auth token`), or the one the 1Password plugin for `gh` gives (`op plugin run -- gh auth token`), for which 1Password asks you to approve orchestrator; you have 2 minutes. It runs `op` in your home folder, so the plugin's default credential is the one used. The token stays in the app's memory: it is never written to a file or a log, and no thread gets it.
+
+Without a token the app opens all the same and shows "GitHub is not connected", with the reason and Retry. The same shows when GitHub refuses the token, as when it expired.
+
+`gh` and `git` in a thread work as usual, over HTTPS, also for a remote with an SSH address: they send their requests to the app, which adds the token. The app passes on every read, and only the writes a thread needs: issues, comments, labels, pull requests, reviews, releases, runs of a workflow and new repositories. It refuses the rest, and always refuses to merge a pull request, to mark one ready and to request reviewers, which are yours. A Read thread reads, and may file, comment on and label issues with `gh issue`; it cannot push. While the app is closed, `gh` and `git` in a thread fail at once. A terminal you open in the app is not a thread: it uses your own `gh` and `git`.
+
+A fine-grained token works too, but cannot read checks, so pull requests show without them. GitHub also says that a repository does not exist when the token may not see it.
+
 ### Where things are stored
 
 `<key>` is the project name, lower-cased, with other characters as `-`.
@@ -139,7 +149,7 @@ While a thread of any project is working and `keep_mac_awake` is on (the default
 | notes, note images, media, digest | `<data_dir>/<key>/` (`data_dir` defaults to `~/.local/share/orchestrator`) |
 | the event log, which holds all stats: one file of events per machine per day, gzipped from the day before yesterday | `<data_dir>/<key>/events/YYYY-MM-DD.<machine>.jsonl[.gz]` |
 | PR tracking, clean-up log, the worktrees orchestrator made (`worktrees.json`), browser profile, thread temp folders, chat logs (`chats/`) | `~/.local/share/orchestrator/<key>/` |
-| state files, sockets (each thread's host under `hosts/<first 8 hex characters of the key's SHA-256>/`), tmux config, last project, release check, this machine's id (`machine-id`) | `~/.local/state/orchestrator` |
+| state files, sockets (each thread's host under `hosts/<first 8 hex characters of the key's SHA-256>/`), the way of each thread to GitHub (`gh.sock`, `github/`), tmux config, last project, release check, this machine's id (`machine-id`) | `~/.local/state/orchestrator` |
 
 ## Agent tools
 
@@ -167,6 +177,8 @@ A Read thread runs every tool but `show`, `track` and `branch` without asking; f
 | `ORCHESTRATOR_AGENT_BROWSER` | the `agent-browser` that threads drive their browser tab with, as a path; by default the one in the app bundle's `Contents/Helpers`. Without one, threads start with no browser |
 | `ORCHESTRATOR_DIR` | the project folder to start in, instead of the current folder |
 | `ORCHESTRATOR_TMUX_SOCKET`, `ORCHESTRATOR_STATE_DIR`, `ORCHESTRATOR_DEV_DATA_DIR` | the tmux socket, the state folder, and one folder in place of both data folders; for tests |
+| `ORCHESTRATOR_GITHUB` | `off` keeps the app from asking for a GitHub token, so it runs with GitHub not connected; for tests |
+| `GH_TOKEN`, `GITHUB_TOKEN` | the GitHub token to use; the app takes it out of its environment at the start, see [GitHub](#github) |
 | `ORCHESTRATOR_BROWSER_HEADLESS` | `1` starts the browser with no windows; for tests |
 | `ORCHESTRATOR_HTTP` | `127.0.0.1:PORT` serves the real front end over HTTP instead of opening the window, on a loopback address only and behind a token printed at start; for checks, see `docs/testing.md` |
 | `ORCHESTRATOR_THREAD`, `ORCHESTRATOR_CONTROL`, `ORCHESTRATOR_MCP_TOKEN`, `ORCHESTRATOR_PROJECT` | set by the app, never by you: a thread's processes get the first two (its id and the control socket's path), its tools' server also gets the token that names the thread, and a shell gets `ORCHESTRATOR_PROJECT`. Tests unset them, since a thread of a running app has them |
