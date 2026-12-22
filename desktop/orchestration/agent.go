@@ -46,8 +46,8 @@ func (c *Commands) agentTool(name string) tool {
 	}
 }
 
-// newThreadAccess is the access of the thread new_thread starts: the one asked for, else the caller's grant, and never one
-// that ranks above that grant.
+// newThreadAccess is the access of the thread new_thread starts, or its grant when it is an orchestrator: the one asked
+// for, else the caller's grant, and never one that ranks above that grant.
 func (c *Commands) newThreadAccess(caller, asked string) (thread.Access, error) {
 	has := c.threads.GrantOf(caller)
 	if asked == "" {
@@ -111,9 +111,10 @@ func agentArgs(tool, input string) ([]string, map[string]string, error) {
 		return []string{strconv.Itoa(in.Number)}, map[string]string{"prompt": strings.TrimSpace(in.Prompt)}, nil
 	case "new_thread":
 		var in struct {
-			Title  string `json:"title"`
-			Prompt string `json:"prompt"`
-			Access string `json:"access"`
+			Title        string `json:"title"`
+			Prompt       string `json:"prompt"`
+			Access       string `json:"access"`
+			Orchestrator bool   `json:"orchestrator"`
 		}
 		if err := decode(input, &in); err != nil {
 			return nil, nil, err
@@ -122,7 +123,11 @@ func agentArgs(tool, input string) ([]string, map[string]string, error) {
 		if title == "" || prompt == "" {
 			return nil, nil, errors.New("The new thread needs a title and a prompt")
 		}
-		return []string{title}, map[string]string{"prompt": prompt, "access": in.Access}, nil
+		opts := map[string]string{"prompt": prompt, "access": in.Access}
+		if in.Orchestrator {
+			opts["orchestrator"] = "1"
+		}
+		return []string{title}, opts, nil
 	case "show":
 		var in struct {
 			File    string `json:"file"`

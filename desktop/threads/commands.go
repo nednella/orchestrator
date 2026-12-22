@@ -20,7 +20,8 @@ func started(s Thread) string { return fmt.Sprintf("started thread %d: %s", s.N,
 
 // New starts a thread with the access option, Supervised unless set, titled with the words given, and gives it the
 // prompt, sent unless the project says manual. A prompt from a thread is framed as that thread's handover, so the new
-// one does not take it for the owner's. A thread that is not Full access cannot start one that is.
+// one does not take it for the owner's. With the orchestrator option it starts an orchestrator, whose grant is the access
+// option. A thread that is not Full access cannot start one that is, or that has a Full grant.
 func (c *Commands) New(_ context.Context, req ctl.Request) (string, error) {
 	access, err := thread.ParseAccess(req.Opts["access"])
 	if err != nil {
@@ -40,7 +41,13 @@ func (c *Commands) New(_ context.Context, req ctl.Request) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("no project %q", req.Project)
 	}
-	s, err := c.s.Create(proj, strings.Join(req.Args, " "), prompt, 0, access)
+	title := strings.Join(req.Args, " ")
+	var s Thread
+	if req.Opts["orchestrator"] != "" {
+		s, err = c.s.createOrchestratorIn(proj, title, prompt, StartOptions{Grant: access})
+	} else {
+		s, err = c.s.Create(proj, title, prompt, 0, access)
+	}
 	if err != nil {
 		return "", err
 	}

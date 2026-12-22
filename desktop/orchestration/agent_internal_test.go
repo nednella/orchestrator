@@ -26,6 +26,7 @@ func TestAgentRequestMakesTheCommandsRequest(t *testing.T) {
 		{"issue", `{"number":7,"prompt":" the patch is in /tmp/x "}`, ask("issue", []string{"7"}, map[string]string{"prompt": "the patch is in /tmp/x"})},
 		{"issue", `{"number":8}`, ask("issue", []string{"8"}, map[string]string{"prompt": ""})},
 		{"new_thread", `{"title":" Fix it ","prompt":"the login fails","access":"read"}`, ask("new", []string{"Fix it"}, map[string]string{"prompt": "the login fails", "access": "read"})},
+		{"new_thread", `{"title":"Ship it","prompt":"the plan","orchestrator":true}`, ask("new", []string{"Ship it"}, map[string]string{"prompt": "the plan", "access": "", "orchestrator": "1"})},
 		{"show", `{"text":"done","caption":"the build"}`, ask("show", nil, map[string]string{"text": "done", "caption": "the build"})},
 		{"show", `{"file":"/tmp/a/../shot.png"}`, ask("show", []string{"/tmp/shot.png"}, map[string]string{"text": "", "caption": ""})},
 		{"branch", `{"name":" fix-login "}`, ask("branch", nil, map[string]string{"name": "fix-login"})},

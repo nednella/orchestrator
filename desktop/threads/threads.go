@@ -2117,13 +2117,10 @@ func (s *Threads) CreateOrchestrator(o StartOptions, pin string) (Thread, error)
 	if err := s.Provider().ValidModel(o.Model.Model, o.Model.Effort); err != nil {
 		return Thread{}, err
 	}
-	if o.Grant != thread.Supervised && o.Grant != thread.Full {
-		return Thread{}, errGrant
-	}
 	if !validPinOrder(pin) {
 		return Thread{}, fmt.Errorf("%q is not a pin order", pin)
 	}
-	view, err := s.createIn(s.Current(), titleFromPrompt(o.Prompt), strings.TrimSpace(o.Prompt), 0, "", "", "", forkStart{}, StartOptions{Model: o.Model, Access: thread.Read, Grant: o.Grant, Place: placeFor(s.placeSetting(), 0, ""), Images: o.Images, Later: true})
+	view, err := s.createOrchestratorIn(s.Current(), titleFromPrompt(o.Prompt), strings.TrimSpace(o.Prompt), StartOptions{Model: o.Model, Grant: o.Grant, Images: o.Images, Later: true})
 	if err != nil {
 		return Thread{}, err
 	}
@@ -2134,6 +2131,16 @@ func (s *Threads) CreateOrchestrator(o StartOptions, pin string) (Thread, error)
 	view.Pin = pin
 	s.changed()
 	return view, nil
+}
+
+// createOrchestratorIn starts an orchestrator in proj, not pinned, with the choices o makes but its access, which is
+// Read, and its place, which new_thread_place says.
+func (s *Threads) createOrchestratorIn(proj project.Project, title, text string, o StartOptions) (Thread, error) {
+	if o.Grant != thread.Supervised && o.Grant != thread.Full {
+		return Thread{}, errGrant
+	}
+	o.Access, o.Place = thread.Read, placeFor(s.placeSetting(), 0, "")
+	return s.createIn(proj, title, text, 0, "", "", "", forkStart{}, o)
 }
 
 // CreateBriefed is Create for a Supervised thread with a job of its own, in the project folder: brief is added to the
