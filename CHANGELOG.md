@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/nednella/orchestrator/compare/v0.20.0...v0.21.0) (2026-12-22)
+
+
+### Features
+
+* **orchestration:** let new_thread start an orchestrator ([f99012e](https://github.com/nednella/orchestrator/commit/f99012eda1df731dc7c114eb8bdd10567fb51623))
+
 ## [0.20.0](https://github.com/nednella/orchestrator/compare/v0.19.0...v0.20.0) (2026-12-22)
 
 
