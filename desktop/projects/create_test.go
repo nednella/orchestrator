@@ -162,9 +162,20 @@ func TestPublishProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	h.GH.SetBefore(func(dir, name string, args []string) {
+		if name == "gh" && args[0] == "repo" && args[1] == "create" {
+			gittest.Run(t, dir, "init", "--bare", origin)
+			gittest.Run(t, dir, "remote", "add", "origin", origin)
+		}
+	})
 	repo, err := h.PublishProject(res.Snapshot.Project.Key)
-	if err != nil || repo == "" || h.GH.Calls("repo create shiny --private --source . --push") != 1 {
+	h.GH.SetBefore(nil)
+	if err != nil || repo == "" || h.GH.Calls("repo create shiny --private --source .") != 1 {
 		t.Errorf("PublishProject = %q, %v; gh calls = %q", repo, err, h.GH.CallLog())
+	}
+	if got, want := gittest.Run(t, origin, "rev-parse", "main"), gittest.Run(t, res.Snapshot.Project.Dir, "rev-parse", "HEAD"); got != want {
+		t.Errorf("origin's main = %s, want the project's commit %s", got, want)
 	}
 	h.GH.CreateRepoErr = errors.New("gh repo: exit status 1: name already exists on this account")
 	if _, err := h.PublishProject(res.Snapshot.Project.Key); err == nil || err.Error() != "name already exists on this account" {
