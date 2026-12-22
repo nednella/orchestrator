@@ -29,7 +29,6 @@ projects:
       close: manual            # auto or manual: after the pull request closed unmerged, also while the app was closed
     browser_enabled: true      # give threads the browser tools, and tell them about the browser. The settings panel writes it
     digest_schedule: weekly    # weekly or off. The settings panel writes it
-    pr_watch_method: ""        # webhook or poll; "" tries gh webhook forward and polls when it does not work; orchestrator does not let it make its webhook for now, so every project polls
     pr_poll_interval: 10s      # how often to poll the pull requests; at least 1s
 ```
 

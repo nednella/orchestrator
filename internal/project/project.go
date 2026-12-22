@@ -28,7 +28,6 @@ type Project struct {
 	CleanupMode   Cleanup   `yaml:"cleanup_mode,omitempty"`     // whether the app cleans up by itself, per event
 	Browser       *bool     `yaml:"browser_enabled,omitempty"`  // give threads the browser and evidence commands; on unless false
 	Digest        string    `yaml:"digest_schedule,omitempty"`  // weekly (the default) or off
-	PRWatch       string    `yaml:"pr_watch_method,omitempty"`  // webhook or poll; unset tries the webhook and polls when it does not work
 	PRPoll        string    `yaml:"pr_poll_interval,omitempty"` // how often to poll pull requests, "10s" by default
 }
 
@@ -190,9 +189,6 @@ func Load(path string) (Config, error) {
 			return Config{}, fmt.Errorf("%s: project %d needs a name and a directory", path, i+1)
 		}
 		cfg.Projects[i].Dir = ExpandHome(p.Dir)
-		if p.PRWatch != "" && p.PRWatch != "webhook" && p.PRWatch != "poll" {
-			return Config{}, fmt.Errorf("%s: project %s: pr_watch_method must be webhook or poll, not %q", path, p.Name, p.PRWatch)
-		}
 		if err := p.CleanupMode.validate(); err != nil {
 			return Config{}, fmt.Errorf("%s: project %s: %w", path, p.Name, err)
 		}
@@ -320,6 +316,7 @@ func dropRetiredKeys(root *yaml.Node) {
 		dropField(n, "pr_checks_command")
 		dropField(n, "pr_conflict_command")
 		dropField(n, "pr_review_drafts")
+		dropField(n, "pr_watch_method")
 		dropField(n, "note_command")
 		dropField(n, "issue_branch")
 		dropField(n, "cleanup_command")
