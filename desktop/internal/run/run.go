@@ -39,6 +39,19 @@ type EnvRunner func(ctx context.Context, dir string, env []string, name string, 
 // and returns how it ended, with the first line of stderr as Exec reports it.
 type Streamer func(ctx context.Context, dir, name string, args ...string) (io.ReadCloser, error)
 
+type envKey struct{}
+
+// WithEnv is ctx for a command that gets the entries of env in its environment, in place of any of the same name.
+func WithEnv(ctx context.Context, env ...string) context.Context {
+	return context.WithValue(ctx, envKey{}, env)
+}
+
+// AddedEnv is what WithEnv adds to the environment of a command run with ctx.
+func AddedEnv(ctx context.Context) []string {
+	env, _ := ctx.Value(envKey{}).([]string)
+	return env
+}
+
 // Exec is the Runner that runs the real command.
 func Exec(ctx context.Context, dir, name string, args ...string) ([]byte, error) {
 	return ExecEnv(ctx, dir, nil, name, args...)
@@ -52,7 +65,7 @@ func ExecEnv(ctx context.Context, dir string, env []string, name string, args ..
 		return nil, errors.New("running a command: no command given")
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir, cmd.Env = dir, commandEnv(env)
+	cmd.Dir, cmd.Env = dir, commandEnv(ctx, env)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = waitDelay
@@ -77,7 +90,7 @@ func Stream(ctx context.Context, dir, name string, args ...string) (io.ReadClose
 		return nil, errors.New("running a command: no command given")
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir, cmd.Env = dir, commandEnv(nil)
+	cmd.Dir, cmd.Env = dir, commandEnv(ctx, nil)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = waitDelay
@@ -95,12 +108,13 @@ func Stream(ctx context.Context, dir, name string, args ...string) (io.ReadClose
 }
 
 // commandEnv is env, ours when it is nil, without GIT_DIR and its kin. An app started by a git hook, or a test run
-// under git rebase --exec, has them, and they would point the git it runs in dir at that repo instead of dir's.
-func commandEnv(env []string) []string {
+// under git rebase --exec, has them, and they would point the git it runs in dir at that repo instead of dir's. What
+// WithEnv put in ctx comes on top.
+func commandEnv(ctx context.Context, env []string) []string {
 	if env == nil {
 		env = os.Environ()
 	}
-	return environ.Without(env, environ.GitRepo...)
+	return environ.With(environ.Without(env, environ.GitRepo...), AddedEnv(ctx)...)
 }
 
 type stream struct {

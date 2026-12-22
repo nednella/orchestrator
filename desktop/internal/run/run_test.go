@@ -217,3 +217,22 @@ func TestStopAllKillsEveryRunningCommandAndItsChildren(t *testing.T) {
 	}
 	_ = out.Close()
 }
+
+func TestWithEnvReachesTheCommandAlone(t *testing.T) {
+	t.Setenv("ORC_TEST", "ours")
+	ctx := WithEnv(t.Context(), "ORC_TEST=given")
+	if out, err := Exec(ctx, "", "sh", "-c", "printf %s $ORC_TEST"); err != nil || string(out) != "given" {
+		t.Errorf("Exec = %s, %v", out, err)
+	}
+	r, err := Stream(ctx, "", "sh", "-c", "printf %s $ORC_TEST")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if out, _ := io.ReadAll(r); string(out) != "given" {
+		t.Errorf("Stream = %s", out)
+	}
+	if out, _ := Exec(t.Context(), "", "sh", "-c", "printf %s $ORC_TEST"); string(out) != "ours" {
+		t.Errorf("another command got %s", out)
+	}
+}
