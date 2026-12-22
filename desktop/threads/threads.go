@@ -5194,7 +5194,7 @@ func launchFor(model project.Model, conversation, brief, handover string, access
 		l.Prompt = brief
 		return l
 	}
-	l.Prompt = prompts.Base()
+	l.Prompt = prompts.Base() + "\n\n" + prompts.GitHub()
 	if tempBranch {
 		l.Prompt += "\n\n" + prompts.TempBranch()
 	}

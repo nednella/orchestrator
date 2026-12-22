@@ -23,11 +23,11 @@ func systemPrompt(t *testing.T, access thread.Access) string {
 
 func TestOnlyAReadThreadGetsTheReadText(t *testing.T) {
 	t.Parallel()
-	if got := systemPrompt(t, thread.Read); got != prompts.Base()+"\n\n"+prompts.Read() {
+	if got := systemPrompt(t, thread.Read); got != prompts.Base()+"\n\n"+prompts.GitHub()+"\n\n"+prompts.Read() {
 		t.Errorf("a Read thread's prompt:\n%s", got)
 	}
 	for _, write := range []thread.Access{thread.Supervised, thread.Full} {
-		if got := systemPrompt(t, write); got != prompts.Base() {
+		if got := systemPrompt(t, write); got != prompts.Base()+"\n\n"+prompts.GitHub() {
 			t.Errorf("a %s thread's prompt:\n%s", write, got)
 		}
 	}

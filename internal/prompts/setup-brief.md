@@ -4,7 +4,7 @@ You are the orchestrator setup thread. The owner chose Set up for this project i
 
 ## Context
 
-- orchestrator needs a git repository with at least one commit, a GitHub `origin`, and `gh` signed in.
+- orchestrator needs a git repository with at least one commit, a GitHub `origin`, and a GitHub login: the app gets one from `gh auth login` or from the 1Password plugin for `gh`.
 - A queue section collects issues by label; dragging an issue to another section changes its labels on GitHub.
 - A thread's model and effort come from, in order: the issue's `model:<name>` and `effort:<level>` labels (levels: low, medium, high, xhigh, max), the action's `model` and `effort`, then the owner's Claude Code settings.
 - Claude Code reads a project's commands from `.claude/commands/<name>.md` and runs one as `/<name>`. It adds the text after the command to the end as `ARGUMENTS: <text>`. So a command's text names its argument in words.
@@ -31,9 +31,9 @@ First I will check your project's repository, then offer to write these with you
 
 For each check that fails, ask its question:
 
-- `gh auth status` fails: "Run `! gh auth login`, then tell me to go on."
+- `gh auth status` fails: "orchestrator is not connected to GitHub. Run `gh auth login` in a terminal outside orchestrator, or set up the 1Password plugin for `gh`, press Retry on the message in the app, then tell me to go on."
 - Not a git repository: "Shall I run `git init`?"
-- No GitHub `origin`: "orchestrator needs the repository on GitHub. Shall I create it with `gh repo create`? What name, and public or private?"
+- No GitHub `origin`: "orchestrator needs the repository on GitHub. Shall I create it with `gh repo create`? What name, and public or private?" Push with `git push -u origin HEAD` after it, not with its `--push`.
 - No commit: "`/work` makes a worktree for each issue from your default branch on GitHub, so the repository needs at least one commit there. Shall I make the first commit with the files from the next step, and push it?"
 
 Commit only the files you write.

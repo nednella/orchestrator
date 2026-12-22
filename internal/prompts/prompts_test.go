@@ -19,6 +19,7 @@ func TestPromptsKeepTheirText(t *testing.T) {
 	}{
 		{"browser", Browser(), "ee5bb9bca797cba998bff5c6ef1fada011bd7b84e2f6fffd45b5d6910724dc3c"},
 		{"base", Base(), "550f60c8d3b7bacd203d2efa51eadad0ce0328158c334205528e6d327c71773d"},
+		{"github", GitHub(), "ce9b6b77bd3cd57d0ffdb8e99730cd6275901240c340add43c1455699a16a7d3"},
 		{"read", Read(), "2585aa2b08aed1e04cdc23b85176eb3fb2404c68976f5eaf6b392eb6f8ba3901"},
 		{"write", Write(), "365407ce10e7cabecacc60ab90fe2618d4613eafe381f0f406b689c16534f2dd"},
 		{"access change", AccessChange("{note}", "{text}"), "088dd3fcc91874a1aaa0160b3521171aad9b93c6643a71407757e3f1d4e3be39"},
@@ -27,7 +28,7 @@ func TestPromptsKeepTheirText(t *testing.T) {
 		{"child", Child("{parent}"), "705f01d3635b846cd580a395b4673a7405832ff8b1f2b7d74c93873b9ae52a0b"},
 		{"delegated", Delegated("{parent}", "{task}"), "33d23894bfa78c17800aff168a9a33e918afdf8acc4edb07e492b01209e2c27a"},
 		{"from thread", FromThread("{title}", "{id}", "{text}"), "92c5efbfeb4efed58314ba6e8fbee1efdf2d9647e82d07e9c4aa456c4918011b"},
-		{"setup brief", SetupBrief(), "dbd7b8ad1607c2f8932c67d8a2a6b8a1b0b9716f0ae465e1a4d132bef9d484ae"},
+		{"setup brief", SetupBrief(), "ecfea37746f00e3d7fb7cf43eaae3af4faeff1246197c58f17ea28db2258c8eb"},
 		{"setup start", SetupStart(), "7728ff25265d0c8ddcbdc368986b9c0362e75859be2a1a71f25fd516ff058919"},
 		{"pr update", PRUpdate(12, "{url}", PRNews{Comments: 2, Head: "{head}", FailedChecks: []string{"{names}"}, Conflict: true}), "8c26dfb224660d6d9e12bbf3c723c0736eff89a1182081ded68fff5467e1d72b"},
 		{"pr update of one comment", PRUpdate(12, "{url}", PRNews{Comments: 1}), "c7f9fd33499507b0f78726089179edfc11cd91308880c5fc56ce9d650ac964ae"},

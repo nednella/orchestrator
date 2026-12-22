@@ -32,6 +32,8 @@ var (
 	startIssueBranch string
 	//go:embed base.md
 	base string
+	//go:embed github.md
+	github string
 	//go:embed read.md
 	read string
 	//go:embed write.md
@@ -116,6 +118,9 @@ func Browser() string { return body(browser) }
 
 // Base starts the system prompt of every Claude thread: where it runs, when to use the orchestrator tools, and the rules every thread keeps.
 func Base() string { return body(base) }
+
+// GitHub is how gh and git reach GitHub in a thread, and what orchestrator refuses them.
+func GitHub() string { return body(github) }
 
 // TempBranch follows Base in the system prompt of a thread on a temporary branch: it names the branch before its first commit.
 func TempBranch() string { return body(tempBranch) }

@@ -408,8 +408,8 @@ func TestOnlyAReadThreadGetsTheReadTextInItsPrompt(t *testing.T) {
 	if got := prompt(full.ID); got != want {
 		t.Errorf("a Full thread and a Supervised thread get different prompts:\n%s\n---\n%s", got, want)
 	}
-	if got, wantRead := prompt(read.ID), strings.Replace(want, prompts.Base(), prompts.Base()+"\n\n"+prompts.Read(), 1); got != wantRead {
-		t.Errorf("a Read thread's prompt is not the Supervised one with the Read text after the base:\n%s\n---\n%s", got, wantRead)
+	if got, wantRead := prompt(read.ID), strings.Replace(want, prompts.GitHub(), prompts.GitHub()+"\n\n"+prompts.Read(), 1); got != wantRead {
+		t.Errorf("a Read thread's prompt is not the Supervised one with the Read text after the GitHub one:\n%s\n---\n%s", got, wantRead)
 	}
 }
 
