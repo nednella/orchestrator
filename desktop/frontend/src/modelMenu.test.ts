@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import { effortPick, firstTab, listedModels, reasoningChosen, reasoningLevels, toggled, ultracodeEffort } from './modelMenu.ts'
 
 test('the Claude tab lists every model with the starred ones first', () => {
-  assert.deepEqual(listedModels('claude', '', []), ['fable', 'opus', 'sonnet', 'haiku'])
-  assert.deepEqual(listedModels('claude', '', ['haiku', 'opus']), ['opus', 'haiku', 'fable', 'sonnet'])
+  assert.deepEqual(listedModels('claude', '', []), ['fable', 'opus', 'claude-opus-5-5', 'sonnet', 'claude-sonnet-5-5', 'haiku'])
+  assert.deepEqual(listedModels('claude', '', ['haiku', 'opus']), ['opus', 'haiku', 'fable', 'claude-opus-5-5', 'sonnet', 'claude-sonnet-5-5'])
 })
 
 test('the Favourites tab lists only the starred models, and a search narrows them', () => {
@@ -14,10 +14,10 @@ test('the Favourites tab lists only the starred models, and a search narrows the
 })
 
 test('a search matches the name without regard to case', () => {
-  assert.deepEqual(listedModels('claude', 'OPUS', []), ['opus'])
-  assert.deepEqual(listedModels('claude', ' 5.5 ', []), ['opus', 'sonnet', 'haiku'])
+  assert.deepEqual(listedModels('claude', 'OPUS', []), ['opus', 'claude-opus-5-5'])
+  assert.deepEqual(listedModels('claude', ' 5.5 ', []), ['claude-opus-5-5', 'claude-sonnet-5-5', 'haiku'])
   assert.deepEqual(listedModels('claude', 'zzz', []), [])
-  assert.deepEqual(listedModels('claude', 'sonnet', []), ['sonnet'])
+  assert.deepEqual(listedModels('claude', 'sonnet', []), ['sonnet', 'claude-sonnet-5-5'])
 })
 
 test('the menu opens on Favourites only when a starred model is on offer', () => {
