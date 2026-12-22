@@ -124,7 +124,7 @@ func (i *Issues) repo(ctx context.Context, dir string, fresh bool) string {
 		i.repoFailed[dir] = time.Now()
 		i.mu.Unlock()
 		if ctx.Err() == nil {
-			i.warn.Report("github", util.FirstLine(err.Error()))
+			i.warn.Report("github", repoFailure(err))
 		}
 		return known
 	}
@@ -136,10 +136,19 @@ func (i *Issues) repo(ctx context.Context, dir string, fresh bool) string {
 	return repo
 }
 
+// repoFailure is what the owner reads when gh could not name the repo. GitHub gives the same answer for a repository that
+// is not there and for one the token may not see.
+func repoFailure(err error) string {
+	if _, what, ok := strings.Cut(err.Error(), "Could not resolve to a Repository"); ok {
+		return "GitHub shows no repository " + strings.TrimSuffix(util.FirstLine(what), " (repository)") + " The token may not have access to it."
+	}
+	return util.FirstLine(err.Error())
+}
+
 // hasNoRepo says whether gh failed because the folder has no GitHub repository, which no retry changes.
 func hasNoRepo(err error) bool {
 	msg := err.Error()
-	for _, s := range []string{"no git remotes", "none of the git remotes", "not a git repository", "Could not resolve to a Repository"} {
+	for _, s := range []string{"no git remotes", "none of the git remotes", "not a git repository"} {
 		if strings.Contains(msg, s) {
 			return true
 		}
