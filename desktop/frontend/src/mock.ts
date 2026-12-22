@@ -851,9 +851,9 @@ export function createMock(params: URLSearchParams) {
       }
     }
     const byModel = [
-      usageRow('claude-opus-5-5', 'high', 0.62, Math.round(totals.threads * 0.6)),
-      usageRow('claude-opus-5-5', '', 0.21, Math.round(totals.threads * 0.3)),
-      usageRow('claude-sonnet-5-5', 'medium', 0.12, Math.round(totals.threads * 0.1)),
+      usageRow('claude-opus-5-6', 'high', 0.62, Math.round(totals.threads * 0.6)),
+      usageRow('claude-opus-5-6', '', 0.21, Math.round(totals.threads * 0.3)),
+      usageRow('claude-sonnet-5-6', 'medium', 0.12, Math.round(totals.threads * 0.1)),
       usageRow('claude-haiku-5-5', '', 0.05, Math.round(totals.threads * 0.4)),
     ]
     const hoursAgo = (h: number) => Date.now() - h * 3_600_000

@@ -5,7 +5,7 @@ import { modelActions } from './models.ts'
 
 test('each model has a number shortcut that picks it in the open menu and does nothing when none is open', () => {
   const actions = modelActions()
-  assert.deepEqual(actions.map((x) => x.shortcut?.key), ['1', '2', '3', '4'])
+  assert.deepEqual(actions.map((x) => x.shortcut?.key), ['1', '2', '3', '4', '5', '6'])
   actions[1].run()
   const jumps: number[] = []
   const unregister = registerModelJump((n) => void jumps.push(n))

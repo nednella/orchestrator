@@ -2,13 +2,16 @@ export function shortModel(model: string): string {
   return model.replace(/^claude-/, '')
 }
 
-// The models the picker offers, strongest first, by alias, with the full id each stands for. Config and labels
-// also take aliases with no row here, such as best and opusplan. fast and ultracode say whether Claude gives the model
-// fast mode and ultracode, as its model list reports them: ultracode is for the models that take the xhigh effort.
+// The models the picker offers, strongest first, with the full id of each. The latest of a family is keyed by its
+// alias, an earlier one by its full id. Config and labels also take aliases with no row here, such as best and
+// opusplan. fast and ultracode say whether Claude gives the model fast mode and ultracode, as its model list reports
+// them: ultracode is for the models that take the xhigh effort.
 export const CLAUDE_MODELS: Record<string, { name: string; short: string; id: string; fast: boolean; ultracode: boolean }> = {
   fable: { name: 'Claude Fable 5.2', short: 'Fable 5.2', id: 'claude-fable-5-2', fast: true, ultracode: true },
-  opus: { name: 'Claude Opus 5.5', short: 'Opus 5.5', id: 'claude-opus-5-5', fast: true, ultracode: true },
-  sonnet: { name: 'Claude Sonnet 5.5', short: 'Sonnet 5.5', id: 'claude-sonnet-5-5', fast: false, ultracode: true },
+  opus: { name: 'Claude Opus 5.6', short: 'Opus 5.6', id: 'claude-opus-5-6', fast: false, ultracode: true },
+  'claude-opus-5-5': { name: 'Claude Opus 5.5', short: 'Opus 5.5', id: 'claude-opus-5-5', fast: true, ultracode: true },
+  sonnet: { name: 'Claude Sonnet 5.6', short: 'Sonnet 5.6', id: 'claude-sonnet-5-6', fast: false, ultracode: true },
+  'claude-sonnet-5-5': { name: 'Claude Sonnet 5.5', short: 'Sonnet 5.5', id: 'claude-sonnet-5-5', fast: false, ultracode: true },
   haiku: { name: 'Claude Haiku 5.5', short: 'Haiku 5.5', id: 'claude-haiku-5-5', fast: false, ultracode: true },
 }
 
