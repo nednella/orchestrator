@@ -897,10 +897,17 @@ func (l *Lifecycle) findPR(ctx context.Context, dir, branch string) (*PR, error)
 	if err != nil {
 		return nil, fmt.Errorf("finding the gh user: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, run.GHTimeout)
-	defer cancel()
-	out, err := l.run(ctx, dir, "gh", "pr", "list", "--head", branch, "--state", "all", "--json",
-		"number,title,url,state,isDraft,headRefOid,mergeable,statusCheckRollup,comments,reviews,updatedAt,closedAt", "--limit", "1")
+	list := func(more string) ([]byte, error) {
+		ctx, cancel := context.WithTimeout(ctx, run.GHTimeout)
+		defer cancel()
+		return l.run(ctx, dir, "gh", "pr", "list", "--head", branch, "--state", "all", "--json",
+			"number,title,url,state,isDraft,headRefOid,mergeable,comments,reviews,updatedAt,closedAt"+more, "--limit", "1")
+	}
+	out, err := list(",statusCheckRollup")
+	if err != nil && strings.Contains(err.Error(), "Resource not accessible by personal access token") {
+		// A fine-grained token cannot read checks, and gh then gives nothing of the pull request.
+		out, err = list("")
+	}
 	if err != nil {
 		return nil, fmt.Errorf("finding a pull request: %w", err)
 	}
