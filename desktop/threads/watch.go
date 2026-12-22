@@ -1,35 +1,24 @@
 package threads
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/nednella/orchestrator/desktop/github"
 	"github.com/nednella/orchestrator/desktop/internal/run"
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/util"
 )
 
-const (
-	webhookEvents = "pull_request,pull_request_review,issue_comment,check_suite"
-	webhookSettle = 10 * time.Second // a stream that lasts this long worked; one that ends sooner never did
-	webhookRetry  = 30 * time.Second
-	repoRetry     = 30 * time.Second
-	payloadCap    = 4 << 20
-)
+const repoRetry = 30 * time.Second
 
-// watcher follows one project's pull requests between reconciles: a webhook stream where
-// gh webhook forward works, else a conditional poll of the REST list.
+// watcher follows one project's pull requests between reconciles, by a conditional poll of the REST list.
 type watcher struct {
 	cancel context.CancelFunc
-	config string // the pr_watch and pr_poll it was started with
+	every  string // the pr_poll_interval it was started with
 }
 
 // ensureWatchers keeps a watcher running for every project with a thread on a branch, and stops the rest.
@@ -41,7 +30,7 @@ func (l *Lifecycle) ensureWatchers(ctx context.Context) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for key, w := range l.watchers {
-		if proj, ok := want[key]; !ok || w.config != watchConfig(proj) {
+		if proj, ok := want[key]; !ok || w.every != proj.PRPoll {
 			w.cancel()
 			delete(l.watchers, key)
 		}
@@ -51,15 +40,12 @@ func (l *Lifecycle) ensureWatchers(ctx context.Context) {
 			continue
 		}
 		wctx, cancel := context.WithCancel(ctx)
-		l.watchers[key] = &watcher{cancel: cancel, config: watchConfig(proj)}
+		l.watchers[key] = &watcher{cancel: cancel, every: proj.PRPoll}
 		go l.watch(wctx, proj)
 	}
 }
 
-func watchConfig(proj project.Project) string { return proj.PRWatch + " " + proj.PRPoll }
-
-// watch runs until ctx ends. Unless the project says poll, the webhook stream is tried first;
-// a stream that never got going leaves the poll.
+// watch polls the project's pull requests until ctx ends, once its GitHub repository is known.
 func (l *Lifecycle) watch(ctx context.Context, proj project.Project) {
 	for ctx.Err() == nil {
 		repo := l.repos.Repo(ctx, proj.Dir)
@@ -67,9 +53,6 @@ func (l *Lifecycle) watch(ctx context.Context, proj project.Project) {
 			if !sleep(ctx, repoRetry) {
 				return
 			}
-			continue
-		}
-		if proj.PRWatch != "poll" && l.forward(ctx, proj, repo) {
 			continue
 		}
 		l.pollPRs(ctx, proj, repo)
@@ -86,95 +69,6 @@ func sleep(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// forward streams the repo's events through gh webhook forward and refreshes the pull requests they name.
-// It returns true when the stream worked and dropped, so it is worth another try after a pause.
-func (l *Lifecycle) forward(ctx context.Context, proj project.Project, repo string) bool {
-	started := time.Now()
-	out, err := l.stream(ctx, proj.Dir, "gh", "webhook", "forward", "--repo", repo, "--events", webhookEvents)
-	if err == nil {
-		sc := bufio.NewScanner(out)
-		sc.Buffer(make([]byte, 64<<10), payloadCap)
-		for sc.Scan() {
-			l.onEvent(ctx, proj, sc.Bytes())
-		}
-		err = out.Close()
-	}
-	if ctx.Err() != nil {
-		return false
-	}
-	ran := time.Since(started) >= webhookSettle
-	switch {
-	case errors.Is(err, github.ErrNotConnected):
-	case proj.PRWatch == "webhook":
-		l.report("pull requests", fmt.Sprintf("gh webhook forward for %s stopped: %s", repo, util.FirstLine(endedWith(err))))
-	case !ran:
-		fmt.Fprintf(os.Stderr, "orchestrator: gh webhook forward does not work for %s, polling its pull requests instead: %v\n", repo, err)
-		return false
-	}
-	return sleep(ctx, webhookRetry)
-}
-
-func endedWith(err error) string {
-	if err == nil {
-		return "it ended"
-	}
-	return err.Error()
-}
-
-// onEvent refreshes the pull requests a webhook payload names. A number no thread tracks yet,
-// as when a PR is opened, refreshes them all.
-func (l *Lifecycle) onEvent(ctx context.Context, proj project.Project, payload []byte) {
-	var ev struct {
-		PullRequest *struct{ Number int } `json:"pull_request"`
-		Issue       *struct {
-			Number      int             `json:"number"`
-			PullRequest json.RawMessage `json:"pull_request"`
-		} `json:"issue"`
-		CheckSuite *struct {
-			PullRequests []struct{ Number int } `json:"pull_requests"`
-		} `json:"check_suite"`
-	}
-	if err := json.Unmarshal(payload, &ev); err != nil {
-		return
-	}
-	var numbers []int
-	switch {
-	case ev.PullRequest != nil:
-		numbers = append(numbers, ev.PullRequest.Number)
-	case ev.Issue != nil && ev.Issue.PullRequest != nil:
-		numbers = append(numbers, ev.Issue.Number)
-	case ev.CheckSuite != nil:
-		for _, pr := range ev.CheckSuite.PullRequests {
-			numbers = append(numbers, pr.Number)
-		}
-	default:
-		return
-	}
-	targets := l.targetsOf(proj)
-	var only []string
-	for _, n := range numbers {
-		branch, ok := l.branchOfPR(targets, n)
-		if !ok {
-			only = nil
-			break
-		}
-		only = append(only, branch)
-	}
-	l.refreshOnly(ctx, proj, targets, only)
-}
-
-// branchOfPR is the branch of the thread that tracks the pull request.
-func (l *Lifecycle) branchOfPR(targets []target, number int) (string, bool) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	for _, t := range targets {
-		if tr := l.tracks[t.id]; tr != nil && tr.pr != nil && tr.pr.Number == number {
-			return tr.branch, true
-		}
-	}
-	return "", false
-}
-
 // targetsOf are the project's threads on a branch.
 func (l *Lifecycle) targetsOf(proj project.Project) []target {
 	var out []target
@@ -186,9 +80,9 @@ func (l *Lifecycle) targetsOf(proj project.Project) []target {
 	return out
 }
 
-// refreshOnly refreshes the branches named, or all of them when only is nil, and warns when gh fails.
+// refreshOnly refreshes the branches named, and warns when gh fails.
 func (l *Lifecycle) refreshOnly(ctx context.Context, proj project.Project, targets []target, only []string) {
-	if only != nil && len(only) == 0 {
+	if len(only) == 0 {
 		return
 	}
 	_, err := l.refresh(ctx, proj, targets, only)

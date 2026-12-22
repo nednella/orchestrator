@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
-	"github.com/nednella/orchestrator/desktop/internal/warn"
 	"github.com/nednella/orchestrator/desktop/threads"
 	"github.com/nednella/orchestrator/internal/activity"
 	"github.com/nednella/orchestrator/internal/thread"
@@ -421,7 +420,7 @@ func TestReviewOnASettledThreadLeavesTheIssuesLiveThread(t *testing.T) {
 
 func TestPollWatcherFetchesOnlyWhatMoved(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_watch_method: poll\n    pr_poll_interval: 1s\n"})
+	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_poll_interval: 1s\n"})
 	repoFixture(t, h)
 	h.GH.SetPulls(`W/"one"`, pulls("issue-12", "2026-10-01T12:00:00Z"))
 	h.GH.SetPR(prJSON("OPEN", true, "[]", 0, 0))
@@ -436,14 +435,11 @@ func TestPollWatcherFetchesOnlyWhatMoved(t *testing.T) {
 	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
 	h.GH.SetPulls(`W/"two"`, pulls("issue-12", "2026-10-02T12:00:00Z"))
 	eventually(t, "the moved PR to be fetched", func() bool { got, _ := h.Thread(s.ID); return got.PR != nil && got.PR.State == "open" })
-	if h.GH.Forwards() != 0 {
-		t.Error("pr_watch: poll still tried the webhook")
-	}
 }
 
 func TestStoppingTheAppStopsItsWatchers(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_watch_method: poll\n    pr_poll_interval: 1s\n"})
+	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_poll_interval: 1s\n"})
 	repoFixture(t, h)
 	h.GH.SetPulls(`W/"one"`, pulls("issue-12", "2026-10-01T12:00:00Z"))
 	startIssueThread(h, t, 12)
@@ -458,7 +454,7 @@ func TestStoppingTheAppStopsItsWatchers(t *testing.T) {
 
 func TestPollWatcherKeepsLookingWhileChecksRun(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_watch_method: poll\n    pr_poll_interval: 1s\n"})
+	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_poll_interval: 1s\n"})
 	repoFixture(t, h)
 	h.GH.SetPulls(`W/"one"`, pulls("issue-12", "2026-10-01T12:00:00Z"))
 	h.GH.SetPR(prJSON("OPEN", false, `[{"status":"IN_PROGRESS"}]`, 0, 0))
@@ -466,66 +462,6 @@ func TestPollWatcherKeepsLookingWhileChecksRun(t *testing.T) {
 	eventually(t, "pending checks", func() bool { got, _ := h.Thread(s.ID); return got.PR != nil && got.PR.Checks == "pending" })
 	h.GH.SetPR(prJSON("OPEN", false, `[{"status":"COMPLETED","conclusion":"SUCCESS"}]`, 0, 0))
 	eventually(t, "passing checks without the list moving", func() bool { got, _ := h.Thread(s.ID); return got.PR.Checks == "passing" })
-}
-
-func TestWebhookWatcherRefreshesThePRAnEventNames(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t)
-	repoFixture(t, h)
-	h.GH.WebhookWorks()
-	s := startIssueThread(h, t, 12)
-	eventually(t, "the forward to start", func() bool { return h.GH.Forwards() == 1 })
-	h.GH.SetPR(prJSON("OPEN", true, "[]", 0, 0))
-	h.GH.Event(`{"action":"opened","pull_request":{"number":12}}`)
-	eventually(t, "the PR after its opened event", func() bool { got, _ := h.Thread(s.ID); return got.PR != nil })
-
-	h.GH.SetPR(prJSON("OPEN", true, `[{"status":"COMPLETED","conclusion":"FAILURE"}]`, 0, 0))
-	h.GH.Event(`{"action":"completed","check_suite":{"pull_requests":[{"number":12}]}}`)
-	eventually(t, "failing checks after the check_suite event", func() bool { got, _ := h.Thread(s.ID); return got.PR.Checks == "failing" })
-
-	h.GH.SetPR(prJSON("OPEN", true, `[{"status":"COMPLETED","conclusion":"FAILURE"}]`, 1, 0))
-	h.GH.Event(`{"action":"created","issue":{"number":12,"pull_request":{"url":"x"}},"comment":{"body":"hi"}}`)
-	eventually(t, "the comment after the issue_comment event", func() bool { got, _ := h.Thread(s.ID); return got.PR.Comments == 1 })
-	h.GH.Event(`{"action":"created","issue":{"number":99},"comment":{"body":"not a PR"}}`)
-	if h.GH.Calls("api -i") != 0 {
-		t.Error("the webhook watcher polled the list")
-	}
-}
-
-func TestWebhookAskedForButDownIsWarnedAbout(t *testing.T) {
-	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_watch_method: webhook\n"})
-	repoFixture(t, h)
-	startIssueThread(h, t, 12)
-	eventually(t, "a warning that the stream is down", func() bool {
-		for _, w := range h.Rec.Warnings() {
-			if w.Source == "pull requests" && strings.Contains(w.Message, "gh webhook forward for acme/widgets stopped") {
-				return true
-			}
-		}
-		return false
-	})
-	if h.GH.Calls("api -i") != 0 {
-		t.Error("pr_watch: webhook fell back to polling")
-	}
-}
-
-func TestWebhookThatDoesNotWorkLeavesThePoll(t *testing.T) {
-	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_poll_interval: 1s\n"})
-	repoFixture(t, h)
-	h.GH.SetPulls(`W/"one"`, pulls("issue-12", "2026-10-01T12:00:00Z"))
-	h.GH.SetPR(prJSON("OPEN", true, "[]", 0, 0))
-	s := startIssueThread(h, t, 12)
-	eventually(t, "the PR found by the poll", func() bool { got, _ := h.Thread(s.ID); return got.PR != nil })
-	if h.GH.Forwards() != 1 {
-		t.Errorf("gh webhook forward was tried %d times, want once", h.GH.Forwards())
-	}
-	for _, w := range h.Rec.Warnings() {
-		if w == (warn.Warning{Source: "pull requests", Message: w.Message}) && w.Message != "" {
-			t.Errorf("a webhook that was never asked for warned: %q", w.Message)
-		}
-	}
 }
 
 // hostedIssueThread is a Claude thread of issue 12 under its host.
@@ -580,27 +516,30 @@ func TestHeldWakesGoInOrder(t *testing.T) {
 	}
 }
 
-func TestCleanedUpThreadIsLeftOutOfTheWebhook(t *testing.T) {
+func TestCleanedUpThreadIsLeftOutOfThePoll(t *testing.T) {
 	t.Parallel()
-	h := apptest.New(t)
-	h.GH.WebhookWorks()
+	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_poll_interval: 1s\n"})
 	repoFixture(t, h)
 	s := issueThread(h, t, 7)
 	pushWork(t, s.Worktree)
-	eventually(t, "the forward to start", func() bool { return h.GH.Forwards() == 1 })
 	openThenMerge(h)
 	eventually(t, "the clean-up", cleanedUp(h, s.ID))
 	h.RefreshPRs()
 
 	h.GH.SetPRFor("issue-13", "[]")
 	startIssueThread(h, t, 13)
-	eventually(t, "a new forward for the other thread, so the old watcher had stopped", func() bool { return h.GH.Forwards() == 2 })
 	lookups := func(branch string) int { return h.GH.Calls("pr list --head " + branch) }
 	before7, before13 := lookups("issue-7"), lookups("issue-13")
 	h.GH.SetPRFor("issue-7", prJSON("OPEN", false, "[]", 1, 0))
-	h.GH.Event(`{"action":"created","issue":{"number":12,"pull_request":{"url":"x"}},"comment":{"body":"hi"}}`)
-	eventually(t, "the event to refresh the other thread", func() bool { return lookups("issue-13") > before13 })
-	time.Sleep(300 * time.Millisecond)
+	h.GH.SetPulls(`W/"one"`, repoPulls(
+		repoPull(12, "open", "issue-7", "2026-10-02T12:00:00Z", false),
+		repoPull(13, "open", "issue-13", "2026-10-02T12:00:00Z", false),
+	))
+	// The poll asks for the list again only once it has refreshed what the list before it moved.
+	polled := h.GH.Calls("api -i")
+	eventually(t, "the poll to refresh the other thread", func() bool {
+		return h.GH.Calls("api -i") >= polled+2 && lookups("issue-13") > before13
+	})
 	if got := lookups("issue-7"); got != before7 {
 		t.Errorf("the cleaned-up thread's branch was looked up %d more times", got-before7)
 	}
