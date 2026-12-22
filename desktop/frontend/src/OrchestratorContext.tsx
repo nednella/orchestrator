@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { newThreadAccess } from './access'
-import { ISSUES_DISABLED, api, devFlags, errorMessage, on } from './api'
+import { GITHUB_NOT_CONNECTED, ISSUES_DISABLED, api, devFlags, errorMessage, on } from './api'
 import { forgetChat } from './chatKept'
 import { forgetOpened } from './chatOpen'
 import { answeredLate, forgetPicks } from './chatQuestions'
@@ -523,6 +523,8 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
       setRawIssues(list)
       setIssuesDisabled(false)
     } catch (err) {
+      // The top bar and its toast say so already, and the issues come once there is a token.
+      if (errorMessage(err).startsWith(GITHUB_NOT_CONNECTED)) return
       if (errorMessage(err) !== ISSUES_DISABLED) throw err
       if (epoch !== projectEpoch.current) return
       setRawIssues([])

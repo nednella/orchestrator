@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import type { CSSProperties } from 'react'
 import { useLayout } from '../LayoutContext'
 import { useElementWidth } from '../useElementWidth'
+import { GitHubIndicator } from './GitHubIndicator'
 import { MemoryTotal } from './MemoryTotal'
 import { NetworkIndicator } from './NetworkIndicator'
 import { ThreadCardToggle } from './ThreadCardToggle'
@@ -31,6 +32,7 @@ export function TopBar() {
       </div>
       <div className="flex flex-none items-center gap-0.5" style={noDrag}>
         <NetworkIndicator />
+        <GitHubIndicator />
         {width >= MEMORY_MIN && <MemoryTotal />}
         <ThreadCardToggle />
         {!besidePanel && <WindowButtons />}

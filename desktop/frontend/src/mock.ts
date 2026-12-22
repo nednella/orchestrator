@@ -6,7 +6,7 @@ import { branchFromTitle, freeBranch } from './branch'
 import { EFFORTS, effortsOf, supportsFast } from './model'
 import { folderName } from './projectPath'
 import { PROJECT_COLORS, tileHue } from './projectTile'
-import type { Access, AuthLogin, AuthStatus, BrowserState, Changes, ChatImage, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, Digest, DigestItem, DigestSchedule, EventMap, Evidence, Issue, LightTheme, Ledger, LedgerRow, Limits, Memory, Note, BranchStatus, Place, PR, Project, Release, RepoPull, RepoPulls, Server, Thread, Settings, Snapshot, State, ThemeSetting, UpdateState, UsageRow, WorkRow } from './types'
+import type { Access, AuthLogin, AuthStatus, BrowserState, Changes, ChatImage, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, Digest, DigestItem, DigestSchedule, EventMap, Evidence, GitHubStatus, Issue, LightTheme, Ledger, LedgerRow, Limits, Memory, Note, BranchStatus, Place, PR, Project, Release, RepoPull, RepoPulls, Server, Thread, Settings, Snapshot, State, ThemeSetting, UpdateState, UsageRow, WorkRow } from './types'
 
 type Handler = (payload: never) => void
 
@@ -131,6 +131,8 @@ export function createMock(params: URLSearchParams) {
     noModel: params.has('nomodel'),
     // nogithub is a gh that is not signed in.
     noGithub: params.has('nogithub'),
+    // notoken is an app with no GitHub token: 1Password's prompt was refused at the start, and the second Retry gets one.
+    noToken: params.has('notoken'),
     longChat: params.has('longchat'),
     chatCases: params.has('chatcases'),
     staleAnswer: params.has('stale'),
@@ -1226,6 +1228,14 @@ export function createMock(params: URLSearchParams) {
   // The app's first gh calls, such as the PR fetch, start when it does.
   if (flags.offline) github(undefined, 1000).catch(() => {})
 
+  let gitHub: GitHubStatus = flags.noToken ? { state: 'missing', reason: 'The 1Password prompt was refused.' } : { state: 'connected', reason: '' }
+  let gitHubTries = 0
+  const setGitHub = (status: GitHubStatus) => {
+    gitHub = status
+    emit('github', status)
+    return status
+  }
+
   let settings: Settings = { theme: 'system', darkTheme: 'black', lightTheme: 'light', darkAccent: '', lightAccent: '', textScale: 1, keepAwake: true, cleanup: { merge: 'auto', close: 'manual' }, browserEnabled: true, digestSchedule: 'weekly', threadPlace: '', threadAccess: '', dataDir: '~/.local/share/orchestrator', dataDirFixed: false, editorApp: 'Visual Studio Code', projectsDir: '' }
 
   // limitsNow are the plan limits of each provider as the Go side would read them at the time.
@@ -1982,6 +1992,13 @@ export function createMock(params: URLSearchParams) {
     },
     Logout: async () => {
       account = { loggedIn: false, method: '', email: '' }
+    },
+    GitHubStatus: async () => gitHub,
+    ConnectGitHub: async () => {
+      setGitHub({ state: 'connecting', reason: '' })
+      await delay(undefined, 1500)
+      gitHubTries++
+      return setGitHub(gitHubTries > 1 ? { state: 'connected', reason: '' } : { state: 'missing', reason: 'Nobody answered the 1Password prompt within 2 minutes.' })
     },
     Limits: async () => limits,
     RefreshLimits: async () => {

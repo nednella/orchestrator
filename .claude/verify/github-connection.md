@@ -1,0 +1,22 @@
+# GitHub connection
+
+## What exists
+
+The app holds the owner's GitHub token in memory and sends the threads' gh and git on to GitHub (`desktop/github`). While it has none, a toast says "GitHub is not connected" with the reason and Retry, and a plug icon in the top bar does the same after the toast is closed. A thread's gh and git work without a token of their own, and the app refuses what is the owner's: merging, marking ready, requesting reviewers, and any push or most writes from a Read thread.
+
+## How a user reaches it
+
+It shows by itself at the start of an app that gets no token, and when GitHub refuses the token. The rest is reached through a thread that runs gh or git.
+
+## How to drive it
+
+- The message and Retry: the mock front end with `?notoken`. Its first Retry fails with a timeout, the second connects.
+- The real app with no token: the isolation env, which has `ORCHESTRATOR_GITHUB=off`. A thread's `gh api user` then says GitHub is not connected.
+- With the owner's token, reads only: leave `ORCHESTRATOR_GITHUB` out and start the bundle with `open -n -g --env …`, so 1Password names orchestrator-dev in its prompt. The owner must be at the Mac to approve it. Then run gh with `GH_CONFIG_DIR=<state>/github/app`.
+- The refusals: `go test -tags stub ./desktop/github`, which runs the real gh and git against a stand-in GitHub.
+
+## What goes wrong
+
+- A locked Mac cannot show the 1Password prompt: the reason says so, and Retry works once it is unlocked.
+- An app that a shell in tmux started makes 1Password name the terminal, not orchestrator.
+- With another app on the same state folder the socket is taken: the reason names it, and Retry opens it once the other app is closed.

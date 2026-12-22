@@ -1,6 +1,6 @@
 import { ExternalLink } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api } from '../api'
+import { api, on } from '../api'
 import { PR_ICON } from '../prState'
 import { useOrchestrator, useOrchestratorSelector } from '../OrchestratorContext'
 import { usePullListBar } from '../usePullListBar'
@@ -65,6 +65,7 @@ export function PullRequestsView() {
     setFailed(null)
     if (project !== undefined && repo) read()
   }, [project, repo, read])
+  useEffect(() => on('github', ({ state }) => state === 'connected' && repo && read()), [repo, read])
   const shown = pullsShown(found, key, known)
   const pulls = shown.pulls
   const error = failed ?? shown.error
