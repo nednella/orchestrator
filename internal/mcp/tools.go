@@ -74,7 +74,8 @@ func specs() []spec {
 		{name: "new_thread", schema: `{"type":"object","properties":{
 			"title":{"type":"string","description":"A short title."},
 			"prompt":{"type":"string","description":"The new thread's first message, at most 6 KB."},
-			"access":{"type":"string","enum":["read","supervised","full"],"description":"The new thread's access; never more than yours. Default: yours."}
+			"access":{"type":"string","enum":["read","supervised","full"],"description":"The new thread's access; never more than yours. Default: yours."},
+			"orchestrator":{"type":"boolean","description":"Start an orchestrator, which runs Read; access is then the most its children get, supervised or full. Default false."}
 		},"required":["title","prompt"],` + noExtra + `}`, readOnly: true},
 		{name: "show", schema: `{"type":"object","properties":{
 			"file":{"type":"string","description":"The absolute path of an image or a text file. Give file or text, not both."},

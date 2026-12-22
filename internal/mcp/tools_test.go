@@ -46,7 +46,7 @@ func TestAgentToolsAreListed(t *testing.T) {
 	}{
 		{"note", []string{"text"}, []string{"text"}, true},
 		{"issue", []string{"number", "prompt"}, []string{"number"}, true},
-		{"new_thread", []string{"title", "prompt", "access"}, []string{"title", "prompt"}, true},
+		{"new_thread", []string{"title", "prompt", "access", "orchestrator"}, []string{"title", "prompt"}, true},
 		{"show", []string{"file", "text", "caption"}, nil, false},
 		{"track", []string{"branch"}, []string{"branch"}, false},
 		{"branch", []string{"name"}, []string{"name"}, false},
@@ -111,7 +111,7 @@ func TestSchemasAreValidJSON(t *testing.T) {
 		"stop":       {"thread"},
 		"note":       {"text"},
 		"issue":      {"number", "prompt"},
-		"new_thread": {"title", "prompt", "access"},
+		"new_thread": {"title", "prompt", "access", "orchestrator"},
 		"show":       {"file", "text", "caption"},
 		"track":      {"branch"},
 		"branch":     {"name"},
