@@ -304,6 +304,22 @@ func TestRepoFailureIsWarnedAboutAndNotRemembered(t *testing.T) {
 	}
 }
 
+// GitHub says the same of a repository that is not there and of one the token may not see.
+func TestARepoTheTokenCannotSeeIsWarnedAbout(t *testing.T) {
+	t.Parallel()
+	gh := &apptest.FakeGH{Repo: errors.New("gh repo: exit status 1: GraphQL: Could not resolve to a Repository with the name 'acme/widgets'. (repository)")}
+	var got []warn.Warning
+	is := issues.New(gh.Run, noThreads{}, func(event string, payload any) {
+		if w, ok := payload.(warn.Warning); ok && event == "warnings" {
+			got = append(got, w)
+		}
+	})
+	const want = "GitHub shows no repository with the name 'acme/widgets'. The token may not have access to it."
+	if repo := is.Repo(t.Context(), "/x"); repo != "" || len(got) != 1 || got[0].Message != want {
+		t.Errorf("repo = %q, warnings = %+v", repo, got)
+	}
+}
+
 // A refresh asks gh for the repo again; the one it knows must not vanish from the project list meanwhile.
 func TestRefreshKeepsTheKnownRepo(t *testing.T) {
 	t.Parallel()
