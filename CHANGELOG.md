@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.20.0](https://github.com/nednella/orchestrator/compare/v0.19.0...v0.20.0) (2026-12-22)
+
+
+### Features
+
+* **ui:** offer Opus 5.6 and Sonnet 5.6 in the model menu ([a142c4e](https://github.com/nednella/orchestrator/commit/a142c4eb77b62782d3d66d275f0d1942fedf7cf0))
+
+
+### Bug Fixes
+
+* **usage:** price Opus 5.6 and Sonnet 5.6 at their list prices ([1b8b833](https://github.com/nednella/orchestrator/commit/1b8b833ef46e94d447aadc3015af182f58fb0214))
+
 ## [0.19.0](https://github.com/nednella/orchestrator/compare/v0.18.1...v0.19.0) (2026-12-19)
 
 
