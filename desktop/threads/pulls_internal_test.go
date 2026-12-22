@@ -50,8 +50,9 @@ func (noProjects) Remove(string) error     { return nil }
 
 type fixedRepo struct{}
 
-func (fixedRepo) Repo(context.Context, string) string     { return "acme/widgets" }
-func (fixedRepo) Reload(context.Context, project.Project) {}
+func (fixedRepo) Repo(context.Context, string) string              { return "acme/widgets" }
+func (fixedRepo) FindRepo(context.Context, string) (string, error) { return "acme/widgets", nil }
+func (fixedRepo) Reload(context.Context, project.Project)          {}
 
 type listFixture struct {
 	l    *Lifecycle

@@ -153,10 +153,14 @@ func AccessOfMode(mode string) (thread.Access, bool) {
 	return "", false
 }
 
-// Env sets claude's temp folder to the thread's own, lets an orchestrator tool call run as long as a wait may, and keeps a
+// Env sets claude's temp folder to the thread's own, names the script its shell runs first, lets an orchestrator tool call run as long as a wait may, and keeps a
 // checkpoint of the files each message's turn edits, which claude records only while it runs with the setting.
 func (c Claude) Env(l Launch) []string {
-	return []string{"CLAUDE_CODE_TMPDIR=" + l.TmpDir, "MCP_TOOL_TIMEOUT=" + toolTimeout, "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1"}
+	env := []string{"CLAUDE_CODE_TMPDIR=" + l.TmpDir, "MCP_TOOL_TIMEOUT=" + toolTimeout, "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1"}
+	if l.ShellFile != "" {
+		env = append(env, "CLAUDE_ENV_FILE="+l.ShellFile)
+	}
+	return env
 }
 
 // claudeAliases are the names claude takes for its latest models besides their full ids.

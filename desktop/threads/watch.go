@@ -4,12 +4,14 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/nednella/orchestrator/desktop/github"
 	"github.com/nednella/orchestrator/desktop/internal/run"
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/util"
@@ -102,6 +104,7 @@ func (l *Lifecycle) forward(ctx context.Context, proj project.Project, repo stri
 	}
 	ran := time.Since(started) >= webhookSettle
 	switch {
+	case errors.Is(err, github.ErrNotConnected):
 	case proj.PRWatch == "webhook":
 		l.report("pull requests", fmt.Sprintf("gh webhook forward for %s stopped: %s", repo, util.FirstLine(endedWith(err))))
 	case !ran:
@@ -190,7 +193,7 @@ func (l *Lifecycle) refreshOnly(ctx context.Context, proj project.Project, targe
 	}
 	_, err := l.refresh(ctx, proj, targets, only)
 	if err != nil && ctx.Err() == nil {
-		l.report("pull requests", util.FirstLine(err.Error()))
+		l.report("pull requests", pullFailure(err))
 	}
 }
 
@@ -223,7 +226,7 @@ func (l *Lifecycle) pollPRs(ctx context.Context, proj project.Project, repo stri
 		changed, err := l.changedBranches(ctx, proj, repo, targets)
 		if err != nil {
 			if ctx.Err() == nil {
-				l.report("pull requests", util.FirstLine(err.Error()))
+				l.report("pull requests", pullFailure(err))
 			}
 			continue
 		}

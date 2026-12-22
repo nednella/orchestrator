@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,6 +27,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/chat"
 	"github.com/nednella/orchestrator/desktop/digest"
 	"github.com/nednella/orchestrator/desktop/evidence"
+	"github.com/nednella/orchestrator/desktop/github"
 	"github.com/nednella/orchestrator/desktop/internal/app"
 	"github.com/nednella/orchestrator/desktop/internal/media"
 	"github.com/nednella/orchestrator/desktop/internal/run"
@@ -306,27 +308,31 @@ func Eventually(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// FakeGH answers the gh and mutagen calls with canned output; any other command runs for real.
+// GitHubToken is the owner's token in tests: what gh auth token prints.
+const GitHubToken = "ghp_0123456789abcdefghijTESTTOKEN"
 
+// FakeGH answers the gh, op and mutagen calls with canned output; any other command runs for real.
 type FakeGH struct {
 	mu            sync.Mutex
 	calls         []string
 	Repo          error
-	UserErr       error             // what gh api user fails with, if set: gh is not signed in
-	CreateRepoErr error             // what gh repo create fails with, if set
-	Create        string            // what gh issue create prints
-	CreateErr     error             // what gh issue create fails with, if set; it still prints Create
-	Delay         time.Duration     // how long gh issue create takes
-	Releases      string            // the latest release's tag; "" fails the check
-	Notes         map[string]string // the body of each release, by version without the v; a version missing has no release
-	NotesErr      error             // what reading a release's notes fails with, if set: GitHub is not reachable
-	pr            string            // what gh pr list prints
-	prByHead      map[string]string // what gh pr list --head <branch> prints instead, by branch
-	PRErr         error             // what gh pr list fails with, if set
-	IssuesErr     error             // what gh issue list fails with, if set
-	issues        string            // what gh issue list prints instead of the usual six issues, if set
-	pulls         string            // the body gh api prints for the repo's pull request list
-	etag          string            // its ETag: a request carrying it gets a 304
+	LoggedOut     bool                   // gh has no login of its own, so the app asks op for the token
+	Op            func() ([]byte, error) // what op answers a gh that is LoggedOut; nil gives GitHubToken
+	UserErr       error                  // what gh api user fails with, if set: gh is not signed in
+	CreateRepoErr error                  // what gh repo create fails with, if set
+	Create        string                 // what gh issue create prints
+	CreateErr     error                  // what gh issue create fails with, if set; it still prints Create
+	Delay         time.Duration          // how long gh issue create takes
+	Releases      string                 // the latest release's tag; "" fails the check
+	Notes         map[string]string      // the body of each release, by version without the v; a version missing has no release
+	NotesErr      error                  // what reading a release's notes fails with, if set: GitHub is not reachable
+	pr            string                 // what gh pr list prints
+	prByHead      map[string]string      // what gh pr list --head <branch> prints instead, by branch
+	PRErr         error                  // what gh pr list fails with, if set
+	IssuesErr     error                  // what gh issue list fails with, if set
+	issues        string                 // what gh issue list prints instead of the usual six issues, if set
+	pulls         string                 // the body gh api prints for the repo's pull request list
+	etag          string                 // its ETag: a request carrying it gets a 304
 	hooks         []*io.PipeWriter
 	hooked        bool                                  // gh webhook forward works
 	syncs         string                                // what mutagen sync list prints; none by default
@@ -348,6 +354,9 @@ func (f *FakeGH) SetSyncs(out string) {
 }
 
 func (f *FakeGH) Run(ctx context.Context, dir, name string, args ...string) ([]byte, error) {
+	if name == "op" || name == "gh" && slices.Equal(args[:min(2, len(args))], []string{"auth", "token"}) {
+		return f.token(name) // in no log: the app asks by itself, at its start
+	}
 	f.mu.Lock()
 	before := f.before
 	f.mu.Unlock()
@@ -443,6 +452,26 @@ func (f *FakeGH) Run(ctx context.Context, dir, name string, args ...string) ([]b
 		]`), nil
 	}
 	return nil, fmt.Errorf("unexpected %s %v", name, args)
+}
+
+func (f *FakeGH) token(name string) ([]byte, error) {
+	f.mu.Lock()
+	loggedOut, op := f.LoggedOut, f.Op
+	f.mu.Unlock()
+	switch {
+	case name == "gh" && loggedOut:
+		return nil, errors.New("gh auth: exit status 1: no oauth token found for github.com")
+	case name == "op" && op != nil:
+		return op()
+	}
+	return []byte(GitHubToken + "\n"), nil
+}
+
+// SetOp sets what op answers from now on.
+func (f *FakeGH) SetOp(op func() ([]byte, error)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Op = op
 }
 
 // curl answers the release check as GitHub would for the release Releases, and refuses anything else.
@@ -623,23 +652,25 @@ type Options struct {
 	TopExtra       string        // yaml lines added at the top of the config
 	DigestFirst    time.Duration // wait before the first automatic digest check; an hour by default
 	DigestTick     time.Duration
-	UpdateTick     time.Duration     // how often to check the releases; an hour by default, and an hour before the first check
-	Releases       string            // the latest release's tag; "" fails the check
-	Notes          map[string]string // the body of each release's notes, by version; see FakeGH.Notes
-	NotesErr       error             // what reading the notes fails with, if set
-	Version        string            // the version the app believes it runs; "dev" by default
-	DataDirConfig  bool              // put the data folder in the config's data_dir, not ORCHESTRATOR_DEV_DATA_DIR, and home in the state dir
-	NoProject      bool              // leave the project out of the config, so the app starts in a folder it does not know
-	AbsentProject  string            // with NoProject: the folder is named so, and the config holds a project of that name whose folder is missing here
-	ClaudeStartup  string            // shell the stand-in claude runs once it started, before it reads its first line: "sleep 2" is a Claude that is slow to get ready
-	ClaudeRejects  string            // a flag the stand-in claude does not know: started with it, it fails at once as Claude does
-	CleanupSweep   time.Duration     // how often kept clean-ups are tried again; 0 keeps the app's hour
-	PollEvery      time.Duration     // how often tmux is listed; 0 keeps the app's 2 seconds
-	StopSettle     time.Duration     // how long after a turn's end its usage is counted; 0 keeps the app's second
-	RetryFirst     time.Duration     // the first pause before a child's result the parent could not take goes again; 0 keeps the app's second
-	ConfigTick     time.Duration     // how often the config file is read again; 0 keeps the app's 2 seconds
-	Env            []string          // entries of the environment the app and its threads run in; the harness's own isolation wins over them
-	PathWithout    []string          // commands whose folders the environment's PATH leaves out; the stand-in claude is added to it
+	UpdateTick     time.Duration          // how often to check the releases; an hour by default, and an hour before the first check
+	Releases       string                 // the latest release's tag; "" fails the check
+	Notes          map[string]string      // the body of each release's notes, by version; see FakeGH.Notes
+	NotesErr       error                  // what reading the notes fails with, if set
+	Version        string                 // the version the app believes it runs; "dev" by default
+	DataDirConfig  bool                   // put the data folder in the config's data_dir, not ORCHESTRATOR_DEV_DATA_DIR, and home in the state dir
+	NoProject      bool                   // leave the project out of the config, so the app starts in a folder it does not know
+	AbsentProject  string                 // with NoProject: the folder is named so, and the config holds a project of that name whose folder is missing here
+	ClaudeStartup  string                 // shell the stand-in claude runs once it started, before it reads its first line: "sleep 2" is a Claude that is slow to get ready
+	ClaudeRejects  string                 // a flag the stand-in claude does not know: started with it, it fails at once as Claude does
+	CleanupSweep   time.Duration          // how often kept clean-ups are tried again; 0 keeps the app's hour
+	PollEvery      time.Duration          // how often tmux is listed; 0 keeps the app's 2 seconds
+	StopSettle     time.Duration          // how long after a turn's end its usage is counted; 0 keeps the app's second
+	RetryFirst     time.Duration          // the first pause before a child's result the parent could not take goes again; 0 keeps the app's second
+	LoggedOut      bool                   // see FakeGH.LoggedOut
+	Op             func() ([]byte, error) // see FakeGH.Op
+	ConfigTick     time.Duration          // how often the config file is read again; 0 keeps the app's 2 seconds
+	Env            []string               // entries of the environment the app and its threads run in; the harness's own isolation wins over them
+	PathWithout    []string               // commands whose folders the environment's PATH leaves out; the stand-in claude is added to it
 }
 
 // Harness is an app whose Claude threads run the stand-in claude under the built command's host.
@@ -670,6 +701,7 @@ type Harness struct {
 	digest   *digest.Service
 	settings *settings.Service
 	limits   *limits.Service
+	github   *github.Service
 }
 
 // New starts an app for the test; the cleanup stops it and its tmux server.
@@ -712,7 +744,7 @@ func NewWith(t *testing.T, o Options) *Harness {
 	if err := os.WriteFile(confPath, []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h := &Harness{Rec: &Recorder{}, GH: &FakeGH{Releases: o.Releases, Notes: o.Notes, NotesErr: o.NotesErr}, Claude: &FakeClaude{}, Socket: socket, Dir: dir, State: state, Conf: confPath}
+	h := &Harness{Rec: &Recorder{}, GH: &FakeGH{Releases: o.Releases, Notes: o.Notes, NotesErr: o.NotesErr, LoggedOut: o.LoggedOut, Op: o.Op}, Claude: &FakeClaude{}, Socket: socket, Dir: dir, State: state, Conf: confPath}
 	start := standInEnv
 	if o.ClaudeRejects != "" {
 		start += rejecting(o.ClaudeRejects)
@@ -721,7 +753,7 @@ func NewWith(t *testing.T, o Options) *Harness {
 		start += o.ClaudeStartup + "\n"
 	}
 	h.claudeDir = agentOnPath(t, "claude", start, fakeClaudeTurns)
-	env := environ.With(gittest.Env(), o.Env...)
+	env := environ.With(environ.Without(gittest.Env(), "GH_TOKEN", "GITHUB_TOKEN"), o.Env...)
 	path := environ.Get(env, "PATH")
 	if len(o.PathWithout) > 0 {
 		path = environ.PathWithout(env, o.PathWithout...)
@@ -794,6 +826,16 @@ func (h *Harness) applyOptions() {
 	}
 }
 
+// noGitHub keeps a test's gh and git away from the real GitHub.
+type noGitHub struct{}
+
+func (noGitHub) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Body != nil {
+		r.Body.Close()
+	}
+	return nil, errors.New("no GitHub in tests: " + r.URL.Path)
+}
+
 // build wires an app from the environment the harness set up.
 func (h *Harness) build(t *testing.T) *app.App {
 	t.Helper()
@@ -803,6 +845,7 @@ func (h *Harness) build(t *testing.T) *app.App {
 	}
 	cfg.Binary = CLIPath(t) // the test binary runs the app but has no host command
 	a := app.New(cfg, app.Host{Emit: h.Rec.Emit, Clipboard: h.Rec.Clip, PickDir: h.Rec.Picker, Quit: h.Rec.Quit, Awake: h.Rec.Awake}, h.GH.Run, h.GH.Stream, h.Claude.RunEnv)
+	a.GitHub().SetUpstream(noGitHub{})
 	for _, svc := range a.Services() {
 		switch s := svc.(type) {
 		case *projects.Service:
@@ -829,6 +872,8 @@ func (h *Harness) build(t *testing.T) *app.App {
 			h.settings = s
 		case *limits.Service:
 			h.limits = s
+		case *github.Service:
+			h.github = s
 		}
 	}
 	return a
@@ -847,6 +892,7 @@ func (h *Harness) Restart(t *testing.T, env ...string) *Harness {
 	for _, k := range isolation {
 		next = environ.With(next, k+"="+environ.Get(h.Env, k))
 	}
+	h.App.GitHub().Stop() // some tests leave the first app running, and only one can answer gh
 	second := &Harness{Rec: &Recorder{}, GH: h.GH, Claude: h.Claude, Socket: h.Socket, Dir: h.Dir, State: h.State, Conf: h.Conf, Env: next, claudeDir: h.claudeDir, opts: h.opts}
 	second.App = second.build(t)
 	second.applyOptions()
@@ -1483,6 +1529,7 @@ func (h *Harness) PinThread(id, order string) error              { return h.thre
 func (h *Harness) UnpinThread(id string) error                   { return h.threads.UnpinThread(id) }
 func (h *Harness) SetAccess(id, access string) error             { return h.threads.SetAccess(id, access) }
 func (h *Harness) TypeInto(id, text string) error                { return h.threads.TypeInto(id, text) }
+func (h *Harness) PullRequests() threads.RepoPulls               { return h.threads.PullRequests() }
 func (h *Harness) RefreshPRs()                                   { h.threads.RefreshPRs() }
 func (h *Harness) AckPR(id string) error                         { return h.threads.AckPR(id) }
 func (h *Harness) Cleanup(id string, force bool) error           { return h.threads.Cleanup(id, force) }
@@ -1526,6 +1573,10 @@ func (h *Harness) RewindTo(id, message string, files bool) (string, error) {
 	return h.chat.RewindTo(id, message, files)
 }
 func (h *Harness) RewindOff() string { return h.chat.RewindOff() }
+
+// GitHubStatus and ConnectGitHub are the bound github service's.
+func (h *Harness) GitHubStatus() github.Status { return h.github.GitHubStatus() }
+func (h *Harness) ConnectGitHub()              { h.github.ConnectGitHub() }
 
 func (h *Harness) Limits() limits.Limits { return h.limits.Limits()[0] }
 func (h *Harness) RefreshLimits() (limits.Limits, error) {

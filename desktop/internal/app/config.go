@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/nednella/orchestrator/desktop/github"
 	"github.com/nednella/orchestrator/desktop/projects"
 	"github.com/nednella/orchestrator/desktop/stats"
 	"github.com/nednella/orchestrator/internal/agent"
@@ -37,15 +38,24 @@ type Config struct {
 	Agents       agent.Registry
 	Binary       string // this app's own binary: hosted agents run under its host command
 	Env          []string
+	GitHubToken  string // the token the environment held, which Env leaves out
 }
 
-// Load reads the config file and the process's environment.
-func Load() (Config, error) { return LoadEnv(os.Environ()) }
+// Load reads the config file and the process's environment, and takes a GitHub token out of it: what the app starts
+// never gets one.
+func Load() (Config, error) {
+	c, err := LoadEnv(os.Environ())
+	for _, name := range github.TokenVars {
+		os.Unsetenv(name)
+	}
+	return c, err
+}
 
 // LoadEnv reads the config file and the environment env, which the app and the services it starts keep in place of the
 // process's. The project is the one holding ORCHESTRATOR_DIR or the current folder. An app started from Finder
 // (folder "/") gets the first configured project, else the home folder.
 func LoadEnv(env []string) (Config, error) {
+	token, env := github.TakeToken(env)
 	home := environ.Get(env, "HOME")
 	if home == "" {
 		return Config{}, errors.New("finding home dir: $HOME is not defined")
@@ -106,7 +116,7 @@ func LoadEnv(env []string) (Config, error) {
 	if real, err := filepath.EvalSymlinks(binary); err == nil {
 		binary = real
 	}
-	return Config{Registry: projects.NewRegistry(path, cfg), Project: current, StateDir: stateDir, Machine: machine, DataDir: dataDir, LocalDir: localDir, DataDirFixed: override != "", Tmux: tmux, Agents: agent.Registry{Dirs: slices.Compact([]string{dataDir, localDir}), Env: env}, Binary: binary, Env: env}, nil
+	return Config{Registry: projects.NewRegistry(path, cfg), Project: current, StateDir: stateDir, Machine: machine, DataDir: dataDir, LocalDir: localDir, DataDirFixed: override != "", Tmux: tmux, Agents: agent.Registry{Dirs: slices.Compact([]string{dataDir, localDir}), Env: env}, Binary: binary, Env: env, GitHubToken: token}, nil
 }
 
 // ConfigPath is the config file: ORCHESTRATOR_CONFIG, else the one in home's config folder.

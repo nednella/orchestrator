@@ -97,11 +97,12 @@ func TestNoBusSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ours := []string{"control.sock", "gh.sock"} // neither takes a state
 	for _, e := range entries {
-		if e.Type()&os.ModeSocket != 0 && e.Name() != "control.sock" {
+		if e.Type()&os.ModeSocket != 0 && !slices.Contains(ours, e.Name()) {
 			t.Errorf("%s is a socket in the state folder, which a hook could send a state to", e.Name())
 		}
-		if strings.HasSuffix(e.Name(), ".sock") && e.Name() != "control.sock" {
+		if strings.HasSuffix(e.Name(), ".sock") && !slices.Contains(ours, e.Name()) {
 			t.Errorf("the state folder holds %s", e.Name())
 		}
 	}

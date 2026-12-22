@@ -26,6 +26,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nednella/orchestrator/desktop/github"
 	"github.com/nednella/orchestrator/desktop/internal/media"
 	"github.com/nednella/orchestrator/desktop/internal/run"
 	"github.com/nednella/orchestrator/desktop/internal/scoped"
@@ -160,6 +161,7 @@ type Threads struct {
 	closeTerm  func(id string)
 	evidence   Evidence
 	browsers   Browsers
+	github     GitHub
 	awake      Awake
 	keepAwake  func() bool
 	editorApp  func() string
@@ -246,6 +248,14 @@ type Browsers interface {
 	AgentDaemon(id string) (pid int, written time.Time)
 }
 
+// GitHub gives each thread its own way to GitHub, which holds no token of the owner's.
+type GitHub interface {
+	Grant(ctx context.Context, id, dir string) error
+	Granted(id string) bool
+	Way(id string) github.Way
+	Revoke(id string)
+}
+
 // Awake holds off idle sleep.
 type Awake interface {
 	Hold(on bool)
@@ -267,6 +277,7 @@ type Options struct {
 	CloseTerminal func(id string)
 	Evidence      Evidence
 	Browsers      Browsers
+	GitHub        GitHub
 	Awake         Awake
 	KeepAwake     func() bool
 	EditorApp     func() string // the macOS app that opens a thread's folder
@@ -323,7 +334,7 @@ func newThreads(o Options) *Threads {
 	return &Threads{
 		pollEvery: defaultPollEvery, stopSettle: defaultStopSettle, quitWait: DeleteQuitWait,
 		tmux: o.Tmux, agents: o.Agents, binary: o.Binary, run: o.Run, stateDir: o.StateDir, localDir: o.LocalDir, emit: o.Emit, warn: warn.New(o.Emit),
-		project: o.Current, configured: o.Projects, activity: o.Activity, closeTerm: o.CloseTerminal, evidence: o.Evidence, browsers: o.Browsers, awake: o.Awake, keepAwake: o.KeepAwake, editorApp: o.EditorApp, newPlace: o.ThreadPlace,
+		project: o.Current, configured: o.Projects, activity: o.Activity, closeTerm: o.CloseTerminal, evidence: o.Evidence, browsers: o.Browsers, github: o.GitHub, awake: o.Awake, keepAwake: o.KeepAwake, editorApp: o.EditorApp, newPlace: o.ThreadPlace,
 		repoOf: func(string) string { return "" }, onIssues: func() {},
 		known: map[string]term.Info{}, ended: map[string]*endedThread{}, deleted: map[string]bool{}, deleting: map[string]bool{}, waking: map[string]bool{},
 		nums: map[string]int{}, lastNum: map[string]int{}, restarting: map[string]bool{}, keepWindow: map[string]bool{}, shellStart: map[thread.Name]time.Time{},
@@ -454,6 +465,7 @@ func (s *Threads) Refresh() {
 	}
 	s.markRead(records, stamps, s.info)
 	s.readTokens()
+	s.regrantGitHub()
 	s.number()
 	s.loaded = true
 	s.sync()
@@ -2910,8 +2922,17 @@ func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name
 	if parent != "" {
 		parentTitle = s.titleOf(parent)
 	}
+	if err := s.github.Grant(ctx, name.String(), dir); err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			s.github.Revoke(name.String())
+		}
+	}()
+	env = s.reachGitHub(name.String(), env)
 	l := launchFor(model, conversation, brief, handover, access, grant, browser, fork, parentTitle, issue, isTempBranch(name, branch))
-	l.TmpDir, l.ForkAt, l.MCPConfig = tmp, fork.at, s.mcpConfigPath(name)
+	l.TmpDir, l.ForkAt, l.MCPConfig, l.ShellFile = tmp, fork.at, s.mcpConfigPath(name), s.github.Way(name.String()).Shell
 	if err := p.Prepare(l); err != nil {
 		return err
 	}
@@ -2931,6 +2952,32 @@ func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name
 		}
 	}()
 	return s.start(ctx, name, title, dir, branch, env, argv, issue, model, access, grant, action, fork, parent)
+}
+
+// reachGitHub is env with the way of the thread id to GitHub, whose gh goes first on its PATH.
+func (s *Threads) reachGitHub(id string, env []string) []string {
+	way := s.github.Way(id)
+	path := cmp.Or(environ.Get(env, "PATH"), environ.Get(s.tmux.Env(), "PATH"))
+	return environ.With(env, append(way.Env, "PATH="+way.Bin+string(os.PathListSeparator)+path)...)
+}
+
+// regrantGitHub gives each live thread that has no pass a new one: those another run of the app started, whose passes
+// ended with it. It needs mu.
+func (s *Threads) regrantGitHub() {
+	for _, in := range s.info {
+		id := in.Name.String()
+		if s.starting[id] != nil || s.github.Granted(id) {
+			continue
+		}
+		go func() {
+			if err := s.github.Grant(s.context(), id, in.Path); err != nil {
+				log.Printf("orchestrator: thread %s cannot reach GitHub: %v", id, err)
+			}
+			if !s.Has(id) { // it went to sleep meanwhile
+				s.github.Revoke(id)
+			}
+		}()
+	}
 }
 
 // hosted is argv run under this app's own host command, with the thread's chat log and socket, and kept in plan mode
@@ -2992,8 +3039,10 @@ func (s *Threads) mintToken(name thread.Name) error {
 	return nil
 }
 
-// forgetToken makes the token of the thread's host match no thread, and removes the config that holds it. It needs mu.
+// forgetToken makes the token of the thread's host match no thread, and removes the config that holds it, with its
+// pass to GitHub. It needs mu.
 func (s *Threads) forgetToken(name thread.Name) {
+	s.github.Revoke(name.String())
 	delete(s.tokens, name.String())
 	if err := os.Remove(s.mcpConfigPath(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		log.Printf("orchestrator: removing the MCP config of thread %s: %v", name, err)
@@ -5085,6 +5134,9 @@ func (s *Threads) startShellRunning(proj project.Project, dir, title string, arg
 	tctx, cancel := context.WithTimeout(ctx, tmuxTimeout)
 	defer cancel()
 	env := []string{"ORCHESTRATOR_PROJECT=" + proj.Key()}
+	if setupOf != "" {
+		env = s.reachGitHub(setupOf, env)
+	}
 	if err := s.tmux.NewSetupSession(tctx, name, title, dir, env, argv, startCols, startRows, setupOf); err != nil {
 		return "", err
 	}

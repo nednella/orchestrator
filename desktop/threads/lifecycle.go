@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nednella/orchestrator/desktop/github"
 	"github.com/nednella/orchestrator/desktop/internal/run"
 	"github.com/nednella/orchestrator/desktop/internal/scoped"
 	"github.com/nednella/orchestrator/desktop/internal/warn"
@@ -137,13 +138,15 @@ type nudge struct {
 // Repos is what the lifecycle needs of the issues: a project's repo, and a fresh queue when a PR merges or closes.
 type Repos interface {
 	Repo(ctx context.Context, dir string) string
+	FindRepo(ctx context.Context, dir string) (string, error)
 	Reload(ctx context.Context, proj project.Project)
 }
 
 type noRepos struct{}
 
-func (noRepos) Repo(context.Context, string) string     { return "" }
-func (noRepos) Reload(context.Context, project.Project) {}
+func (noRepos) Repo(context.Context, string) string              { return "" }
+func (noRepos) FindRepo(context.Context, string) (string, error) { return "", nil }
+func (noRepos) Reload(context.Context, project.Project)          {}
 
 // Lifecycle follows each issue thread's branch, worktree and pull request, wakes the
 // thread when its PR needs work, and cleans up after it when the PR is merged or closed.
@@ -435,8 +438,8 @@ func (l *Lifecycle) Poll(ctx context.Context) {
 		if treeErr != nil && treeFailure == "" {
 			treeFailure = util.FirstLine(treeErr.Error())
 		}
-		if prErr != nil && prFailure == "" {
-			prFailure = util.FirstLine(prErr.Error())
+		if prFailure == "" {
+			prFailure = pullFailure(prErr)
 		}
 	}
 	if ctx.Err() == nil {
@@ -554,6 +557,15 @@ type fetch struct {
 type wake struct {
 	target target
 	prompt string
+}
+
+// pullFailure is what the owner reads when the pull requests could not be read, "" for no failure and for an app with no
+// token, which says so itself.
+func pullFailure(err error) string {
+	if err == nil || errors.Is(err, github.ErrNotConnected) {
+		return ""
+	}
+	return util.FirstLine(err.Error())
 }
 
 // report warns about a failure of the source, or says it works again when failure is "".

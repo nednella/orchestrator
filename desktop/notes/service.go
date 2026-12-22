@@ -31,7 +31,7 @@ type Threads interface {
 
 // Issues knows a folder's GitHub repo and can reload a project's issues.
 type Issues interface {
-	Repo(ctx context.Context, dir string) string
+	FindRepo(ctx context.Context, dir string) (string, error)
 	Reload(ctx context.Context, proj project.Project)
 }
 
@@ -152,7 +152,11 @@ func (s *Service) NoteToIssue(id string) error {
 	if n.title() == "" {
 		return errors.New("the note has no text to use as the issue title")
 	}
-	if s.issues.Repo(s.ctx(), cur.Dir) == "" {
+	repo, err := s.issues.FindRepo(s.ctx(), cur.Dir)
+	if err != nil {
+		return err
+	}
+	if repo == "" {
 		return errors.New("this project has no GitHub repo")
 	}
 	ctx, cancel := context.WithTimeout(s.ctx(), run.GHTimeout)

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nednella/orchestrator/desktop/github"
 	"github.com/nednella/orchestrator/desktop/internal/run"
 	"github.com/nednella/orchestrator/desktop/internal/scoped"
 	"github.com/nednella/orchestrator/desktop/internal/warn"
@@ -91,20 +92,31 @@ func New(runner run.Runner, threads Threads, emit func(string, any)) *Issues {
 
 // Repo is "owner/name" of the folder's GitHub repository, or "" when it has none or gh cannot say.
 // A folder with no GitHub repo is remembered; a failure that may pass is warned about and tried again later.
-func (i *Issues) Repo(ctx context.Context, dir string) string { return i.repo(ctx, dir, false) }
+func (i *Issues) Repo(ctx context.Context, dir string) string {
+	repo, _ := i.repo(ctx, dir, false)
+	return repo
+}
+
+// FindRepo is Repo, or an error when it is not known because the app is not connected to GitHub.
+func (i *Issues) FindRepo(ctx context.Context, dir string) (string, error) {
+	return i.repo(ctx, dir, false)
+}
 
 // FreshRepo is Repo asked of gh again, for a folder whose repo may have just changed.
-func (i *Issues) FreshRepo(ctx context.Context, dir string) string { return i.repo(ctx, dir, true) }
+func (i *Issues) FreshRepo(ctx context.Context, dir string) string {
+	repo, _ := i.repo(ctx, dir, true)
+	return repo
+}
 
 // repo answers from what gh said before unless fresh asks again. A known repo stays known
 // while gh is asked and when it fails, so no screen sees the folder lose its repo for a moment.
-func (i *Issues) repo(ctx context.Context, dir string, fresh bool) string {
+func (i *Issues) repo(ctx context.Context, dir string, fresh bool) (string, error) {
 	i.mu.Lock()
 	known, ok := i.repos[dir]
 	failedAt, failed := i.repoFailed[dir]
 	i.mu.Unlock()
 	if !fresh && (ok || (failed && time.Since(failedAt) < repoRetry)) {
-		return known
+		return known, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, run.GHTimeout)
 	defer cancel()
@@ -119,6 +131,12 @@ func (i *Issues) repo(ctx context.Context, dir string, fresh bool) string {
 		}
 		repo = v.NameWithOwner
 	}
+	if errors.Is(err, github.ErrNotConnected) {
+		if known != "" {
+			return known, nil
+		}
+		return "", err // the app says so itself, and reads again once it is connected
+	}
 	if err != nil && !hasNoRepo(err) {
 		i.mu.Lock()
 		i.repoFailed[dir] = time.Now()
@@ -126,14 +144,14 @@ func (i *Issues) repo(ctx context.Context, dir string, fresh bool) string {
 		if ctx.Err() == nil {
 			i.warn.Report("github", repoFailure(err))
 		}
-		return known
+		return known, nil
 	}
 	i.mu.Lock()
 	i.repos[dir] = repo
 	delete(i.repoFailed, dir)
 	i.mu.Unlock()
 	i.warn.Clear("github")
-	return repo
+	return repo, nil
 }
 
 // repoFailure is what the owner reads when gh could not name the repo. GitHub gives the same answer for a repository that
@@ -174,7 +192,11 @@ func (i *Issues) List(ctx context.Context, proj project.Project, refresh bool) (
 	} else if cached, ok := i.Cached(dir); ok {
 		return cached, nil
 	}
-	if i.repo(ctx, dir, refresh) == "" {
+	repo, err := i.repo(ctx, dir, refresh)
+	if err != nil {
+		return nil, err
+	}
+	if repo == "" {
 		return []Issue{}, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, run.GHTimeout)

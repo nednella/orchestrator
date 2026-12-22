@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -85,5 +86,23 @@ func TestLoadConfigRunsHooksWithTheAppsOwnBinary(t *testing.T) {
 	}
 	if cfg.Binary != own {
 		t.Errorf("binary = %q, want the app's own %q and not %q", cfg.Binary, own, filepath.Join(bin, "orchestrator"))
+	}
+}
+
+// The app passes its environment on to what it starts, so it takes the token out.
+func TestLoadTakesTheGitHubTokenOutOfTheEnvironment(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("ORCHESTRATOR_DIR", t.TempDir())
+	useConfig(t, "projects: []\n")
+	t.Setenv("GH_TOKEN", "")
+	t.Setenv("GITHUB_TOKEN", "a-token")
+	cfg, err := Load()
+	if err != nil || cfg.GitHubToken != "a-token" {
+		t.Fatalf("Load gave the token = %v, %v", cfg.GitHubToken == "a-token", err)
+	}
+	for _, env := range [][]string{os.Environ(), cfg.Env, cfg.Agents.Env} {
+		if strings.Contains(strings.Join(env, "\n"), "a-token") {
+			t.Error("the environment still holds the token")
+		}
 	}
 }
