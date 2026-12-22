@@ -7,7 +7,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
 )
 
-const pollNever = "    pr_watch_method: poll\n    pr_poll_interval: 1h\n"
+const pollNever = "    pr_poll_interval: 1h\n"
 
 func repoPulls(entries ...string) string {
 	out := "["
@@ -65,7 +65,7 @@ func TestPullRequestsNameTheThreadOfTheirBranch(t *testing.T) {
 
 func TestA304KeepsTheLastList(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_watch_method: poll\n    pr_poll_interval: 1s\n"})
+	h := apptest.NewWith(t, apptest.Options{ProjectExtra: "    pr_poll_interval: 1s\n"})
 	repoFixture(t, h)
 	h.GH.SetPulls(`W/"one"`, repoPulls(repoPull(12, "closed", "issue-12", "2026-10-01T12:00:00Z", false)))
 	s := startIssueThread(h, t, 12)
