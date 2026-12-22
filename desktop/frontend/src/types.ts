@@ -358,6 +358,10 @@ export type LimitWindow = {
   resetsAt: number
 }
 
+// GitHubStatus says whether the app holds the owner's GitHub token (desktop/github.Status); reason is why it does not, in
+// a sentence.
+export type GitHubStatus = { state: 'connecting' | 'connected' | 'missing'; reason: string }
+
 // Limits are one provider's plan limits as last read (desktop/limits.Limits); provider is its id, providerLabel its
 // name. at is when a value last came, unix ms, 0 before any; unsupported says that Claude Code does not report its plan
 // usage, so the windows are what its turns told of; error is why the latest read failed, '' when it did not.
@@ -575,6 +579,7 @@ export type EventMap = {
   awake: boolean
   memory: Memory
   network: { online: boolean }
+  github: GitHubStatus
   evidence: { id: string; items: Evidence[] }
   digest: Digest
   'browser:state': BrowserState

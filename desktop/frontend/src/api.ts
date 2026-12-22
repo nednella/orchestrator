@@ -2,7 +2,7 @@ import { chatMediaURL } from './chatEvents'
 import type { Command } from './chatTimeline'
 import { createMock } from './mock'
 import { openTermStream } from './termStream'
-import type { Access, AuthStatus, BrowserState, ChatEvent, ChatImage, ChatSent, Changes, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, DataDirChoice, Digest, DigestSchedule, EventMap, Evidence, FilesRewind, FolderListing, Issue, IssueDetail, FileChip, FileContent, FileListing, Ledger, LightTheme, Limits, Memory, ModelChoice, NewProject, NewProjectOptions, Note, Pending, Place, Release, RepoPulls, Server, Thread, Settings, Snapshot, ThemeName, ThemeSetting, UpdateState } from './types'
+import type { Access, AuthStatus, BrowserState, ChatEvent, ChatImage, ChatSent, Changes, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, DataDirChoice, Digest, DigestSchedule, EventMap, Evidence, FilesRewind, FolderListing, Issue, IssueDetail, FileChip, FileContent, FileListing, GitHubStatus, Ledger, LightTheme, Limits, Memory, ModelChoice, NewProject, NewProjectOptions, Note, Pending, Place, Release, RepoPulls, Server, Thread, Settings, Snapshot, ThemeName, ThemeSetting, UpdateState } from './types'
 
 type Backend = {
   Snapshot(): Promise<Snapshot>
@@ -141,6 +141,8 @@ type Backend = {
   LoginCode(code: string): Promise<void>
   LoginCancel(): Promise<void>
   Logout(): Promise<void>
+  GitHubStatus(): Promise<GitHubStatus>
+  ConnectGitHub(): Promise<GitHubStatus>
 }
 
 type Unsubscribe = () => void
@@ -173,6 +175,7 @@ const namespaces = {
   update: ['AppVersion', 'UpdateState', 'CheckUpdate', 'DownloadUpdate', 'InstallUpdate', 'NewReleaseNotes', 'ReleaseNotes'],
   limits: ['Limits', 'RefreshLimits'],
   awake: ['Awake'],
+  github: ['GitHubStatus', 'ConnectGitHub'],
   auth: ['Status', 'Login', 'LoginCode', 'LoginCancel', 'Logout'],
   settings: ['Settings', 'SetTheme', 'SetThemes', 'SetAccents', 'ShowDockIcon', 'SetCleanup', 'SetTextScale', 'SetKeepAwake', 'SetBrowserEnabled', 'SetDigestSchedule', 'SetThreadPlace', 'SetThreadAccess', 'SetProjectsDir', 'PickDataDir', 'SetDataDir'],
 }
@@ -357,6 +360,10 @@ export const api = {
   loginCode: (code: string) => backend.LoginCode(code),
   loginCancel: () => backend.LoginCancel(),
   logout: () => backend.Logout(),
+  gitHubStatus: () => backend.GitHubStatus(),
+  // connectGitHub asks for the token again and returns once it came or did not, which may take as long as the owner takes to
+  // answer 1Password.
+  connectGitHub: () => backend.ConnectGitHub(),
   limits: () => backend.Limits(),
   // Reads the limits now: from a live thread, else by a short probe when the values are over 5 minutes old.
   refreshLimits: () => backend.RefreshLimits(),
@@ -376,6 +383,9 @@ export const chatEvent = (id: string) => `chat:${id}` as `chat:${string}/${strin
 
 // What `Issues` rejects with when the repo has issues turned off (desktop/issues.ErrIssuesDisabled).
 export const ISSUES_DISABLED = 'issues are disabled for this repo'
+
+// How every failure for want of a token starts (desktop/github.ErrNotConnected); the reason follows.
+export const GITHUB_NOT_CONNECTED = 'GitHub is not connected'
 
 export function errorMessage(err: unknown): string {
   if (typeof err === 'string') return err
