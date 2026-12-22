@@ -51,7 +51,7 @@ func (w *Watch) answered() {
 func (w *Watch) Runner(r run.Runner) run.Runner {
 	return func(ctx context.Context, dir, name string, args ...string) ([]byte, error) {
 		out, err := r(ctx, dir, name, args...)
-		if name == "gh" || name == "git" && remote(args) {
+		if name == "gh" || name == "git" && TalksToRemote(args) {
 			w.report(err)
 		}
 		return out, err
@@ -100,8 +100,8 @@ func unanswered(err error) bool {
 	return false
 }
 
-// remote is whether the git command, after its options, is one that talks to a remote.
-func remote(args []string) bool {
+// TalksToRemote is whether the git command, after its options, is one that talks to a remote.
+func TalksToRemote(args []string) bool {
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "-C", "-c":
