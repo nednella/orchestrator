@@ -50,11 +50,10 @@ func TestLoad(t *testing.T) {
 		},
 		{name: "project without dir", path: write("projects:\n  - {name: api}\n"), wantErr: true},
 		{
-			name: "pull request watch",
-			path: write("projects:\n  - {name: api, directory: /srv/api, pr_watch_method: poll, pr_poll_interval: 1m}\n"),
-			want: Config{Projects: []Project{{Name: "api", Dir: "/srv/api", PRWatch: "poll", PRPoll: "1m"}}},
+			name: "retired pr_watch_method is ignored",
+			path: write("projects:\n  - {name: api, directory: /srv/api, pr_watch_method: webhook, pr_poll_interval: 1m}\n"),
+			want: Config{Projects: []Project{{Name: "api", Dir: "/srv/api", PRPoll: "1m"}}},
 		},
-		{name: "unknown pr_watch", path: write("projects:\n  - {name: api, directory: /srv/api, pr_watch_method: push}\n"), wantErr: true},
 		{name: "bad pr_poll", path: write("projects:\n  - {name: api, directory: /srv/api, pr_poll_interval: often}\n"), wantErr: true},
 		{
 			name: "retired model keys are ignored",
@@ -256,7 +255,7 @@ projects:
 
 func TestSaveDropsRetiredKeys(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	original := "session_model: haiku\nsession_effort: low\nkeep_mac_awake: false\n# keep\nprojects:\n  - name: api\n    directory: /srv/api\n    session_model: opus\n    session_effort: high\n    pr_review_command: /a {n}\n    pr_review_drafts: true\n    pr_checks_command: /b {n}\n    pr_conflict_command: /c {n}\n    note_command: /plan {text}\n    issue_branch: feat/{n}\n    cleanup_command: rm -rf {worktree}\n    browser_start_url: http://localhost:3000\n    keep_mac_awake: true\n    setup_dismissed: true\n    setup_command: x\n"
+	original := "session_model: haiku\nsession_effort: low\nkeep_mac_awake: false\n# keep\nprojects:\n  - name: api\n    directory: /srv/api\n    session_model: opus\n    session_effort: high\n    pr_review_command: /a {n}\n    pr_review_drafts: true\n    pr_checks_command: /b {n}\n    pr_conflict_command: /c {n}\n    pr_watch_method: poll\n    note_command: /plan {text}\n    issue_branch: feat/{n}\n    cleanup_command: rm -rf {worktree}\n    browser_start_url: http://localhost:3000\n    keep_mac_awake: true\n    setup_dismissed: true\n    setup_command: x\n"
 	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +267,7 @@ func TestSaveDropsRetiredKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(path)
-	for _, key := range []string{"session_model", "session_effort", "pr_review_command", "pr_review_drafts", "pr_checks_command", "pr_conflict_command", "note_command", "issue_branch", "cleanup_command", "browser_start_url", "setup_dismissed"} {
+	for _, key := range []string{"session_model", "session_effort", "pr_review_command", "pr_review_drafts", "pr_checks_command", "pr_conflict_command", "pr_watch_method", "note_command", "issue_branch", "cleanup_command", "browser_start_url", "setup_dismissed"} {
 		if strings.Contains(string(got), key) {
 			t.Errorf("the saved file kept the retired key %s:\n%s", key, got)
 		}

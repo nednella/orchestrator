@@ -2,7 +2,7 @@
 
 ## What exists
 
-A thread whose branch has a PR gets one built-in message when a fetch finds news on that PR: new comments or reviews, failing checks on a new commit with the names of the checks, and a conflict with the base branch. One fetch that finds several events sends one message that lists them all. Comments on a draft PR count as seen and send nothing; failing checks and conflicts on a draft are still sent. The text is `internal/prompts/pr-update.md` with one line file per event; no config key changes it. An older config's `pr_review_command`, `pr_checks_command`, `pr_conflict_command` and `pr_review_drafts` still load, and the app's next save of the config removes them.
+A thread whose branch has a PR gets one built-in message when a fetch finds news on that PR: new comments or reviews, failing checks on a new commit with the names of the checks, and a conflict with the base branch. One fetch that finds several events sends one message that lists them all. Comments on a draft PR count as seen and send nothing; failing checks and conflicts on a draft are still sent. The text is `internal/prompts/pr-update.md` with one line file per event; no config key changes it. An older config's `pr_review_command`, `pr_checks_command`, `pr_conflict_command`, `pr_review_drafts` and `pr_watch_method` still load, and the app's next save of the config removes them.
 
 ## How a user reaches it
 
