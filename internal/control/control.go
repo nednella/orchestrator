@@ -111,8 +111,8 @@ type Server struct {
 	cancel context.CancelFunc
 }
 
-// Listen starts answering at socket with handle. Close stops it.
-func Listen(socket string, handle Handler) (*Server, error) {
+// ListenSocket opens a unix socket that only this user can reach, in place of one a stopped app left.
+func ListenSocket(socket string) (net.Listener, error) {
 	if len(socket) > maxSocketPath {
 		return nil, fmt.Errorf("socket path %q is longer than %d bytes", socket, maxSocketPath)
 	}
@@ -121,7 +121,7 @@ func Listen(socket string, handle Handler) (*Server, error) {
 	}
 	if conn, err := net.DialTimeout("unix", socket, 100*time.Millisecond); err == nil {
 		conn.Close()
-		return nil, errors.New("another orchestrator answers commands on this socket")
+		return nil, fmt.Errorf("another orchestrator answers on %s", socket)
 	}
 	_ = os.Remove(socket)
 	ln, err := net.Listen("unix", socket)
@@ -129,6 +129,15 @@ func Listen(socket string, handle Handler) (*Server, error) {
 		return nil, fmt.Errorf("listening on %s: %w", socket, err)
 	}
 	_ = os.Chmod(socket, 0o600)
+	return ln, nil
+}
+
+// Listen starts answering at socket with handle. Close stops it.
+func Listen(socket string, handle Handler) (*Server, error) {
+	ln, err := ListenSocket(socket)
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{ln: ln, cancel: cancel}
 	s.wg.Go(func() {
