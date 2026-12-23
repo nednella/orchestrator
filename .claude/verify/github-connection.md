@@ -14,9 +14,11 @@ It shows by itself at the start of an app that gets no token, and when GitHub re
 - The real app with no token: the isolation env, which has `ORCHESTRATOR_GITHUB=off`. A thread's `gh api user` then says GitHub is not connected.
 - With the owner's token, reads only: leave `ORCHESTRATOR_GITHUB` out and start the bundle with `open -n -g --env …`, so 1Password names orchestrator-dev in its prompt. The owner must be at the Mac to approve it. Then run gh with `GH_CONFIG_DIR=<state>/github/app`.
 - The refusals: `go test -tags stub ./desktop/github`, which runs the real gh and git against a stand-in GitHub.
+- A lost connection, as after the Mac slept: `TestALostConnection` there resets or silences the connection to an HTTP/2 server behind a TCP relay.
 
 ## What goes wrong
 
 - A locked Mac cannot show the 1Password prompt: the reason says so, and Retry works once it is unlocked.
 - An app that a shell in tmux started makes 1Password name the terminal, not orchestrator.
+- Just after the Mac wakes, a write such as `gh pr create` can fail with `connection reset by peer` or `client connection lost`: the app sends only reads again. Look on GitHub whether the write arrived before you run it again.
 - With another app on the same state folder the socket is taken: the reason names it, and Retry opens it once the other app is closed.

@@ -60,11 +60,9 @@ const theApp = "app"
 
 // New makes the gateway; it reaches nothing before Start.
 func New(o Options) *Gateway {
-	upstream := http.DefaultTransport.(*http.Transport).Clone()
-	upstream.DisableCompression = true // an answer goes back as it came
 	return &Gateway{
 		conn: newConnection(o.Run, o.Env, o.Token, o.Emit), run: o.Run, env: o.Env, dir: filepath.Join(o.StateDir, "github"),
-		socket: filepath.Join(o.StateDir, "gh.sock"), upstream: upstream,
+		socket: filepath.Join(o.StateDir, "gh.sock"), upstream: newUpstream(5*time.Second, 5*time.Second),
 		access: func(string) thread.Access { return thread.Read }, passes: map[[sha256.Size]byte]string{},
 	}
 }

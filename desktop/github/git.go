@@ -24,7 +24,8 @@ func (g *Gateway) serveGit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	service, query, method := parts[3], "", http.MethodPost
-	if service == "info/refs" {
+	refs := service == "info/refs"
+	if refs {
 		service, method = r.URL.Query().Get("service"), http.MethodGet
 		query = "service=" + service
 	}
@@ -55,7 +56,7 @@ func (g *Gateway) serveGit(w http.ResponseWriter, r *http.Request) {
 	req.ContentLength = r.ContentLength
 	copyHeaders(req, r, gitSent)
 	req.SetBasicAuth("x-access-token", token)
-	resp, err := g.upstream.RoundTrip(req)
+	resp, err := g.send(req, refs)
 	if err != nil {
 		refuse(http.StatusBadGateway, err.Error())
 		return

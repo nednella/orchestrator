@@ -39,7 +39,7 @@ func (g *Gateway) serveAPI(w http.ResponseWriter, r *http.Request) {
 	reads := (r.Method == http.MethodGet || r.Method == http.MethodHead) && !strings.HasPrefix(r.URL.Path, "/graphql")
 	target := url.URL{Scheme: "https", Host: host, Path: r.URL.Path, RawPath: r.URL.RawPath, RawQuery: r.URL.RawQuery}
 	if downloads(host) && reads {
-		g.pass(w, r, target, nil, "")
+		g.pass(w, r, target, nil, "", true)
 		return
 	}
 	if host != apiHost && host != uploadHost {
@@ -53,63 +53,62 @@ func (g *Gateway) serveAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	var body io.Reader
 	if !reads {
-		checked, err := check(r, host, write)
-		if err != nil {
+		var err error
+		if body, reads, err = check(r, host, write); err != nil {
 			tell(w, http.StatusForbidden, err.Error())
 			return
 		}
-		body = checked
 	}
 	token, err := g.conn.tokenNow(r.Context())
 	if err != nil {
 		tell(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	g.pass(w, r, target, body, token)
+	g.pass(w, r, target, body, token, reads)
 }
 
-// check is the body of a write the caller may make. The rules read the body of an API call whole, and an upload goes
-// on as it comes.
-func check(r *http.Request, host string, write bool) (io.Reader, error) {
+// check is the body of a request the caller may make, and whether it only reads, as a GraphQL query does. The rules
+// read the body of an API call whole, and an upload goes on as it comes.
+func check(r *http.Request, host string, write bool) (body io.Reader, reads bool, err error) {
 	path := r.URL.EscapedPath()
 	if host == uploadHost {
 		_, err := checkREST(uploads, r.Method, path, nil, write)
-		return r.Body, err
+		return r.Body, false, err
 	}
 	if r.URL.RawQuery != "" {
-		return nil, errNotListed("a write with a query in its address")
+		return nil, false, errNotListed("a write with a query in its address")
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+	data, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	if len(body) > maxBody {
-		return nil, errors.New("orchestrator refuses this: the request is too large")
+	if len(data) > maxBody {
+		return nil, false, errors.New("orchestrator refuses this: the request is too large")
 	}
 	if path != "/graphql" {
-		body, err = checkREST(restWrites, r.Method, path, body, write)
-		return bytes.NewReader(body), err
+		data, err = checkREST(restWrites, r.Method, path, data, write)
+		return bytes.NewReader(data), false, err
 	}
 	if r.Method != http.MethodPost {
-		return nil, errNotListed(r.Method + " " + path)
+		return nil, false, errNotListed(r.Method + " " + path)
 	}
 	// Written again from what was read, and as JSON whatever the caller called it, so GitHub sees the document the rules
 	// saw and no second one under another key.
 	var asked map[string]json.RawMessage
 	var doc string
-	if json.Unmarshal(body, &asked) != nil || json.Unmarshal(asked["query"], &doc) != nil {
-		return nil, errGraphQL
+	if json.Unmarshal(data, &asked) != nil || json.Unmarshal(asked["query"], &doc) != nil {
+		return nil, false, errGraphQL
 	}
 	if err := checkGraphQL(doc, write); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	body, err = json.Marshal(map[string]any{"query": doc, "variables": asked["variables"], "operationName": asked["operationName"]})
-	return bytes.NewReader(body), err
+	data, err = json.Marshal(map[string]any{"query": doc, "variables": asked["variables"], "operationName": asked["operationName"]})
+	return bytes.NewReader(data), onlyReads(doc), err
 }
 
 // pass sends the request on to target, with the token unless it is "", and the answer back. It follows no redirect:
-// gh does, with a new request that is checked like any other.
-func (g *Gateway) pass(w http.ResponseWriter, r *http.Request, target url.URL, body io.Reader, token string) {
+// gh does, with a new request that is checked like any other. reads says that the request changes nothing.
+func (g *Gateway) pass(w http.ResponseWriter, r *http.Request, target url.URL, body io.Reader, token string, reads bool) {
 	req, err := http.NewRequestWithContext(r.Context(), r.Method, target.String(), body)
 	if err != nil {
 		tell(w, http.StatusBadRequest, err.Error())
@@ -125,7 +124,7 @@ func (g *Gateway) pass(w http.ResponseWriter, r *http.Request, target url.URL, b
 	if token != "" {
 		req.Header.Set("Authorization", "token "+token)
 	}
-	resp, err := g.upstream.RoundTrip(req)
+	resp, err := g.send(req, reads)
 	if err != nil {
 		tell(w, http.StatusBadGateway, err.Error())
 		return

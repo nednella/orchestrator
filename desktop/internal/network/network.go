@@ -68,14 +68,15 @@ func (w *Watch) report(err error) {
 	}
 }
 
-// noAnswer are what gh and git print when they reach no server: gh's own DNS message, Go's dial
-// and timeout errors that gh passes on, and curl's and ssh's for git.
+// noAnswer are what gh and git print when they reach no server: gh's own DNS message, Go's errors, which the
+// app's way to GitHub answers both with in a 502, and curl's and ssh's for git.
 var noAnswer = []string{
 	"error connecting to",
 	"dial tcp",
 	"i/o timeout",
 	"tls handshake timeout",
 	"connection reset by peer",
+	"client connection lost",
 	"could not resolve host",
 	"failed to connect to",
 	"connection timed out",

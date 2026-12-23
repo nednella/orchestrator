@@ -52,6 +52,12 @@ func mutationsOf(doc string) ([]string, error) {
 	return fields, nil
 }
 
+// onlyReads says whether a GraphQL document has no mutation.
+func onlyReads(doc string) bool {
+	mutations, err := mutationsOf(doc)
+	return err == nil && len(mutations) == 0
+}
+
 type parser struct {
 	tokens []string
 	at     int
