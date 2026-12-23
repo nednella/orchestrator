@@ -131,7 +131,7 @@ While a thread of any project is working and `keep_mac_awake` is on (the default
 
 ### GitHub
 
-The app needs a GitHub token with the `repo` and `read:org` scopes. At its start it takes the first it finds: `GH_TOKEN` or `GITHUB_TOKEN` in its own environment, the login of `gh` (`gh auth token`), or the one the 1Password plugin for `gh` gives (`op plugin run -- gh auth token`), for which 1Password asks you to approve orchestrator; you have 2 minutes. It runs `op` in your home folder, so the plugin's default credential is the one used. The token stays in the app's memory: it is never written to a file or a log, and no thread gets it.
+The app needs a GitHub token with the `repo` and `read:org` scopes. At its start it takes the first it finds: `GH_TOKEN` or `GITHUB_TOKEN` in its own environment, the login of `gh` (`gh auth token`), or the one in the 1Password item of the plugin for `gh`, for which 1Password asks you to approve orchestrator; you have 2 minutes. `op plugin init gh` sets the plugin up: the app reads the `token` field of the default credential in `~/.config/op/plugins/gh.json` with `op read`, so no other program than `op` holds the token on its way. The token stays in the app's memory: it is never written to a file or a log, and no thread gets it.
 
 Without a token the app opens all the same and shows "GitHub is not connected", with the reason and Retry. The same shows when GitHub refuses the token, as when it expired.
 

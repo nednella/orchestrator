@@ -3,7 +3,10 @@ package github
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,9 +24,58 @@ func fails(err error) func() ([]byte, error) {
 	return func() ([]byte, error) { return nil, err }
 }
 
+// HomeWithPlugin is a home folder where the 1Password plugin for gh is set up.
+func HomeWithPlugin(t *testing.T) string {
+	t.Helper()
+	return homeWith(t, `{"account_id":"acc","entrypoint":["gh"],"credentials":[{"plugin":"github","vault_id":"vault","item_id":"item"}]}`)
+}
+
+func homeWith(t *testing.T, plugin string) string {
+	t.Helper()
+	home := t.TempDir()
+	dir := filepath.Join(home, ".config", "op", "plugins")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "gh.json"), []byte(plugin), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return home
+}
+
+// Only op may hold the token besides the app: a gh that op starts has it in its environment, for every process to read.
+func TestTheTokenComesStraightFromOp(t *testing.T) {
+	var asked [][]string
+	c := newConnection(func(_ context.Context, _, name string, args ...string) ([]byte, error) {
+		asked = append(asked, append([]string{name}, args...))
+		if name == "gh" {
+			return nil, errors.New("logged out")
+		}
+		return []byte(ownersToken), nil
+	}, []string{"HOME=" + HomeWithPlugin(t)}, "", func(string, any) {})
+	c.connect(t.Context())
+	want := []string{"op", "read", "--account", "acc", "op://vault/item/token"}
+	if len(asked) != 2 || !slices.Equal(asked[1], want) || c.now().State != connected {
+		t.Errorf("asked %q, status %+v", asked, c.now())
+	}
+}
+
+func TestNoPluginAsksNothingOfOp(t *testing.T) {
+	for name, home := range map[string]string{"no file": t.TempDir(), "no item": homeWith(t, `{"account_id":"acc","credentials":[]}`), "no JSON": homeWith(t, "{")} {
+		t.Run(name, func(t *testing.T) {
+			c := newConnection(commands{gh: fails(errors.New("logged out")), op: func() ([]byte, error) { panic("asked op") }}.run, []string{"HOME=" + home}, "", func(string, any) {})
+			c.connect(t.Context())
+			if got := c.now(); got != (Status{State: missing, Reason: reasonNoPlugin}) {
+				t.Errorf("status = %+v", got)
+			}
+		})
+	}
+}
+
 func TestConnect(t *testing.T) {
 	loggedOut := fails(errors.New("gh auth: exit status 1: no oauth token found for github.com"))
 	never := func() ([]byte, error) { panic("asked for a token it had") }
+	home := "HOME=" + HomeWithPlugin(t)
 	for name, c := range map[string]struct {
 		given   string
 		env     []string
@@ -34,16 +86,16 @@ func TestConnect(t *testing.T) {
 		"given":           {given: ownersToken, gh: never, op: never},
 		"gh is logged in": {gh: gives(ownersToken), op: never},
 		"1Password":       {gh: loggedOut, op: gives(ownersToken)},
-		"refused":         {gh: loggedOut, op: fails(errors.New("op plugin: exit status 1: [ERROR] 2026/12/22 authorization prompt dismissed, please try again")), reason: reasonRefused},
-		"timed out in op": {gh: loggedOut, op: fails(errors.New("op plugin: exit status 1: [ERROR] 2026/12/22 authorization timeout")), reason: reasonTimedOut},
-		"locked":          {gh: loggedOut, op: fails(errors.New("op plugin: exit status 1: [ERROR] 2026/12/22 17:57:26 response: promptError")), reason: reasonNoPrompt},
+		"refused":         {gh: loggedOut, op: fails(errors.New("op read: exit status 1: [ERROR] 2026/12/22 authorization prompt dismissed, please try again")), reason: reasonRefused},
+		"timed out in op": {gh: loggedOut, op: fails(errors.New("op read: exit status 1: [ERROR] 2026/12/22 authorization timeout")), reason: reasonTimedOut},
+		"locked":          {gh: loggedOut, op: fails(errors.New("op read: exit status 1: [ERROR] 2026/12/22 17:57:26 response: promptError")), reason: reasonNoPrompt},
 		"no op":           {gh: loggedOut, op: fails(&exec.Error{Name: "op", Err: exec.ErrNotFound}), reason: reasonNoOp},
-		"another failure": {gh: loggedOut, op: fails(errors.New("op plugin: exit status 1: no plugin")), reason: "1Password gave no token: ", partial: true},
+		"another failure": {gh: loggedOut, op: fails(errors.New("op read: exit status 1: no plugin")), reason: "1Password gave no token: ", partial: true},
 		"no token":        {gh: gives(""), op: gives("Signed in"), reason: "1Password gave no token: no token came back"},
 		"off":             {env: []string{"ORCHESTRATOR_GITHUB=off"}, given: ownersToken, gh: never, op: never, reason: reasonOff},
 	} {
 		t.Run(name, func(t *testing.T) {
-			conn := newConnection(commands{gh: c.gh, op: c.op}.run, c.env, c.given, func(string, any) {})
+			conn := newConnection(commands{gh: c.gh, op: c.op}.run, append(c.env, home), c.given, func(string, any) {})
 			conn.connect(t.Context())
 			token, err := conn.tokenNow(t.Context())
 			got := conn.now()
@@ -67,7 +119,7 @@ func TestAPromptNobodyAnswersTimesOut(t *testing.T) {
 	c := newConnection(func(ctx context.Context, _, _ string, _ ...string) ([]byte, error) {
 		<-ctx.Done()
 		return nil, ctx.Err()
-	}, nil, "", func(string, any) {})
+	}, []string{"HOME=" + HomeWithPlugin(t)}, "", func(string, any) {})
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
 	c.connect(ctx)
@@ -84,7 +136,7 @@ func TestTheAppDoesNotWaitForTheOwner(t *testing.T) {
 		prompt()
 		<-answer
 		return []byte(ownersToken), nil
-	}}.run, nil, "", func(string, any) {})
+	}}.run, []string{"HOME=" + HomeWithPlugin(t)}, "", func(string, any) {})
 	var regained atomic.Int32
 	c.regain = func() { regained.Add(1) }
 	done := make(chan struct{})
