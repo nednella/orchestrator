@@ -5,8 +5,11 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -59,6 +62,7 @@ const (
 	reasonNoPrompt = "1Password could not show its prompt. The Mac may be locked."
 	reasonExpired  = "GitHub no longer accepts the token. It may have expired."
 	reasonNoOp     = "gh is not logged in, and the 1Password command line tool, op, is not installed."
+	reasonNoPlugin = "gh is not logged in, and its 1Password plugin is not set up. Run op plugin init gh in a terminal."
 	reasonOff      = "ORCHESTRATOR_GITHUB=off turns GitHub off for this run."
 )
 
@@ -73,7 +77,7 @@ func (e notConnected) Unwrap() error { return ErrNotConnected }
 // connection holds the token.
 type connection struct {
 	run      run.Runner
-	home     string // where op runs: it picks a credential by folder
+	home     string // holds the settings of op
 	off      bool
 	emit     func(event string, payload any)
 	patience time.Duration
@@ -146,12 +150,40 @@ func (c *connection) ask(ctx context.Context, given string, prompts func()) (tok
 	if token, err := c.read(ctx, keychainWait, "gh", "auth", "token", "--hostname", "github.com"); err == nil {
 		return token, ""
 	}
+	account, reference, err := c.pluginItem()
+	if err != nil {
+		return "", reasonNoPlugin
+	}
 	prompts()
-	token, err := c.read(ctx, approvalWait, "op", "plugin", "run", "--", "gh", "auth", "token")
+	// Not op plugin run: it puts the token in the environment of gh, which every process of the owner's user can read.
+	token, err = c.read(ctx, approvalWait, "op", "read", "--account", account, reference)
 	if err != nil {
 		return "", why(err)
 	}
 	return token, ""
+}
+
+// pluginItem is where the 1Password plugin for gh keeps the token: the account, and op's reference to the item's field.
+func (c *connection) pluginItem() (account, reference string, err error) {
+	data, err := os.ReadFile(filepath.Join(c.home, ".config", "op", "plugins", "gh.json"))
+	if err != nil {
+		return "", "", err
+	}
+	var plugin struct {
+		Account     string `json:"account_id"`
+		Credentials []struct {
+			Vault string `json:"vault_id"`
+			Item  string `json:"item_id"`
+		} `json:"credentials"`
+	}
+	if err := json.Unmarshal(data, &plugin); err != nil {
+		return "", "", err
+	}
+	if plugin.Account == "" || len(plugin.Credentials) == 0 {
+		return "", "", errors.New("the 1Password plugin for gh names no item")
+	}
+	item := plugin.Credentials[0]
+	return plugin.Account, "op://" + item.Vault + "/" + item.Item + "/token", nil
 }
 
 var errNoToken = errors.New("no token came back")

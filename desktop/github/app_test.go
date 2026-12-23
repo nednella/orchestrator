@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nednella/orchestrator/desktop/github"
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
 	"github.com/nednella/orchestrator/internal/gittest"
 )
@@ -66,7 +67,7 @@ const (
 func TestNoThreadHoldsTheToken(t *testing.T) {
 	for name, o := range map[string]apptest.Options{
 		"from gh":              {},
-		"from 1Password":       {LoggedOut: true},
+		"from 1Password":       {LoggedOut: true, Env: []string{"HOME=" + github.HomeWithPlugin(t)}},
 		"from the environment": {LoggedOut: true, Op: func() ([]byte, error) { return nil, errors.New("not asked") }, Env: []string{"GITHUB_TOKEN=" + apptest.GitHubToken}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -194,9 +195,9 @@ func TestAWakeAddsTheOwnersOfNewProjects(t *testing.T) {
 
 func TestTheAppWithoutAToken(t *testing.T) {
 	refused := func() ([]byte, error) {
-		return nil, errors.New("op plugin: exit status 1: [ERROR] 2026/12/22 authorization prompt dismissed, please try again")
+		return nil, errors.New("op read: exit status 1: [ERROR] 2026/12/22 authorization prompt dismissed, please try again")
 	}
-	h := apptest.NewWith(t, apptest.Options{LoggedOut: true, Op: refused})
+	h := apptest.NewWith(t, apptest.Options{LoggedOut: true, Op: refused, Env: []string{"HOME=" + github.HomeWithPlugin(t)}})
 	apptest.Eventually(t, "the refusal", func() bool { return h.GitHubStatus().State == "missing" })
 	if got := h.GitHubStatus().Reason; got != "The 1Password prompt was refused." {
 		t.Errorf("reason = %q", got)
