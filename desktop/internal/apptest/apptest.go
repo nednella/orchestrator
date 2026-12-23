@@ -539,6 +539,13 @@ func (f *FakeGH) SetPR(out string) {
 	f.pr = out
 }
 
+// SetPRErr sets what gh pr list fails with, for a test whose app may be reading the pull requests meanwhile.
+func (f *FakeGH) SetPRErr(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.PRErr = err
+}
+
 // SetPRFor sets what gh pr list prints for the PR of one branch.
 func (f *FakeGH) SetPRFor(branch, out string) {
 	f.mu.Lock()

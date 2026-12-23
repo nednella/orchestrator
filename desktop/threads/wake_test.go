@@ -1,6 +1,7 @@
 package threads_test
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -499,4 +500,124 @@ func TestPRReviewWakesASettledThreadWithNoIssue(t *testing.T) {
 		users := userLines(t, h, s.ID)
 		return len(users) == 1 && strings.Contains(users[0], "new comment")
 	})
+}
+
+// wokenAfterMerge is the thread of issue 7 whose pull request, of two commits, merged as how says (see apptest.MergeAs)
+// and was cleaned up, and which woke since, so its worktree is back at the commits the pull request ended on.
+func wokenAfterMerge(t *testing.T, h *apptest.Harness, how string) threads.Thread {
+	t.Helper()
+	origin := repoFixture(t, h)
+	s := issueThread(h, t, 7)
+	pushWork(t, s.Worktree)
+	commitIn(t, s.Worktree, "second.txt")
+	gitIn(t, s.Worktree, "push", "origin", "issue-7")
+	head := apptest.MergeAs(t, origin, "issue-7", how)
+	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
+	h.RefreshPRs()
+	h.GH.SetPR(closedAt(apptest.WithHead(prJSON("MERGED", false, "[]", 0, 0), head), time.Now()))
+	h.RefreshPRs()
+	eventually(t, "the clean-up after the merge", cleanedUp(h, s.ID))
+	time.Sleep(2 * time.Millisecond) // the wake must come after the merge to the millisecond
+	woken, err := h.WakeThread(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := gitIn(t, s.Worktree, "rev-parse", "HEAD"); got != head {
+		t.Fatalf("the woken thread's worktree is at %s, want the merged head %s", got, head)
+	}
+	return woken
+}
+
+func TestWorkMergedBeforeAWakeDoesNotKeepTheWorktree(t *testing.T) {
+	t.Parallel()
+	remove := map[string]func(h *apptest.Harness, id string) error{
+		"delete":   func(h *apptest.Harness, id string) error { return h.DeleteThread(id, true) },
+		"clean up": func(h *apptest.Harness, id string) error { return h.Cleanup(id, false) },
+	}
+	for _, how := range []string{"merge+delete", "squash+delete", "rebase+delete"} {
+		for name, run := range remove {
+			t.Run(how+", "+name, func(t *testing.T) {
+				h := newHarness(t)
+				s := wokenAfterMerge(t, h, how)
+				if err := run(h, s.ID); err != nil {
+					t.Fatal(err)
+				}
+				if got, _ := h.Thread(s.ID); exists(s.Worktree) {
+					t.Errorf("the worktree is still there: %q", got.CleanupReason)
+				}
+			})
+		}
+	}
+}
+
+func TestWorkMergedBeforeAWakeLeavesTheWokenThreadAlone(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	s := wokenAfterMerge(t, h, "rebase+delete")
+	h.RefreshPRs()
+	h.RefreshPRs()
+	if got, _ := h.Thread(s.ID); got.State == "settled" || got.PR != nil || got.Cleanup != "" || !exists(s.Worktree) || len(h.Cleanups()) != 1 {
+		t.Errorf("woken thread = %+v, worktree there %v, log %+v", got, exists(s.Worktree), h.Cleanups())
+	}
+	if got := gitStatus(t, h, s.ID); got.Unpushed != 0 {
+		t.Errorf("at the merged head = %+v, want nothing unpushed", got)
+	}
+	commitIn(t, s.Worktree, "after.txt")
+	h.RefreshPRs()
+	if got := gitStatus(t, h, s.ID); got.Unpushed != 1 {
+		t.Errorf("one commit after the merged head = %+v, want 1 unpushed", got)
+	}
+}
+
+func TestWorkTheMergeBeforeAWakeDidNotTakeKeepsTheWorktree(t *testing.T) {
+	t.Parallel()
+	const twoCommits = "issue-7 has 2 commits that are not on origin"
+	tests := []struct {
+		name   string
+		change func(t *testing.T, h *apptest.Harness, wt string)
+		reason string
+	}{
+		{"a commit after the merge", func(t *testing.T, _ *apptest.Harness, wt string) { commitIn(t, wt, "after.txt") }, "issue-7 has a commit that is not on origin"},
+		{"the merged commits amended", func(t *testing.T, _ *apptest.Harness, wt string) {
+			gitIn(t, wt, "commit", "--amend", "-m", "second, reworded")
+		}, "issue-7 has a commit that is not on origin"},
+		{"a new file", func(t *testing.T, _ *apptest.Harness, wt string) {
+			if err := os.WriteFile(filepath.Join(wt, "new.txt"), []byte("x\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, "the worktree of issue-7 has uncommitted changes"},
+		{"a changed file", func(t *testing.T, _ *apptest.Harness, wt string) {
+			if err := os.WriteFile(filepath.Join(wt, "work.txt"), []byte("changed\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, "the worktree of issue-7 has uncommitted changes"},
+		{"GitHub does not answer", func(_ *testing.T, h *apptest.Harness, _ string) { h.GH.SetPRErr(errors.New("gh: HTTP 502")) }, twoCommits},
+		{"no pull request", func(_ *testing.T, h *apptest.Harness, _ string) { h.GH.SetPR("[]") }, twoCommits},
+		{"a pull request closed unmerged", func(t *testing.T, h *apptest.Harness, wt string) {
+			h.GH.SetPR(apptest.WithHead(prJSON("CLOSED", false, "[]", 0, 0), gitIn(t, wt, "rev-parse", "HEAD")))
+		}, twoCommits},
+		{"a merged head git does not know", func(_ *testing.T, h *apptest.Harness, _ string) {
+			h.GH.SetPR(apptest.WithHead(prJSON("MERGED", false, "[]", 0, 0), strings.Repeat("0", 40)))
+		}, twoCommits},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			s := wokenAfterMerge(t, h, "rebase+delete")
+			tt.change(t, h, s.Worktree)
+			head := gitIn(t, s.Worktree, "rev-parse", "HEAD")
+
+			err := h.DeleteThread(s.ID, true)
+			if err == nil || !strings.Contains(err.Error(), "keeps its worktree: "+tt.reason+".") {
+				t.Errorf("Delete = %v, want it refused with %q", err, tt.reason)
+			}
+			if err := h.Cleanup(s.ID, false); err != nil {
+				t.Fatal(err)
+			}
+			keptFor(t, h, s.ID, s.Worktree, tt.reason)
+			if got := gitIn(t, s.Worktree, "rev-parse", "HEAD"); got != head {
+				t.Errorf("the worktree is at %s, want %s", got, head)
+			}
+		})
+	}
 }
