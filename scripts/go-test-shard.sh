@@ -11,10 +11,7 @@
 set -eu
 
 table='
-./desktop/threads 1/2
-./desktop/threads 2/2
-./desktop/browser ./desktop/terminal ./internal/host ./desktop/update
-./desktop/orchestration ./desktop/issues ./desktop/chat ./desktop/internal/subcommand
+./desktop/threads
 '
 
 fail() {

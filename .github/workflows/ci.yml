@@ -46,7 +46,7 @@ jobs:
       fail-fast: false
       # scripts/go-test-shard.sh says what each shard runs, and refuses a shard count other than its table's.
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -68,7 +68,8 @@ jobs:
       # -p 1: many packages' tests start a real tmux server, real PTYs or a real headless
       # browser; -p 2 still let a different one of them miss its budget each run on
       # macos-latest's few vCPUs. One package at a time trades minutes for reliability.
-      - run: scripts/go-test-shard.sh $SHARD test -tags stub -race -p 1
+      # -timeout: the threads package alone takes about 8 minutes, close to go test's limit of 10.
+      - run: scripts/go-test-shard.sh $SHARD test -tags stub -race -p 1 -timeout 20m
 
   # The ruleset on main requires a check by this name.
   go:
