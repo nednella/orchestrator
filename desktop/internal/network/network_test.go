@@ -28,6 +28,10 @@ func TestRunnerTellsNoAnswerFromAnAnswer(t *testing.T) {
 	gitNoHost := errors.New("exit status 128: fatal: unable to access 'https://github.com/me/x/': Could not resolve host: github.com")
 	gitDenied := errors.New("exit status 128: fatal: unable to access 'https://github.com/me/x/': The requested URL returned error: 403")
 	sshNoHost := errors.New("exit status 128: ssh: Could not resolve hostname github.com: nodename nor servname provided, or not known")
+	gatewayNoHost := errors.New("gh pr: exit status 1: HTTP 502: dial tcp: lookup api.github.com: no such host (https://api.github.com/graphql)")
+	gatewayLost := errors.New("gh pr: exit status 1: HTTP 502: http2: client connection lost (https://api.github.com/graphql)")
+	gitGatewayLost := errors.New("git fetch: exit status 128: remote: http2: client connection lost")
+	gitHubDown := errors.New("gh pr: exit status 1: HTTP 502: Bad Gateway (https://api.github.com/graphql)")
 	cases := []struct {
 		name string
 		args []string
@@ -37,6 +41,10 @@ func TestRunnerTellsNoAnswerFromAnAnswer(t *testing.T) {
 		{"gh", []string{"issue", "list"}, noHost, []bool{false}},
 		{"gh", []string{"issue", "list"}, refused, []bool{false}},
 		{"gh", []string{"issue", "list"}, context.DeadlineExceeded, []bool{false}},
+		{"gh", []string{"pr", "list"}, gatewayNoHost, []bool{false}},
+		{"gh", []string{"pr", "list"}, gatewayLost, []bool{false}},
+		{"gh", []string{"pr", "list"}, gitHubDown, nil},
+		{"git", []string{"fetch", "origin"}, gitGatewayLost, []bool{false}},
 		{"gh", []string{"repo", "view"}, notFound, nil},
 		{"gh", []string{"issue", "list"}, limited, nil},
 		{"gh", []string{"issue", "list"}, nil, nil},
