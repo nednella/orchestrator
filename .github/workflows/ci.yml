@@ -36,7 +36,7 @@ jobs:
   go-test:
     name: Test Go (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: changes
-    if: needs.changes.outputs.go == 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.go == 'true'
     runs-on: macos-latest
     # The runner has no Chrome for Testing; its Google Chrome is no one's default browser.
     env:
@@ -74,7 +74,7 @@ jobs:
   go:
     name: Vet and test Go
     needs: [changes, go-test]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
