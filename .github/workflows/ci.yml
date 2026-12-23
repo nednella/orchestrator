@@ -76,9 +76,20 @@ jobs:
     needs: [changes, go-test]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
     steps:
-      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+      - if: needs.changes.result != 'success'
         run: exit 1
+      # A shard that no runner took is cancelled, but needs.go-test.result does not say so.
+      - name: Check that every shard passed
+        if: needs.changes.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
+            jq -e '[.jobs[] | select(.name | startswith("Test Go")) | {name, conclusion}]
+              | ., (length > 0 and all(.conclusion == "success"))'
 
   frontend:
     name: Build front end
