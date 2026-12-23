@@ -112,6 +112,7 @@ type track struct {
 	branch    string // the branch the PR was looked up on
 	worktree  string
 	pr        *PR
+	taken     string // see fetch
 	git       *BranchStatus
 	attention string
 	cleanup   string
@@ -457,12 +458,12 @@ func (l *Lifecycle) refresh(ctx context.Context, proj project.Project, targets [
 	var wakes []wake
 	reload := false
 	for _, t := range sharing(targets, only) {
-		pr, err := l.prOf(ctx, t, prs)
+		pr, taken, err := l.prOf(ctx, t, prs)
 		if err != nil {
 			prErr = cmp.Or(prErr, err)
 			continue
 		}
-		fetched = append(fetched, fetch{t, pr})
+		fetched = append(fetched, fetch{t, pr, taken})
 	}
 	var statuses map[string]*BranchStatus
 	if treeErr == nil {
@@ -472,7 +473,7 @@ func (l *Lifecycle) refresh(ctx context.Context, proj project.Project, targets [
 	var outcomes []outcome
 	for _, f := range fetched {
 		o := l.update(f.target, trees.byBranch[f.branch], f.pr)
-		l.setStatus(f.id, f.branch, statuses[f.branch])
+		l.setStatus(f, statuses[f.branch])
 		if o.settle || o.auto {
 			ends, outcomes = append(ends, f), append(outcomes, o)
 		}
@@ -519,13 +520,19 @@ func sharing(targets []target, only []string) []target {
 
 // prOf is the PR of the thread's branch, or nil when the branch has none or its PR merged or closed before the thread
 // last started, unless the owner was asked to clean up after it and has not answered: a wake does not hide the ask.
+// Of such an earlier PR that merged, taken is the commit it ended on, since its commits are still not work to lose.
 // found caches the lookups by branch.
-func (l *Lifecycle) prOf(ctx context.Context, t target, found map[string]*PR) (*PR, error) {
-	pr, err := l.cachedPR(ctx, t.proj.Dir, t.branch, found)
-	if err != nil || pr == nil || t.predates(pr) && !l.asked(t.id, pr.Number) {
-		return nil, err
+func (l *Lifecycle) prOf(ctx context.Context, t target, found map[string]*PR) (pr *PR, taken string, err error) {
+	pr, err = l.cachedPR(ctx, t.proj.Dir, t.branch, found)
+	switch {
+	case err != nil || pr == nil:
+		return nil, "", err
+	case !t.predates(pr) || l.asked(t.id, pr.Number):
+		return pr, "", nil
+	case pr.State == "merged":
+		return nil, pr.HeadOid, nil
 	}
-	return pr, nil
+	return nil, "", nil
 }
 
 // asked says whether the thread's clean-up after PR n waits on the owner.
@@ -546,10 +553,12 @@ func (l *Lifecycle) cachedPR(ctx context.Context, dir, branch string, found map[
 	return pr, err
 }
 
-// fetch is a thread with the PR a fetch found on its branch.
+// fetch is a thread with the PR a fetch found on its branch. When that PR merged before the thread last started, pr is
+// nil and taken is the commit it ended on.
 type fetch struct {
 	target
-	pr *PR
+	pr    *PR
+	taken string
 }
 
 // wake is a prompt to send a thread.
@@ -1605,6 +1614,9 @@ func (l *Lifecycle) unsafe(ctx context.Context, dir, worktree, branch string, pr
 		return branch + " has commits that are not in the merged pull request"
 	}
 	n, err := l.notOnOrigin(ctx, dir, head)
+	if err == nil && n > 0 && (pr == nil || pr.State != "merged") {
+		n = l.notTaken(ctx, dir, head, l.mergedHead(ctx, dir, branch), n)
+	}
 	switch {
 	case err != nil:
 		return fmt.Sprintf("git could not compare %s with origin: %v", branch, err)
@@ -1614,6 +1626,32 @@ func (l *Lifecycle) unsafe(ctx context.Context, dir, worktree, branch string, pr
 		return fmt.Sprintf("%s has %d commits that are not on origin", branch, n)
 	}
 	return ""
+}
+
+// mergedHead asks GitHub for the commit the branch's newest pull request ended on, "" when that one did not merge or
+// GitHub does not answer. A thread's track has no pull request that merged before its latest wake, nor any just after one.
+func (l *Lifecycle) mergedHead(ctx context.Context, dir, branch string) string {
+	pr, err := l.findPR(ctx, dir, branch)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "orchestrator: looking for a merged pull request of %s before a clean-up: %v\n", branch, err)
+		return ""
+	}
+	if pr == nil || pr.State != "merged" {
+		return ""
+	}
+	return pr.HeadOid
+}
+
+// notTaken is how many of the n commits at head that origin lacks are not in a merged pull request that ended on the
+// commit taken: all n when taken is "" or a commit git does not know.
+func (l *Lifecycle) notTaken(ctx context.Context, dir, head, taken string, n int) int {
+	if taken == "" {
+		return n
+	}
+	if left, err := l.notOnOrigin(ctx, dir, head, taken); err == nil {
+		return left
+	}
+	return n
 }
 
 // uncommitted says why the worktree of branch holds changes no commit has, or "".
@@ -1691,9 +1729,9 @@ func (l *Lifecycle) head(ctx context.Context, dir, worktree, branch string) (str
 	return strings.TrimSpace(string(out)), err
 }
 
-// notOnOrigin counts the commits at head that no ref on origin holds.
-func (l *Lifecycle) notOnOrigin(ctx context.Context, dir, head string) (int, error) {
-	out, err := l.git(ctx, dir, "rev-list", "--count", head, "--not", "--remotes=origin")
+// notOnOrigin counts the commits at head that no ref on origin and none of the commits in taken holds.
+func (l *Lifecycle) notOnOrigin(ctx context.Context, dir, head string, taken ...string) (int, error) {
+	out, err := l.git(ctx, dir, append([]string{"rev-list", "--count", head, "--not", "--remotes=origin"}, taken...)...)
 	if err != nil {
 		return 0, err
 	}
@@ -1730,14 +1768,15 @@ func (l *Lifecycle) statuses(ctx context.Context, dir string, trees worktrees, f
 	}
 	for _, f := range fetched {
 		if _, ok := out[f.branch]; !ok {
-			out[f.branch] = l.branchStatus(ctx, dir, base, f.branch, trees.byBranch[f.branch], f.pr)
+			out[f.branch] = l.branchStatus(ctx, dir, base, f.branch, trees.byBranch[f.branch], f.pr, f.taken)
 		}
 	}
 	return out
 }
 
-// branchStatus reads where branch stands against origin, or nil when git cannot compare it with the base.
-func (l *Lifecycle) branchStatus(ctx context.Context, dir, base, branch, worktree string, pr *PR) *BranchStatus {
+// branchStatus reads where branch stands against origin, or nil when git cannot compare it with the base. The commits a
+// pull request took that merged before the thread last started, up to taken, do not count as unpushed.
+func (l *Lifecycle) branchStatus(ctx context.Context, dir, base, branch, worktree string, pr *PR, taken string) *BranchStatus {
 	out, err := l.git(ctx, dir, "rev-list", "--left-right", "--count", "origin/"+base+"..."+branch)
 	if err != nil {
 		return nil
@@ -1750,7 +1789,7 @@ func (l *Lifecycle) branchStatus(ctx context.Context, dir, base, branch, worktre
 	if st.Unpushed, err = l.commitsNotIn(ctx, dir, "origin/"+branch, branch); err != nil {
 		st.Unpushed = 0
 		if !merged { // a merge copies the commits onto the base, so NotInMain says what is lost
-			st.Unpushed = st.Ahead
+			st.Unpushed = l.notTaken(ctx, dir, "refs/heads/"+branch, taken, st.Ahead)
 		}
 	}
 	if merged {
@@ -1779,12 +1818,12 @@ func (l *Lifecycle) notInMerged(ctx context.Context, dir, base, worktree, branch
 	return n
 }
 
-// setStatus stores the git status read for the thread's branch, unless the thread moved on since.
-func (l *Lifecycle) setStatus(id, branch string, st *BranchStatus) {
+// setStatus stores the git status a fetch read for the thread's branch, unless the thread moved on since.
+func (l *Lifecycle) setStatus(f fetch, st *BranchStatus) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if tr := l.tracks[id]; tr != nil && tr.branch == branch {
-		tr.git = st
+	if tr := l.tracks[f.id]; tr != nil && tr.branch == f.branch {
+		tr.git, tr.taken = st, f.taken
 	}
 }
 
@@ -1805,14 +1844,14 @@ func (l *Lifecycle) restatus(ctx context.Context, id string, proj project.Projec
 	tr.reading = true
 	for {
 		tr.again = false
-		branch, worktree := tr.branch, tr.worktree
+		branch, worktree, taken := tr.branch, tr.worktree, tr.taken
 		var pr *PR
 		if tr.pr != nil {
 			c := *tr.pr
 			pr = &c
 		}
 		l.mu.Unlock()
-		st := l.branchStatus(ctx, proj.Dir, l.mainBranch(ctx, proj.Dir), branch, worktree, pr)
+		st := l.branchStatus(ctx, proj.Dir, l.mainBranch(ctx, proj.Dir), branch, worktree, pr, taken)
 		l.mu.Lock()
 		if tr.branch == branch {
 			tr.git = st

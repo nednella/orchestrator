@@ -12,6 +12,8 @@ Right-click a thread's row in the left sidebar and pick Delete. A child has no s
 
 The real app in a browser, isolated as the README says. A child needs a parent that calls the `delegate` tool: start a thread with `NewThread`, then run the binary's `mcp` command with the `env` of the thread's `<id>.mcp.json` (under the state folder's `hosts/`) and send it `initialize`, `notifications/initialized` and a `tools/call` of `delegate` over stdin. A Read child on haiku answers and goes to sleep; `WakeThread` makes it live again and `SettleThread` puts it back to sleep. `DeletePlan` over `/__call/threads.Service/DeletePlan` shows what the confirm will say, `refused` among it. Open the row's menu by dispatching a `contextmenu` event on the row's title button. Put a file in a sleeping thread's worktree to see the unticked box, with the reason in `DeletePlan`'s `kept`.
 
+A worktree whose commits a PR took must go, also when the PR merged before the thread's latest wake. To see it, put a stand-in `gh` first on the app's PATH that answers `pr list` with a merged PR and its `headRefOid`, set `GH_TOKEN` to a made-up token so the app counts as connected, squash or rebase the branch onto the origin's `main` by hand and delete it there, let the app clean up, and wake the thread. A commit made after the merge, or a `gh` that fails, must still refuse the delete.
+
 ## What goes wrong
 
 - A child that has just been put to sleep can still count as live for a second: read `DeletePlan` until `refused` is empty before you click Delete.
