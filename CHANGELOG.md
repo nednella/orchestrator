@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.22.1](https://github.com/nednella/orchestrator/compare/v0.22.0...v0.22.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **github:** send a read again when its connection was lost ([6128ad6](https://github.com/nednella/orchestrator/commit/6128ad62543d46619db1b9e38a1ddf072d16d96b))
+* **github:** send git to the app for every project's owners ([8e67efc](https://github.com/nednella/orchestrator/commit/8e67efc15db7cb36de82c5304f186b84aef1df6a))
+* **prompts:** keep threads from getting a GitHub token themselves ([1ba8048](https://github.com/nednella/orchestrator/commit/1ba8048f3c9f52b27255f0df29ebae85dfb753b0))
+* **threads:** let a worktree go whose pull request merged before a wake ([d66cfb8](https://github.com/nednella/orchestrator/commit/d66cfb89faaeab15a393e2eb3328af7be0cef7a2))
+
 ## [0.22.0](https://github.com/nednella/orchestrator/compare/v0.21.0...v0.22.0) (2026-12-22)
 
 
