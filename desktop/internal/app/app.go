@@ -92,7 +92,13 @@ func New(c Config, h Host, runner run.Runner, claude run.EnvRunner) *App {
 		return context.Background()
 	}
 	watch := network.New(h.Emit)
-	hub := github.New(github.Options{Run: runner, Env: c.Env, Token: c.GitHubToken, StateDir: c.StateDir, Emit: h.Emit})
+	folders := func() (dirs []string) {
+		for _, p := range c.Registry.List() {
+			dirs = append(dirs, p.Dir)
+		}
+		return dirs
+	}
+	hub := github.New(github.Options{Run: runner, Env: c.Env, Token: c.GitHubToken, StateDir: c.StateDir, Emit: h.Emit, Projects: folders})
 	runner = hub.Runner(watch.Runner(runner))
 	events := stats.NewLog(c.DataDir, c.Machine)
 	proofs := evidence.New(c.DataDir, events)

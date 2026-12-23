@@ -32,6 +32,7 @@ type Options struct {
 	Token    string     // the token the app was started with, "" for none
 	StateDir string
 	Emit     func(event string, payload any)
+	Projects func() []string // the folders of the configured projects
 }
 
 // Gateway passes the requests of gh and git on to GitHub with the owner's token. Each caller, a thread or the app
@@ -45,6 +46,7 @@ type Gateway struct {
 	socket   string // where gh reaches the app
 	upstream http.RoundTripper
 	access   func(id string) thread.Access
+	projects func() []string
 
 	opening sync.Mutex
 	gitAddr string // where git reaches the app, "" until it is open
@@ -63,7 +65,7 @@ func New(o Options) *Gateway {
 	return &Gateway{
 		conn: newConnection(o.Run, o.Env, o.Token, o.Emit), run: o.Run, env: o.Env, dir: filepath.Join(o.StateDir, "github"),
 		socket: filepath.Join(o.StateDir, "gh.sock"), upstream: newUpstream(5*time.Second, 5*time.Second),
-		access: func(string) thread.Access { return thread.Read }, passes: map[[sha256.Size]byte]string{},
+		access: func(string) thread.Access { return thread.Read }, projects: o.Projects, passes: map[[sha256.Size]byte]string{},
 	}
 }
 
@@ -162,9 +164,10 @@ func (g *Gateway) Way(id string) Way {
 	return Way{Env: append(ghEnv(dir), g.gitEnv(dir)...), Bin: filepath.Join(g.dir, "bin"), Shell: filepath.Join(dir, shellFile)}
 }
 
-// Grant makes the thread's pass, in place of any it had. dir is the folder it works in.
+// Grant makes the thread's pass, in place of any it had. dir is the folder it works in; the thread may also work in a
+// clone of another project's repository.
 func (g *Gateway) Grant(ctx context.Context, id, dir string) error {
-	return g.grant(id, g.ownersOf(ctx, dir))
+	return g.grant(id, g.ownersOf(ctx, append([]string{dir}, g.projects()...)...))
 }
 
 func (g *Gateway) grant(id string, owners []string) error {

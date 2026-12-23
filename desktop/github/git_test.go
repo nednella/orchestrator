@@ -107,6 +107,37 @@ func TestGitWinsOverTheOwnersRules(t *testing.T) {
 	}
 }
 
+// The owner's git sends every SSH address of github.com to https, which is as long a rule as the general one and comes
+// first. A thread also works in a clone of another project, whose owner is in none of its own remotes.
+func TestGitInACloneOfAnotherProject(t *testing.T) {
+	f := newGitFixture(t, "git@github.com:acme/widgets.git")
+	home, other := t.TempDir(), t.TempDir()
+	config := "[url \"https://github.com/\"]\n\tinsteadOf = git@github.com:\n\tinsteadOf = ssh://git@github.com/\n"
+	if err := os.WriteFile(filepath.Join(home, ".gitconfig"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gittest.Run(t, other, "init")
+	gittest.Run(t, other, "remote", "add", "origin", "git@github.com:globex/gadgets.git")
+	f.others = []string{t.TempDir(), other} // the first is no repository
+	if err := f.Grant(t.Context(), writer, f.work); err != nil {
+		t.Fatal(err)
+	}
+	env := environ.With(environ.Without(gittest.Env(), "GIT_CONFIG_GLOBAL"), append(f.Way(writer).Env, "HOME="+home, "XDG_CONFIG_HOME="+home)...)
+	for address, want := range map[string]string{
+		"git@github.com:globex/gadgets.git":       f.gitBase() + "globex/gadgets.git",
+		"ssh://git@github.com/globex/gadgets.git": f.gitBase() + "globex/gadgets.git",
+		"https://github.com/globex/gadgets":       f.gitBase() + "globex/gadgets",
+		"git@github.com:acme/widgets.git":         f.gitBase() + "acme/widgets.git",
+		"git@github.com:initech/other.git":        "https://github.com/initech/other.git", // the owner's rules are read: an owner of no project goes by them
+	} {
+		cmd := exec.Command("git", "ls-remote", "--get-url", address)
+		cmd.Dir, cmd.Env = t.TempDir(), env
+		if out, err := cmd.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != want {
+			t.Errorf("%s goes to %s, %v, want %s", address, out, err, want)
+		}
+	}
+}
+
 func TestTheAppsOwnGit(t *testing.T) {
 	f := newGitFixture(t, "git@github.com:acme/widgets.git")
 	r := f.Runner(commands{}.run)

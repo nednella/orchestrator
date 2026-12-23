@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
+	"github.com/nednella/orchestrator/internal/gittest"
 )
 
 func TestMain(m *testing.M) { os.Exit(apptest.Main(m)) }
@@ -154,6 +155,40 @@ func TestAThreadsPassFollowsItsAccessAndItsLife(t *testing.T) {
 	}
 	if got := ask(t, second, passOf(t, second, v.ID), "GET", "/user"); !strings.Contains(got, reached) {
 		t.Errorf("the pass of a woken thread = %s", got)
+	}
+}
+
+func TestAWakeAddsTheOwnersOfNewProjects(t *testing.T) {
+	h := apptest.New(t)
+	v, err := h.NewThread("work", "", "", "", "supervised")
+	if err != nil {
+		t.Fatal(err)
+	}
+	knows := func(owner string) bool {
+		config, err := os.ReadFile(filepath.Join(folder(h, v.ID), "gitconfig"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Contains(string(config), "git@github.com:"+owner+"/")
+	}
+	other := t.TempDir()
+	gittest.Run(t, other, "init")
+	gittest.Run(t, other, "remote", "add", "origin", "git@github.com:globex/gadgets.git")
+	if _, err := h.AddProjectDir(other); err != nil {
+		t.Fatal(err)
+	}
+	if knows("globex") {
+		t.Error("the running thread has a rule for globex already, so this tests no wake")
+	}
+	if err := h.SettleThread(v.ID); err != nil {
+		t.Fatal(err)
+	}
+	apptest.Eventually(t, "the end of the pass", func() bool { return !apptest.Exists(folder(h, v.ID)) })
+	if _, err := h.WakeThread(v.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !knows("globex") {
+		t.Error("the woken thread has no rule for globex")
 	}
 }
 
