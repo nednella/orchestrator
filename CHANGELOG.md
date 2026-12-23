@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.2](https://github.com/nednella/orchestrator/compare/v0.22.1...v0.22.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **github:** read the 1Password token without gh ([71150cb](https://github.com/nednella/orchestrator/commit/71150cb9949dc1964c4b6894cdca9b528946a82f))
+
 ## [0.22.1](https://github.com/nednella/orchestrator/compare/v0.22.0...v0.22.1) (2026-12-23)
 
 
