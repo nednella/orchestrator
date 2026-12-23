@@ -66,7 +66,8 @@ var githubAddresses = []string{"https://github.com/", "git@github.com:", "ssh://
 
 // gitConfig sends git to the app for every address of github.com, with the pass in a header, so it is in no address git
 // prints. git takes the longest insteadOf that matches, and the first of two as long. So a rule for git@github.com: in
-// the owner's own config wins over the general one here, and each owner in the repository's remotes has a longer one.
+// the owner's own config wins over the general one here, and each of owners, whose repositories the caller may work in,
+// has a longer one.
 func (g *Gateway) gitConfig(pass string, owners []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "[http %q]\n\textraHeader = \"Authorization: Bearer %s\"\n\tproxy = \"\"\n", g.gitBase(), pass)
@@ -86,16 +87,18 @@ func (g *Gateway) gitConfig(pass string, owners []string) string {
 
 var remoteOwner = regexp.MustCompile(`github\.com[:/]([\w-]+)/`)
 
-// ownersOf are the owners of the GitHub repositories that the remotes of the repository at dir name.
-func (g *Gateway) ownersOf(ctx context.Context, dir string) []string {
-	remotes, err := g.run(ctx, dir, "git", "config", "--get-regexp", `^remote\..*\.(push)?url$`)
-	if err != nil {
-		return nil // no repository, or one with no remote
-	}
+// ownersOf are the owners of the GitHub repositories that the remotes of the repositories at dirs name.
+func (g *Gateway) ownersOf(ctx context.Context, dirs ...string) []string {
 	var owners []string
-	for _, m := range remoteOwner.FindAllStringSubmatch(string(remotes), -1) {
-		if !slices.Contains(owners, m[1]) {
-			owners = append(owners, m[1])
+	for _, dir := range dirs {
+		remotes, err := g.run(ctx, dir, "git", "config", "--get-regexp", `^remote\..*\.(push)?url$`)
+		if err != nil {
+			continue // no repository, or one with no remote
+		}
+		for _, m := range remoteOwner.FindAllStringSubmatch(string(remotes), -1) {
+			if !slices.Contains(owners, m[1]) {
+				owners = append(owners, m[1])
+			}
 		}
 	}
 	return owners

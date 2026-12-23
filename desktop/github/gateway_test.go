@@ -93,6 +93,8 @@ type fixture struct {
 	hub    *fakeGitHub
 	state  string
 	client *http.Client
+	// others are the folders of the other projects.
+	others []string
 	logs   *bytes.Buffer
 }
 
@@ -104,7 +106,7 @@ func start(t *testing.T, c commands, token string) *fixture {
 	}
 	f := &fixture{hub: &fakeGitHub{answer: answering(200, `{"ok":true}`)}, state: state, logs: &bytes.Buffer{}}
 	log.SetOutput(f.logs)
-	f.Gateway = New(Options{Run: c.run, Env: environ.Without(os.Environ(), TokenVars...), Token: token, StateDir: state, Emit: func(string, any) {}})
+	f.Gateway = New(Options{Run: c.run, Env: environ.Without(os.Environ(), TokenVars...), Token: token, StateDir: state, Emit: func(string, any) {}, Projects: func() []string { return f.others }})
 	f.SetUpstream(f.hub)
 	f.Hook(func(id string) thread.Access {
 		if id == writer {
