@@ -19,7 +19,7 @@ func TestPromptsKeepTheirText(t *testing.T) {
 	}{
 		{"browser", Browser(), "ee5bb9bca797cba998bff5c6ef1fada011bd7b84e2f6fffd45b5d6910724dc3c"},
 		{"base", Base(), "550f60c8d3b7bacd203d2efa51eadad0ce0328158c334205528e6d327c71773d"},
-		{"github", GitHub(), "ce9b6b77bd3cd57d0ffdb8e99730cd6275901240c340add43c1455699a16a7d3"},
+		{"github", GitHub(), "d3b059d9caaa3346d3b99e2ef4ecfb7e0028dc3ffb0a4956d04f67054cb56fae"},
 		{"read", Read(), "2585aa2b08aed1e04cdc23b85176eb3fb2404c68976f5eaf6b392eb6f8ba3901"},
 		{"write", Write(), "365407ce10e7cabecacc60ab90fe2618d4613eafe381f0f406b689c16534f2dd"},
 		{"access change", AccessChange("{note}", "{text}"), "088dd3fcc91874a1aaa0160b3521171aad9b93c6643a71407757e3f1d4e3be39"},
