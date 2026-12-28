@@ -17,7 +17,7 @@ import (
 // SetFast turns fast mode on or off for the thread id. A settled thread starts with it at its next wake; a live one
 // changes as it runs, from its next turn, and a refusal of Claude's leaves it as it was.
 func (s *Threads) SetFast(id string, on bool) error {
-	p, err := s.providerOf(id)
+	p, _, err := s.agentRun(id)
 	if err != nil {
 		return err
 	}
@@ -39,22 +39,23 @@ func (s *Threads) SetEffort(id, effort string) error {
 	if effort == "" {
 		return errors.New("Pick an effort")
 	}
-	p, err := s.providerOf(id)
+	p, model, err := s.agentRun(id)
 	if err != nil {
 		return err
 	}
-	if err := p.ValidModel("", effort); err != nil {
+	if err := validEffort(p, model, effort); err != nil {
 		return err
 	}
 	return s.setFlags(id, "effort", p.EffortSettings(effort), func(in *term.Info) { in.Effort = effort })
 }
 
-// providerOf is the agent of the thread id's latest run. It takes mu.
-func (s *Threads) providerOf(id string) (agent.Provider, error) {
+// agentRun is the agent and the model of the thread id's latest run. It takes mu.
+func (s *Threads) agentRun(id string) (p agent.Provider, model string, err error) {
 	s.mu.Lock()
 	in, _ := s.infoOf(id)
 	s.mu.Unlock()
-	return s.agents.Named(in.Provider)
+	p, err = s.agents.Named(in.Provider)
+	return p, in.Model, err
 }
 
 // setFlags changes what the thread runs with: change is made to its record and settings go to its Claude. The record

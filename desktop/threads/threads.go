@@ -2953,10 +2953,19 @@ func fill(p agent.Provider, dir string, model project.Model) project.Model {
 	if p.ValidModel(l.Model, "") == nil {
 		model.Model = l.Model
 	}
-	if p.ValidModel("", l.Effort) == nil {
+	if validEffort(p, model.Model, l.Effort) == nil {
 		model.Effort = l.Effort
 	}
 	return model
+}
+
+// validEffort reports an effort the agent would not accept for the model, or for any of its models when it does not know
+// that one.
+func validEffort(p agent.Provider, model, effort string) error {
+	if p.ValidModel(model, "") != nil {
+		model = ""
+	}
+	return p.ValidModel(model, effort)
 }
 
 // reserve mints the name of a new thread. It takes mu.

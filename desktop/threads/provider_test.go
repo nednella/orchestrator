@@ -57,6 +57,56 @@ func TestAnAgentThatCannotGiveItsModelsIsNotOneWithNone(t *testing.T) {
 	}
 }
 
+func TestAThreadRunsOnlyAtAnEffortItsModelTakes(t *testing.T) {
+	t.Parallel()
+	h := apptest.NewWith(t, apptest.Options{OtherAgent: &apptest.OtherAgent{Effort: "high"}})
+	if got := h.DefaultModel("other/haiku"); got.Effort != "" {
+		t.Errorf("the default effort of other/haiku = %q, want none", got.Effort)
+	}
+	high, err := h.StartThreadWith("high", "", "other/opus", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if args := claudeArgs(t, h, high.ID); high.Effort != "high" || !slices.Contains(args, "--effort") {
+		t.Errorf("a thread on other/opus has the effort %q and runs with %q, want high", high.Effort, args)
+	}
+	low, err := h.StartThreadWith("low", "", "other/haiku", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if args := claudeArgs(t, h, low.ID); low.Effort != "" || slices.Contains(args, "--effort") {
+		t.Errorf("a thread on other/haiku has the effort %q and runs with %q, want none", low.Effort, args)
+	}
+	if err := h.SetEffort(low.ID, "high"); err == nil || err.Error() != `Other takes an effort of low, not "high"` {
+		t.Errorf("SetEffort high = %v", err)
+	}
+	if err := h.SetEffort(low.ID, "low"); err != nil {
+		t.Errorf("SetEffort low = %v", err)
+	}
+}
+
+func TestAThreadOnAModelItsAgentDoesNotKnowChangesItsEffort(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s, err := h.StartThreadWith("work", "", "opus", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.App.Stop()
+	tmuxRun(t, h, "set-option", "-t", "="+s.ID+":", "@orchestrator-model", "retired")
+	second := h.Restart(t)
+	eventually(t, "the thread on its new model", func() bool {
+		row, _ := second.Thread(s.ID)
+		return row.Model == "retired"
+	})
+	if err := second.SetEffort(s.ID, "low"); err != nil {
+		t.Errorf("SetEffort low = %v", err)
+	}
+	if err := second.SetEffort(s.ID, "hgih"); err == nil {
+		t.Error("SetEffort hgih = nil, want an error")
+	}
+}
+
 func providerTag(t *testing.T, h *apptest.Harness, id string) string {
 	t.Helper()
 	out, err := exec.Command("tmux", "-L", h.Socket, "show-options", "-qv", "-t", "="+id+":", "@orchestrator-provider").CombinedOutput()
