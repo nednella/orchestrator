@@ -19,13 +19,6 @@ import (
 	"github.com/nednella/orchestrator/internal/usage"
 )
 
-// threadTools are the commands every thread may run without asking, at every access: the ones that file an issue for
-// the owner's queue or plan one in it.
-var threadTools = []string{"Bash(gh issue create:*)", "Bash(gh issue comment:*)", "Bash(gh issue edit:*)"}
-
-// browserTool drives the thread's browser tab. A thread with a browser may run it without asking.
-const browserTool = "Bash(agent-browser:*)"
-
 // toolTimeout is how long, in milliseconds, Claude lets an MCP tool call run: a little over the hour an orchestrator wait
 // may take.
 const toolTimeout = "3700000"
@@ -115,9 +108,13 @@ func (c Provider) Command(l agent.Launch) []string {
 			argv = append(argv, "--fork-session", "--resume-session-at", l.ForkAt)
 		}
 	}
-	allowed := threadTools
+	commands := agent.ThreadCommands
 	if l.Browser {
-		allowed = append(slices.Clip(allowed), browserTool)
+		commands = append(slices.Clip(commands), agent.BrowserCommand)
+	}
+	var allowed []string
+	for _, command := range commands {
+		allowed = append(allowed, "Bash("+command+":*)")
 	}
 	if l.MCPConfig != "" {
 		argv = append(argv, "--mcp-config", l.MCPConfig)
@@ -125,7 +122,6 @@ func (c Provider) Command(l agent.Launch) []string {
 		if l.Access == thread.Read {
 			orchestrator = mcp.ReadNames()
 		}
-		allowed = slices.Clone(allowed)
 		for _, name := range orchestrator {
 			allowed = append(allowed, toolPrefix+name)
 		}
