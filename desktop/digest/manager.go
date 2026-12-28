@@ -13,6 +13,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/internal/scoped"
 	"github.com/nednella/orchestrator/desktop/notes"
 	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/prompts"
 	"github.com/nednella/orchestrator/internal/util"
@@ -98,7 +99,7 @@ func (m *Manager) start(proj project.Project) error {
 // available returns the first agent that is installed and signed in. Checking spends no request.
 func (m *Manager) available(ctx context.Context) (agent.Headless, error) {
 	var tried []string
-	for _, a := range agent.Headlesses {
+	for _, a := range agents.Headlesses {
 		if _, err := m.run(ctx, "", m.env, a.Check[0], a.Check[1:]...); err == nil {
 			return a, nil
 		} else if ctx.Err() != nil {

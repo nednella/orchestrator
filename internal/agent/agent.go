@@ -2,13 +2,10 @@ package agent
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
-	"github.com/nednella/orchestrator/internal/environ"
 	"github.com/nednella/orchestrator/internal/thread"
 	"github.com/nednella/orchestrator/internal/usage"
 )
@@ -53,15 +50,6 @@ type Provider interface {
 	Usage(from usage.Mark) usage.Reader
 }
 
-// CheckInstalled reports a provider whose command is not on the registry's PATH, naming the command.
-func (r Registry) CheckInstalled(p Provider) error {
-	program := p.Command(Launch{})[0]
-	if _, err := environ.LookPath(r.environ(), program); err != nil {
-		return fmt.Errorf("%s is not installed: it is not on PATH", program)
-	}
-	return nil
-}
-
 // Model is a model an agent takes, with the efforts it takes for it.
 type Model struct {
 	ID      string
@@ -101,35 +89,4 @@ func checkModel(agent string, models []Model, model, effort string) error {
 		return fmt.Errorf("%s takes an effort of %s, not %q", agent, strings.Join(efforts, ", "), effort)
 	}
 	return nil
-}
-
-// Registry makes the provider each thread starts with. Dirs are the app's folders the agent may use. Env is the
-// environment the agent is found and told its settings by; the process's when nil.
-type Registry struct {
-	Dirs []string
-	Env  []string
-}
-
-// Provider is claude.
-func (r Registry) Provider() Provider {
-	return Claude{ConfigDir: claudeConfigDir(r.environ()), Dirs: r.Dirs}
-}
-
-func (r Registry) environ() []string {
-	if r.Env != nil {
-		return r.Env
-	}
-	return os.Environ()
-}
-
-// claudeConfigDir is where claude keeps the user's settings in the environment env, "" when there is no home.
-func claudeConfigDir(env []string) string {
-	if dir := environ.Get(env, "CLAUDE_CONFIG_DIR"); dir != "" {
-		return dir
-	}
-	home := environ.Get(env, "HOME")
-	if home == "" {
-		return ""
-	}
-	return filepath.Join(home, ".claude")
 }

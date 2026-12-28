@@ -16,9 +16,6 @@ type Headless struct {
 	Env func(environ []string) []string
 }
 
-// Headlesses are the agents the digest can run on, in the order it tries them.
-var Headlesses = []Headless{ClaudeHeadless}
-
 // ClaudeHeadless runs `claude -p`, which uses the login of the claude command.
 var ClaudeHeadless = Headless{
 	Name:  "claude",
