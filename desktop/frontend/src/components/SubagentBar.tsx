@@ -4,7 +4,7 @@ import { useOrchestratorSelector } from '../OrchestratorContext'
 import { agentNamed, modelName } from '../model'
 import { subagentStatus } from '../subagentView'
 import { useClock } from '../time'
-import { ClaudeMark } from './ClaudeMark'
+import { ProviderMark } from './ProviderMark'
 
 // provider and parentModel are the agent and the model of the thread that started the subagent. A subagent runs on that
 // model when its call names none.
@@ -18,7 +18,7 @@ export function SubagentBar({ agent, provider, parentModel, onOpenParent }: Suba
   return (
     <div className="@container">
       <div className="composer-box flex min-h-12 flex-wrap items-center gap-x-3 py-2 pr-2 pl-5 text-body">
-        <ClaudeMark size={16} />
+        <ProviderMark provider={provider} size={16} />
         <span className="min-w-0 truncate font-medium">{name || 'Subagent'}</span>
         <span className={`tabular-nums @max-[560px]:order-last @max-[560px]:basis-full @max-[560px]:text-small ${agent.state === 'failed' ? 'text-danger' : 'text-soft'}`}>{status}</span>
         <span className="text-soft @max-[640px]:hidden">Runs on its own</span>

@@ -1,10 +1,21 @@
+import { Asterisk } from 'lucide-react'
+import type { ReactElement } from 'react'
 import { providerColor } from '../usage'
 import { ClaudeMark } from './ClaudeMark'
 
-type ProviderMarkProps = { provider: string; size?: number }
+type ProviderMarkProps = { provider: string; size?: number; outline?: boolean }
 
-// ProviderMark is a provider's icon: Claude's mark, and for any other a dot in its colour.
-export function ProviderMark({ provider, size = 20 }: ProviderMarkProps) {
-  if (provider === 'claude') return <ClaudeMark size={size} />
+// Each agent's mark, and the outlined one that stands among line icons.
+const MARKS: Record<string, { mark(size: number): ReactElement; outline(size: number): ReactElement }> = {
+  claude: {
+    mark: (size) => <ClaudeMark size={size} />,
+    outline: (size) => <Asterisk size={size} aria-hidden="true" style={{ color: 'var(--agent-claude)' }} />,
+  },
+}
+
+// ProviderMark is an agent's icon, and a dot for an agent with no mark here.
+export function ProviderMark({ provider, size = 20, outline = false }: ProviderMarkProps) {
+  const marks = MARKS[provider]
+  if (marks) return outline ? marks.outline(size) : marks.mark(size)
   return <span className="inline-block flex-none rounded-full" style={{ width: size * 0.6, height: size * 0.6, margin: size * 0.2, backgroundColor: providerColor(provider) }} aria-hidden="true" />
 }

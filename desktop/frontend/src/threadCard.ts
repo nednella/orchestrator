@@ -2,13 +2,13 @@ import { gigabytes } from './memory.ts'
 import { threadSpend, tokenCount } from './spend.ts'
 import type { PR, Thread } from './types.ts'
 
-export type CardIcon = 'machine' | 'git-branch' | 'git-pull-request' | 'git-pull-request-draft' | 'git-merge' | 'git-pull-request-closed' | 'circle-dot' | 'claude'
+export type CardIcon = 'machine' | 'git-branch' | 'git-pull-request' | 'git-pull-request-draft' | 'git-merge' | 'git-pull-request-closed' | 'circle-dot'
 
 // One row of the machine line's table: a figure of the thread's, with what it is out of in detail.
 export type CardStat = { label: 'Cost' | 'Tokens' | 'Memory'; value: string; detail?: string }
 
-// One line of the hover card: the model line carries the agent's own model and effort ids, which the card names.
-export type CardLine = { key: 'machine' | 'branch' | 'pr' | 'issue' | 'model'; icon: CardIcon; color?: string; text: string; detail?: string; stats?: CardStat[] }
+// One line of the hover card. Only the model line has a provider, whose mark it shows in place of an icon, and it carries the agent's own model and effort ids, which the card names.
+export type CardLine = { key: 'machine' | 'branch' | 'pr' | 'issue' | 'model'; icon?: CardIcon; provider?: string; color?: string; text: string; detail?: string; stats?: CardStat[] }
 
 const BRANCH_MAX = 32
 
@@ -38,7 +38,7 @@ export function threadCardLines(s: Thread, machine: string, issueTitle: string, 
   if (spend) stats.push({ label: 'Cost', value: spend }, { label: 'Tokens', value: tokenCount(s.tokens) })
   if (s.memory > 0) stats.push({ label: 'Memory', value: gigabytes(s.memory), ...(machineMemory > 0 ? { detail: `of ${gigabytes(machineMemory, 0)}` } : {}) })
   if (machine || stats.length > 0) lines.push({ key: 'machine', icon: 'machine', text: machine, ...(stats.length > 0 ? { stats } : {}) })
-  if (s.model || s.effort) lines.push({ key: 'model', icon: 'claude', color: 'var(--agent-claude)', text: s.model, detail: s.effort })
+  if (s.model || s.effort) lines.push({ key: 'model', provider: s.provider, text: s.model, detail: s.effort })
   if (s.branch) lines.push({ key: 'branch', icon: 'git-branch', text: middleTruncate(s.branch, BRANCH_MAX) })
   if (s.pr) {
     const look = PR_LOOK[s.pr.state]

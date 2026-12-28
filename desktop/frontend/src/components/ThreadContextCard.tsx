@@ -117,9 +117,9 @@ export function ThreadContextCard({ id, className }: ThreadContextCardProps) {
         return <ContextCardRow icon={<Globe size={16} aria-hidden="true" />} label={`localhost:${port}`} meta={<ServerMeta server={r.server} />} title={command} onClick={() => a.report(() => api.openServer(port))} stop={stop} />
       }
       case 'finished':
-        return <FinishedRows thread={thread.id} children={r.children} agents={r.agents} />
+        return <FinishedRows thread={thread} children={r.children} agents={r.agents} />
       case 'agent':
-        return <AgentRow thread={thread.id} agent={r.agent} />
+        return <AgentRow thread={thread} agent={r.agent} />
       case 'thread': {
         if (r.relation === 'child') return <ChildWorkRow child={r.thread} />
         const RelationIcon = RELATION_ICON[r.relation]
