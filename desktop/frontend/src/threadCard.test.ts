@@ -6,7 +6,7 @@ import type { PR, Thread } from './types.ts'
 const thread = (over: Partial<Thread> = {}): Thread => ({
   id: 'shop/abcd2345', project: 'shop', n: 7, title: 'Flaky test', state: 'working', detail: '', lastEventAt: 0, workingSince: 0, createdAt: 0,
   issue: 0, model: '', effort: '', fast: false, provider: 'claude', providerLabel: 'Claude', capabilities: { rewindFiles: true, rewindConversation: true, fork: true, fastMode: true, signIn: true }, branch: '', worktree: '', pr: null, git: null, prAttention: '', cleanup: '', cleanupReason: '',
-  browser: false, evidence: 0, access: 'supervised', action: '', forkOf: '', forkAt: '', pin: '', parent: '', side: false, grant: '', tokens: 0, cost: 0, memory: 0, subagents: 0, start: '', startError: '', firstMessage: '', firstFiles: [], startQueue: [], setup: '', setupExit: 0, setupShell: '', setupProblem: '', ...over,
+  browser: false, evidence: 0, access: 'supervised', action: '', forkOf: '', forkAt: '', pin: '', parent: '', side: false, grant: '', tokens: 0, cost: 0, unpriced: 0, memory: 0, subagents: 0, start: '', startError: '', firstMessage: '', firstFiles: [], startQueue: [], setup: '', setupExit: 0, setupShell: '', setupProblem: '', ...over,
 })
 
 const pr: PR = {
@@ -61,6 +61,7 @@ test('the machine line carries the thread\'s cost and tokens before its memory',
     { label: 'Tokens', value: '1.20M' },
     { label: 'Memory', value: '0.2 GB', detail: 'of 36 GB' },
   ])
+  assert.deepEqual(threadCardLines(thread({ tokens: 41_000, unpriced: 41_000 }), 'Mac', '')[0].stats, [{ label: 'Tokens', value: '41k' }], 'no price: no cost')
   assert.deepEqual(threadCardLines(thread({ memory: 0.2 * GB }), 'Mac', '')[0].stats, [{ label: 'Memory', value: '0.2 GB' }], 'no tokens yet: no cost')
   assert.deepEqual(threadCardLines(thread({ memory: 0.2 * GB }), '', '')[0].text, '', 'no machine name: the table alone')
   assert.equal(threadCardLines(thread(), 'Mac', '', 36 * GB)[0].stats, undefined, 'nothing measured: the name alone')

@@ -103,8 +103,9 @@ type Thread struct {
 	Cleanup       string        `json:"cleanup"`
 	CleanupReason string        `json:"cleanupReason"`
 
-	Tokens int64   `json:"tokens"` // what its agent and its descendants' agents used, 0 when not known
-	Cost   float64 `json:"cost"`   // what those tokens cost at list prices, in US dollars
+	Tokens   int64   `json:"tokens"`   // what its agent and its descendants' agents used, 0 when not known
+	Cost     float64 `json:"cost"`     // what those tokens cost at list prices, in US dollars
+	Unpriced int64   `json:"unpriced"` // how many of the tokens have no known price, which Cost leaves out
 
 	Memory int64 `json:"memory"` // bytes held by the processes of the thread and its descendants, each rounded up; 0 when not known
 
@@ -1881,7 +1882,7 @@ func (s *Threads) list() []Thread {
 			spent.Add(s.spent[d])
 			held += s.held[d]
 		}
-		view.Tokens, view.Cost = spent.Total(), spent.Dollars()
+		view.Tokens, view.Cost, view.Unpriced = spent.Total(), spent.Dollars(), spent.Unpriced
 		view.Memory = held
 		view.Subagents = s.background[id].Subagents
 		if run := s.setups[id]; run != nil {

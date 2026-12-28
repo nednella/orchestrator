@@ -35,7 +35,7 @@ func (s *spend) merge(o spend) {
 func (s spend) row(model, effort string) UsageRow {
 	return UsageRow{
 		Model: model, Effort: effort, Threads: len(s.threads), Tokens: s.Total(), Cost: s.Dollars(),
-		Input: s.Input, Output: s.Output, CacheRead: s.CacheRead, CacheWrite: s.CacheWrite, Thinking: s.Thinking,
+		Input: s.Input, Output: s.Output, CacheRead: s.CacheRead, CacheWrite: s.CacheWrite, Thinking: s.Thinking, Unpriced: s.Unpriced,
 	}
 }
 
@@ -128,19 +128,21 @@ type UsageRow struct {
 	CacheRead  int64   `json:"cacheRead"`
 	CacheWrite int64   `json:"cacheWrite"`
 	Thinking   int64   `json:"thinking"`
-	Cost       float64 `json:"cost"` // US dollars at list prices
+	Cost       float64 `json:"cost"`     // US dollars at list prices
+	Unpriced   int64   `json:"unpriced"` // the tokens that have no known price, which Cost leaves out
 }
 
 // WorkRow is what one issue's threads used, resumed ones included, or one thread with no issue.
 type WorkRow struct {
-	Project string  `json:"project"`
-	Issue   int     `json:"issue"`  // 0 for a thread with no issue
-	Thread  string  `json:"thread"` // "" for an issue
-	Title   string  `json:"title"`
-	Threads int     `json:"threads"`
-	Tokens  int64   `json:"tokens"`
-	Cost    float64 `json:"cost"`
-	LastAt  int64   `json:"lastAt"` // unix ms of the latest usage
+	Project  string  `json:"project"`
+	Issue    int     `json:"issue"`  // 0 for a thread with no issue
+	Thread   string  `json:"thread"` // "" for an issue
+	Title    string  `json:"title"`
+	Threads  int     `json:"threads"`
+	Tokens   int64   `json:"tokens"`
+	Cost     float64 `json:"cost"`
+	Unpriced int64   `json:"unpriced"` // the tokens that have no known price, which Cost leaves out
+	LastAt   int64   `json:"lastAt"`   // unix ms of the latest usage
 }
 
 // Usage is what the agents used over the ledger's days.
@@ -166,7 +168,7 @@ func (s spending) work(project string) []WorkRow {
 	for _, w := range s.byWork {
 		out = append(out, WorkRow{
 			Project: project, Issue: w.issue, Thread: w.thread, Title: w.title,
-			Threads: len(w.threads), Tokens: w.Total(), Cost: w.Dollars(), LastAt: w.lastAt,
+			Threads: len(w.threads), Tokens: w.Total(), Cost: w.Dollars(), Unpriced: w.Unpriced, LastAt: w.lastAt,
 		})
 	}
 	return out

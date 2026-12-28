@@ -61,16 +61,16 @@ func priceOf(model string, prompt int64) (price, bool) {
 	return price{}, false
 }
 
-// cost is what one API response cost in millionths of a US dollar, 0 for a model with no known
+// cost is what one API response cost in millionths of a US dollar, and whether its model has a known
 // price. Fast mode costs twice the standard price.
-func cost(model string, u apiUsage) int64 {
+func cost(model string, u apiUsage) (int64, bool) {
 	write5m, write1h := u.CacheCreation.Ephemeral5m, u.CacheCreation.Ephemeral1h
 	if write5m+write1h == 0 {
 		write5m = u.CacheCreationInputTokens
 	}
 	p, ok := priceOf(model, u.InputTokens+u.CacheReadInputTokens+u.CacheCreationInputTokens)
 	if !ok {
-		return 0
+		return 0, false
 	}
 	// A price in dollars per million tokens is also millionths of a dollar per token.
 	c := float64(u.InputTokens)*p.input + float64(u.OutputTokens)*p.output + float64(u.CacheReadInputTokens)*p.cacheRead +
@@ -78,5 +78,5 @@ func cost(model string, u apiUsage) int64 {
 	if u.Speed == "fast" {
 		c *= 2
 	}
-	return int64(math.Round(c))
+	return int64(math.Round(c)), true
 }

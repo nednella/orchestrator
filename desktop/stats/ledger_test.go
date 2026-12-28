@@ -196,6 +196,35 @@ func TestLedgerUsage(t *testing.T) {
 	}
 }
 
+func TestLedgerSaysWhichTokensHaveNoPrice(t *testing.T) {
+	now := time.Date(2026, 10, 9, 15, 0, 0, 0, time.Local)
+	log := loaded(t, t.TempDir())
+	use := func(thread, model string, tokens usage.Tokens) {
+		log.Record("alpha", activity.Event{At: now.UnixMilli(), Kind: activity.Usage, Thread: thread, Model: model, Tokens: tokens})
+	}
+	use("alpha/aaaaaaaa", "claude-opus-5-5", usage.Tokens{Input: 100, Cost: 2_000_000})
+	use("alpha/bbbbbbbb", "agy/gemini-neon", usage.Tokens{Input: 40, Output: 1, Unpriced: 41})
+	led, err := NewBooks(log, fakeProjects{{Name: "Alpha", Dir: "/a"}}).Ledger(1, "", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, row := range map[string]LedgerRow{"totals": led.Totals, "project": led.Projects[0]} {
+		if row.Tokens != 141 || row.Cost != 2 || row.Unpriced != 41 {
+			t.Errorf("%s = %+v, want 141 tokens, 41 of them outside the cost of $2", name, row)
+		}
+	}
+	var rows []string
+	for _, r := range led.Usage.ByModel {
+		rows = append(rows, fmt.Sprintf("%s:%d:%v:%d", r.Model, r.Tokens, r.Cost, r.Unpriced))
+	}
+	for _, w := range led.Work {
+		rows = append(rows, fmt.Sprintf("%s:%d:%v:%d", w.Thread, w.Tokens, w.Cost, w.Unpriced))
+	}
+	if want := []string{"claude-opus-5-5:100:2:0", "agy/gemini-neon:41:0:41", "alpha/aaaaaaaa:100:2:0", "alpha/bbbbbbbb:41:0:41"}; !slices.Equal(rows, want) || led.Usage.Totals.Unpriced != 41 {
+		t.Errorf("rows = %v, want %v", rows, want)
+	}
+}
+
 func TestLedgerPerDay(t *testing.T) {
 	now := time.Date(2026, 10, 9, 15, 0, 0, 0, time.Local)
 	at := func(ago int) int64 { return now.AddDate(0, 0, -ago).UnixMilli() }

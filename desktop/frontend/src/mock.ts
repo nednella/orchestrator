@@ -223,6 +223,7 @@ export function createMock(params: URLSearchParams) {
       grant: s.grant,
       tokens: s.tokens,
       cost: s.cost,
+      unpriced: s.unpriced,
       memory: s.state === 'settled' ? 0 : s.memory,
       subagents: s.state === 'settled' ? 0 : s.subagents,
       start: s.start,
@@ -355,7 +356,7 @@ export function createMock(params: URLSearchParams) {
 
   function usageFor(createdAt: number) {
     const tokens = 180_000 + (Math.floor(createdAt / 1000) % 7) * 410_000
-    return { tokens, cost: tokens * 0.0000021 }
+    return { tokens, cost: tokens * 0.0000021, unpriced: 0 }
   }
 
   function create(
@@ -552,7 +553,7 @@ export function createMock(params: URLSearchParams) {
     seed('notes sync spike', 0, 'working', [['working', 11]], data[1])
     seed('Why does checkout call the cart API twice?', 0, 'waiting', [['working', 6], ['waiting', 2]], data[0], 'read')
     const headers = seed('Where do we set the cache headers?', 0, 'idle', [['working', 30], ['idle', 24]], data[0], 'read')
-    Object.assign(headers, { ...runs('agy/gemini-neon'), model: 'agy/gemini-neon', effort: 'high' })
+    Object.assign(headers, { ...runs('agy/gemini-neon'), model: 'agy/gemini-neon', effort: 'high', cost: 0, unpriced: headers.tokens })
     // A thread that delegated three tasks: one child in its own project, one in another, one with a worktree of its
     // own and a PR. With childask, the first waits on a tool approval, and the app hears of it.
     const lead = threads.find((x) => x.title === 'checkout tests scratch')!
@@ -678,7 +679,7 @@ export function createMock(params: URLSearchParams) {
     if (where) Object.assign(s, where)
     s.action = action
     // As for the real threads, a model of agy's with no level picked gets the one agy starts it at.
-    if (model) Object.assign(s, { model, ...runs(model), effort: agentOf(MOCK_AGENTS, model) === MOCK_AGENTS[0] ? s.effort : (effortsOf(agentOf(MOCK_AGENTS, model), model).at(-1)?.id ?? '') })
+    if (model) Object.assign(s, { model, ...runs(model), ...(runs(model).provider === 'agy' ? { cost: 0, unpriced: s.tokens } : {}), effort: agentOf(MOCK_AGENTS, model) === MOCK_AGENTS[0] ? s.effort : (effortsOf(agentOf(MOCK_AGENTS, model), model).at(-1)?.id ?? '') })
     if (effort) s.effort = effort
     s.fast = fast && supportsFast(agentNamed(MOCK_AGENTS, s.provider), s.model)
     // As the Go side does, the thread is listed at once, starting, and its agent and first message come after.
@@ -826,6 +827,7 @@ export function createMock(params: URLSearchParams) {
       avgLeadMs: prompts > 100 ? 5 * 3_600_000 : 0,
       tokens: Math.round(prompts * scale * 61_000),
       cost: prompts * scale * 0.083,
+      unpriced: flags.agy === 'none' ? 0 : Math.round(prompts * scale * 4_000),
     })
     const all = [row('storefront', 3104), row('orchestrator', 1209), row('scratch', 38)]
     const projects = all.filter((r) => !project || r.project === project)
@@ -851,6 +853,7 @@ export function createMock(params: URLSearchParams) {
       avgLeadMs: 5 * 3_600_000,
       tokens: projects.reduce((a, r) => a + r.tokens, 0),
       cost: projects.reduce((a, r) => a + r.cost, 0),
+      unpriced: projects.reduce((a, r) => a + r.unpriced, 0),
     }
     const usageRow = (model: string, effort: string, share: number, threads: number): UsageRow => {
       const tokens = Math.round(totals.tokens * share)
@@ -865,25 +868,28 @@ export function createMock(params: URLSearchParams) {
         cacheWrite: Math.round(tokens * 0.08),
         thinking: Math.round(tokens * 0.006),
         cost: totals.cost * share,
+        unpriced: 0,
       }
     }
+    const antigravity = { ...usageRow('agy/gemini-neon', 'high', totals.unpriced / (totals.tokens || 1), 1), cost: 0, unpriced: totals.unpriced }
     const byModel = [
       usageRow('claude-opus-5-6', 'high', 0.62, Math.round(totals.threads * 0.6)),
       usageRow('claude-opus-5-6', '', 0.21, Math.round(totals.threads * 0.3)),
       usageRow('claude-sonnet-5-6', 'medium', 0.12, Math.round(totals.threads * 0.1)),
       usageRow('claude-haiku-5-5', '', 0.05, Math.round(totals.threads * 0.4)),
+      ...(totals.unpriced > 0 ? [antigravity] : []),
     ]
     const hoursAgo = (h: number) => Date.now() - h * 3_600_000
     const titles = ['Retry banner on websocket drop', 'Postcode match ignores case', 'Rename Catalogue to Shop', 'Weekly sales sparkline', 'Dark mode for emails', 'Order export as CSV', 'Faster product search', 'Gift card balance check', 'Stock alerts by email', 'Split the admin bundle']
-    const older: WorkRow[] = titles.map((title, i) => ({ project: 'storefront', issue: 400 + i, thread: '', title: `#${400 + i} ${title}`, threads: 1 + (i % 3), tokens: (i + 1) * 1_300_000, cost: (i + 1) * 0.64, lastAt: hoursAgo(60 + i * 20) }))
+    const older: WorkRow[] = titles.map((title, i) => ({ project: 'storefront', issue: 400 + i, thread: '', title: `#${400 + i} ${title}`, threads: 1 + (i % 3), tokens: (i + 1) * 1_300_000, cost: (i + 1) * 0.64, unpriced: 0, lastAt: hoursAgo(60 + i * 20) }))
     const work: WorkRow[] = [
       ...older,
-      { project: 'orchestrator', issue: 320, thread: '', title: '#320 Token usage and estimated cost per issue', threads: 2, tokens: 18_400_000, cost: 9.12, lastAt: hoursAgo(0.2) },
-      { project: 'orchestrator', issue: 316, thread: '', title: '#316 Switch thread and chat shortcuts', threads: 1, tokens: 2_100_000, cost: 1.04, lastAt: hoursAgo(3) },
-      { project: 'storefront', issue: 0, thread: 'storefront/k3j2h4g5', title: 'Look into the flaky login test', threads: 1, tokens: 6_700_000, cost: 3.31, lastAt: hoursAgo(26) },
-      { project: 'orchestrator', issue: 309, thread: '', title: '#309 Empty states for thread groups', threads: 3, tokens: 31_900_000, cost: 15.6, lastAt: hoursAgo(50) },
+      { project: 'orchestrator', issue: 320, thread: '', title: '#320 Token usage and estimated cost per issue', threads: 2, tokens: 18_400_000, cost: 9.12, unpriced: 0, lastAt: hoursAgo(0.2) },
+      { project: 'orchestrator', issue: 316, thread: '', title: '#316 Switch thread and chat shortcuts', threads: 1, tokens: 2_100_000, cost: 1.04, unpriced: 0, lastAt: hoursAgo(3) },
+      { project: 'storefront', issue: 0, thread: 'storefront/k3j2h4g5', title: 'Look into the flaky login test', threads: 1, tokens: 6_700_000, cost: 3.31, unpriced: 0, lastAt: hoursAgo(26) },
+      { project: 'orchestrator', issue: 309, thread: '', title: '#309 Empty states for thread groups', threads: 3, tokens: 31_900_000, cost: 15.6, unpriced: 0, lastAt: hoursAgo(50) },
     ]
-    const usage = { totals: usageRow('', '', 1, totals.threads), byModel, pricesAsOf: '2026-10-06' }
+    const usage = { totals: { ...usageRow('', '', 1, totals.threads), unpriced: totals.unpriced }, byModel, pricesAsOf: '2026-10-06' }
     const weight = shape.reduce((a, d) => a + d.weight, 0) || 1
     const perDay = shape.map((d) => ({ day: d.day, prompts: Math.round((totals.prompts * d.weight) / weight), workMs: Math.round((totals.workMs * d.weight) / weight), cost: (totals.cost * d.weight) / weight }))
     const before = (n: number) => Math.round(n * 0.88)

@@ -42,6 +42,7 @@ function thread(id: string, state: State, lastEventAt = 0, parent = ''): Thread 
     grant: '',
     tokens: 0,
     cost: 0,
+    unpriced: 0,
     memory: 0,
     subagents: 0,
     start: '',

@@ -41,6 +41,7 @@ const thread = (over: Partial<Thread> = {}): Thread => ({
   grant: '',
   tokens: 0,
   cost: 0,
+  unpriced: 0,
   memory: 0,
   subagents: 0,
   start: '',
