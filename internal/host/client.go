@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/chat"
 )
 
@@ -143,10 +144,10 @@ func Release(ctx context.Context, socket string) error {
 
 // PreviewRewind says what a rewind of the files to before the user message id would change, and changes nothing. A
 // file outside within is the answer's reason.
-func PreviewRewind(ctx context.Context, socket, id, within string) (FileChanges, error) {
+func PreviewRewind(ctx context.Context, socket, id, within string) (agent.FileChanges, error) {
 	rep, err := callWithin(ctx, socket, request{Op: opRewindPreview, ID: id, Within: within}, rewindTimeout)
 	if err != nil || rep.Changes == nil {
-		return FileChanges{}, err
+		return agent.FileChanges{}, err
 	}
 	return *rep.Changes, nil
 }
