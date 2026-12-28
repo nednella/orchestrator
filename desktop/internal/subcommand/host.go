@@ -7,23 +7,27 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/nednella/orchestrator/internal/agent/claude"
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/host"
 )
 
 // newHostCmd is what each thread's tmux pane runs: it starts the agent headless, keeps the chat log and
-// serves the thread's socket. Claude is in its own process group, so a Ctrl-C in the pane reaches only this process:
-// SIGINT interrupts Claude's turn. SIGTERM cancels the run, and so does SIGHUP, through the context main gives every
+// serves the thread's socket. The agent is in its own process group, so a Ctrl-C in the pane reaches only this process:
+// SIGINT interrupts the agent's turn. SIGTERM cancels the run, and so does SIGHUP, through the context main gives every
 // command.
 func newHostCmd() *cobra.Command {
-	var logPath, socket string
+	var logPath, socket, provider string
 	var planOnly bool
 	cmd := &cobra.Command{
-		Use:    "host --log <path> --socket <path> [--plan-only] -- <command> [args...]",
+		Use:    "host --log <path> --socket <path> [--provider <name>] [--plan-only] -- <command> [args...]",
 		Short:  "Run an agent headless and serve its chat (called by the app)",
 		Hidden: true,
 		Args:   cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			connector, err := agents.Connector(provider)
+			if err != nil {
+				return err
+			}
 			dir, err := os.Getwd()
 			if err != nil {
 				return err
@@ -37,7 +41,7 @@ func newHostCmd() *cobra.Command {
 				Log:        logPath,
 				Socket:     socket,
 				Dir:        dir,
-				Agent:      claude.Provider{},
+				Agent:      connector,
 				Argv:       args,
 				Env:        os.Environ(),
 				Echo:       cmd.OutOrStdout(),
@@ -48,6 +52,7 @@ func newHostCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&logPath, "log", "", "chat log file")
 	cmd.Flags().StringVar(&socket, "socket", "", "unix socket to serve")
+	cmd.Flags().StringVar(&provider, "provider", "", "the agent to run, claude when not given")
 	cmd.Flags().BoolVar(&planOnly, "plan-only", false, "keep the agent in plan mode, as an orchestrator runs")
 	cmd.MarkFlagRequired("log")
 	cmd.MarkFlagRequired("socket")

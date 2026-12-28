@@ -58,3 +58,14 @@ func TestRegistryProvider(t *testing.T) {
 		})
 	}
 }
+
+func TestConnector(t *testing.T) {
+	for _, name := range []string{"", "claude"} {
+		if c, err := Connector(name); err != nil || c.Name() != "claude" {
+			t.Errorf("Connector(%q) = %v, %v, want claude", name, c, err)
+		}
+	}
+	if c, err := Connector("other"); err == nil {
+		t.Errorf("Connector(other) = %v, want an error", c)
+	}
+}

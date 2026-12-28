@@ -13,6 +13,15 @@ import (
 // Headlesses are the agents the digest can run on, in the order it tries them.
 var Headlesses = []agent.Headless{claude.Headless}
 
+// Connector is the agent named name. No name is claude: an app that gives its host none runs only claude.
+func Connector(name string) (agent.Connector, error) {
+	switch name {
+	case "", claude.Provider{}.Name():
+		return claude.Provider{}, nil
+	}
+	return nil, fmt.Errorf("no agent %q", name)
+}
+
 // Registry makes the provider each thread starts with. Dirs are the app's folders the agent may use. Env is the
 // environment the agent is found and told its settings by; the process's when nil.
 type Registry struct {
