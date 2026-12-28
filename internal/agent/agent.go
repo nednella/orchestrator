@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"slices"
@@ -37,11 +38,12 @@ type Provider interface {
 	Env(l Launch) []string
 	// Fill sets the model and effort l leaves empty to what the agent's own settings for dir choose.
 	Fill(dir string, l Launch) Launch
-	// Models are the models the agent takes, each with the efforts it takes for it; nil when the agent cannot say. Every
-	// agent but the default one starts its models' ids with its name and "/", since two agents may have a model of one
-	// name. ValidModel, Fill and Usage take and give the same ids.
-	Models() []Model
-	// ValidModel reports a model or effort the agent would not accept; an empty value is accepted.
+	// Models are the models the model menu offers, in its order. An agent may have to ask its command for them, which
+	// ctx bounds. Every agent but the default one starts its models' ids with its name and "/", since two agents may have
+	// a model of one name. ValidModel, Fill and Usage take and give the same ids.
+	Models(ctx context.Context) ([]Model, error)
+	// ValidModel reports a model or effort the agent would not accept; an empty value is accepted. It may take a model that
+	// Models leaves out, and it never waits on the agent.
 	ValidModel(model, effort string) error
 	// FastSettings and EffortSettings are what Connection.SetOptions gives a running agent to turn its faster mode on or
 	// off and to change its effort.
@@ -58,10 +60,22 @@ type Provider interface {
 	Usage(from usage.Mark) usage.Reader
 }
 
-// Model is a model an agent takes, with the efforts it takes for it.
+// Model is a model an agent takes. Name is what the model menu calls it, and Short what a label beside the agent's mark
+// does. Full is the id the agent's settings and transcripts name it by, which is ID unless ID is an alias. Efforts are
+// the ones it takes, weakest first.
 type Model struct {
-	ID      string
-	Efforts []string
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Short   string   `json:"short"`
+	Full    string   `json:"full"`
+	Efforts []Effort `json:"efforts"`
+	Fast    bool     `json:"fast"` // whether it has the agent's faster mode
+}
+
+// Effort is a reasoning effort and what the owner sees it called.
+type Effort struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
 }
 
 // modelName keeps a value from being read as a flag when it reaches the agent's command line.
@@ -78,11 +92,11 @@ func CheckModel(agent string, models []Model, model, effort string) error {
 		for _, m := range models {
 			at := 0
 			for _, e := range m.Efforts {
-				if i := slices.Index(efforts, e); i >= 0 {
+				if i := slices.Index(efforts, e.ID); i >= 0 {
 					at = i + 1
 					continue
 				}
-				efforts = slices.Insert(efforts, at, e)
+				efforts = slices.Insert(efforts, at, e.ID)
 				at++
 			}
 		}
@@ -91,7 +105,9 @@ func CheckModel(agent string, models []Model, model, effort string) error {
 		if i < 0 {
 			return fmt.Errorf("%s has no model %q", agent, model)
 		}
-		efforts = models[i].Efforts
+		for _, e := range models[i].Efforts {
+			efforts = append(efforts, e.ID)
+		}
 	}
 	if effort != "" && !slices.Contains(efforts, effort) {
 		return fmt.Errorf("%s takes an effort of %s, not %q", agent, strings.Join(efforts, ", "), effort)

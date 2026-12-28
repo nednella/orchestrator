@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -30,16 +31,18 @@ func (OtherAgent) Label() string                      { return "Other" }
 func (o OtherAgent) Capabilities() agent.Capabilities { return o.Can }
 func (OtherAgent) Transcript(string, string) string   { return "" }
 
-func (o OtherAgent) Models() []agent.Model {
-	models := o.Provider.Models()
+func (o OtherAgent) Models(ctx context.Context) ([]agent.Model, error) {
+	models, err := o.Provider.Models(ctx)
+	models = slices.Clone(models)
 	for i := range models {
 		models[i].ID = "other/" + models[i].ID
 	}
-	return models
+	return models, err
 }
 
 func (o OtherAgent) ValidModel(model, effort string) error {
-	return agent.CheckModel("Other", o.Models(), model, effort)
+	models, _ := o.Models(context.Background())
+	return agent.CheckModel("Other", models, model, effort)
 }
 
 func (o OtherAgent) Fill(_ string, l agent.Launch) agent.Launch { return l }

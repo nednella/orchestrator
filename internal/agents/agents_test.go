@@ -80,7 +80,7 @@ func (other) Name() string { return "other" }
 func (other) Command(agent.Launch) []string { return []string{"other-cli"} }
 
 func (other) ValidModel(model, effort string) error {
-	return agent.CheckModel("other", []agent.Model{{ID: "other/claude-opus-5-5", Efforts: []string{"low"}}}, model, effort)
+	return agent.CheckModel("other", []agent.Model{{ID: "other/claude-opus-5-5", Efforts: []agent.Effort{{ID: "low"}}}}, model, effort)
 }
 
 func TestAModelsPrefixPicksItsAgent(t *testing.T) {
