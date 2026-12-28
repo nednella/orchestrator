@@ -32,6 +32,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/terminal"
 	"github.com/nednella/orchestrator/desktop/threads"
 	"github.com/nednella/orchestrator/desktop/update"
+	claudecode "github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/agents"
 	ctl "github.com/nednella/orchestrator/internal/control"
 	"github.com/nednella/orchestrator/internal/host"
@@ -111,7 +112,7 @@ func New(c Config, h Host, runner run.Runner, claude run.EnvRunner) *App {
 		GitHub: hub, Awake: stayAwake, KeepAwake: c.Registry.KeepsAwake, EditorApp: c.Registry.EditorApp, ThreadPlace: c.Registry.ThreadPlace,
 	})
 	chats := chat.New(sess, c.LocalDir, c.Agents.Default().Name(), h.Emit)
-	a.limits = limits.New(sess, host.Usage, limits.Exec(c.Env), filepath.Join(c.StateDir, "usage-probe"), h.Emit)
+	a.limits = limits.NewTracker(c.Agents.Default(), sess, host.Usage, filepath.Join(c.StateDir, "usage-probe"), h.Emit)
 	chats.OnRateLimit(a.limits.Seen)
 	iss := issues.New(runner, sess, c.Agents, h.Emit)
 	sess.Hook(iss.CachedRepo, iss.Emit, iss)
@@ -193,7 +194,7 @@ func New(c Config, h Host, runner run.Runner, claude run.EnvRunner) *App {
 		stats.NewService(stats.NewBooks(events, c.Registry)),
 		update.NewService(a.updates, ctx),
 		limits.NewService(a.limits, ctx),
-		auth.NewService(limits.Exec(c.Env), h.Emit, ctx),
+		auth.NewService(claudecode.Exec(c.Env), h.Emit, ctx),
 		settings.NewService(c.Registry, sess, c.DataDir, c.DataDirFixed, h.PickDir, a.updates.Relaunch, h.DockIcon),
 	}
 	return a

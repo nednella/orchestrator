@@ -88,6 +88,10 @@ type Provider interface {
 	Transcript(origin, conversation string) string
 	// TranscriptEffort is what the agent's transcripts call the effort of a thread that runs at effort.
 	TranscriptEffort(effort string) string
+	// Limits are the limits of the agent's plan, asked with no thread and no tokens spent. It ends within 20 s, and fails
+	// with an *Unsupported when this version of the agent does not tell them. dir is a folder for the call alone, which
+	// it may empty.
+	Limits(ctx context.Context, dir string) ([]Window, error)
 	// Usage reads what the agent's transcripts say it used after the mark's time, from the mark's offsets.
 	Usage(from usage.Mark) usage.Reader
 }

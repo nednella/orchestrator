@@ -29,10 +29,12 @@ const toolPrefix = "mcp__" + mcp.Server + "__"
 const askTool = "AskUserQuestion"
 
 // Provider runs Claude Code. ConfigDir holds the user's own settings.json and the transcripts. Dirs are the app's own
-// folders, which the agent may use without asking, so a fresh claude install does not prompt for them.
+// folders, which the agent may use without asking, so a fresh claude install does not prompt for them. Environ is the
+// environment the Claude that Limits asks is found and run in.
 type Provider struct {
 	ConfigDir string
 	Dirs      []string
+	Environ   []string
 }
 
 func (c Provider) Name() string { return "claude" }

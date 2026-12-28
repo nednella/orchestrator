@@ -1,12 +1,14 @@
-package limits
+package claude
 
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nednella/orchestrator/internal/host"
+	"github.com/nednella/orchestrator/internal/agent"
 )
 
 // fakeClaude is a Starter that acts as Claude in stream-json: it answers a get_usage line with reply, after delay, once
@@ -28,8 +30,6 @@ type fakeClaude struct {
 	mu        sync.Mutex
 	empty     []bool // whether dir was empty at each start
 	starts    int
-	running   int
-	most      int
 	waited    int
 	argv      []string
 	dirs      []string
@@ -46,8 +46,6 @@ func (f *fakeClaude) start(ctx context.Context, dir string, argv []string) (io.W
 	f.mu.Lock()
 	f.starts++
 	f.empty = append(f.empty, len(in) == 0)
-	f.running++
-	f.most = max(f.most, f.running)
 	f.argv, f.dirs, f.deadlines = argv, append(f.dirs, dir), append(f.deadlines, deadline)
 	f.mu.Unlock()
 	inR, inW := io.Pipe()
@@ -77,7 +75,6 @@ func (f *fakeClaude) start(ctx context.Context, dir string, argv []string) (io.W
 		inR.Close()
 		outW.Close()
 		f.mu.Lock()
-		f.running--
 		f.waited++
 		f.mu.Unlock()
 		return ctx.Err()
@@ -85,117 +82,62 @@ func (f *fakeClaude) start(ctx context.Context, dir string, argv []string) (io.W
 	return inW, outR, wait, nil
 }
 
-func (f *fakeClaude) seen() (starts, most, waited int, lines []string) {
+func (f *fakeClaude) seen() (starts, waited int, lines []string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.starts, f.most, f.waited, slices.Clone(f.lines)
+	return f.starts, f.waited, slices.Clone(f.lines)
 }
+
+const weekly96 = `{"rate_limits":{"five_hour":null,"seven_day":{"utilization":96,"resets_at":"2026-11-30T22:59:59.804611+00:00"}}}`
 
 const usageReply = `{"type":"control_response","response":{"subtype":"success","request_id":"orc-usage","response":` + weekly96 + `}}`
 
-func TestNoLiveThreadStartsAProbe(t *testing.T) {
+func TestAProbeAsksOnlyForTheUsage(t *testing.T) {
 	t.Parallel()
 	f := &fakeClaude{reply: usageReply}
-	tr, _, _ := tracker(t, fakeThreads{{ID: "main/settled", Socket: "/tmp/s.sock"}}, nil, f.start)
+	dir := filepath.Join(t.TempDir(), "usage-probe")
 	// What a probe left, as one the app was quit during, is gone before the next starts.
-	if err := os.MkdirAll(tr.dir, 0o700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(tr.dir, "left.txt"), []byte("x"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "left.txt"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := tr.Refresh(context.Background())
-	if err != nil {
-		t.Fatal(err)
+	if raw, err := probe(t.Context(), f.start, dir); err != nil || string(raw) != weekly96 {
+		t.Fatalf("probe = %s, %v; want Claude's answer", raw, err)
 	}
-	if len(got.Windows) != 1 || got.Windows[0].Name != "seven_day" || got.Windows[0].Left != 4 || got.Error != "" {
-		t.Errorf("limits = %+v, want the probe's weekly window", got)
-	}
-	starts, _, waited, lines := f.seen()
+	starts, waited, lines := f.seen()
 	if starts != 1 || waited != 1 {
 		t.Fatalf("%d starts, %d waits; want one probe, waited for", starts, waited)
 	}
-	if len(lines) != 1 || !strings.Contains(lines[0], `"subtype":"get_usage"`) {
+	if len(lines) != 1 || !strings.Contains(lines[0], `"subtype":"get_usage"`) || strings.Contains(lines[0], `"type":"user"`) {
 		t.Errorf("stdin = %q, want only the get_usage request", lines)
-	}
-	for _, l := range lines {
-		if strings.Contains(l, `"type":"user"`) {
-			t.Errorf("the probe sent a user message: %s", l)
-		}
 	}
 	want := []string{"claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--tools", "", "--setting-sources", "project,local"}
 	if !slices.Equal(f.argv, want) {
 		t.Errorf("argv = %q, want %q", f.argv, want)
 	}
-	if f.dirs[0] != tr.dir || !f.empty[0] {
-		t.Errorf("the probe ran in %s, empty: %v; want %s, emptied", f.dirs[0], f.empty[0], tr.dir)
+	if f.dirs[0] != dir || !f.empty[0] {
+		t.Errorf("the probe ran in %s, empty: %v; want %s, emptied", f.dirs[0], f.empty[0], dir)
 	}
-	if _, err := os.Stat(tr.dir); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the probe's folder is still there: %v", err)
 	}
-	// The next probe runs in the same folder.
-	tr.fetched = time.Time{}
-	if _, err := tr.Refresh(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.dirs) != 2 || f.dirs[1] != tr.dir {
-		t.Errorf("the probes ran in %q, want %s each time", f.dirs, tr.dir)
-	}
 }
 
-func TestFreshValuesStartNoProbe(t *testing.T) {
+func TestAProbeThatFailsSaysWhy(t *testing.T) {
 	t.Parallel()
-	f := &fakeClaude{reply: usageReply}
-	tr, c, _ := tracker(t, fakeThreads{}, nil, f.start)
-	for _, step := range []struct {
-		name   string
-		after  time.Duration
-		owner  bool
-		starts int
-	}{
-		{"the owner's first ask", 0, true, 1},
-		{"the owner's ask four minutes on", 4 * time.Minute, true, 1},
-		{"the loop, values stale", 2 * time.Minute, false, 1},
-		{"the owner's ask, values stale", 0, true, 2},
-	} {
-		c.add(step.after)
-		if err := tr.read(context.Background(), step.owner); err != nil {
-			t.Fatal(err)
-		}
-		if starts, _, _, _ := f.seen(); starts != step.starts {
-			t.Fatalf("%s: %d probes, want %d", step.name, starts, step.starts)
-		}
-	}
-}
-
-func TestFailedProbeIsNotCached(t *testing.T) {
-	t.Parallel()
-	for _, tt := range []struct {
-		name        string
-		reply       string
-		errText     string
-		unsupported bool
-	}{
-		{"Claude's error", `{"type":"control_response","response":{"subtype":"error","request_id":"orc-usage","error":"Not logged in"}}`, "the usage probe: Not logged in", false},
-		{"Claude does not know get_usage", `{"type":"control_response","response":{"subtype":"error","request_id":"orc-usage","error":"Unsupported control request subtype: get_usage"}}`, "", true},
-		{"no plan limits", `{"type":"control_response","response":{"subtype":"success","request_id":"orc-usage","response":{"rate_limits_available":false}}}`, "", false},
-		{"an empty answer", `{"type":"control_response","response":{"subtype":"success","request_id":"orc-usage"}}`, "the usage probe's answer was empty", false},
+	for _, tt := range []struct{ name, reply, want string }{
+		{"Claude's error", `{"type":"control_response","response":{"subtype":"error","request_id":"orc-usage","error":"Not logged in"}}`, "the usage probe: Not logged in"},
+		{"an empty answer", `{"type":"control_response","response":{"subtype":"success","request_id":"orc-usage"}}`, "the usage probe's answer was empty"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &fakeClaude{reply: tt.reply}
-			tr, _, _ := tracker(t, fakeThreads{}, nil, f.start)
-			got, err := tr.Refresh(context.Background())
-			if err != nil {
-				t.Fatal(err)
+			if _, err := probe(t.Context(), f.start, filepath.Join(t.TempDir(), "usage-probe")); err == nil || err.Error() != tt.want {
+				t.Errorf("err = %v, want %q", err, tt.want)
 			}
-			if got.Error != tt.errText || got.Unsupported != tt.unsupported || len(got.Windows) != 0 {
-				t.Errorf("limits = %+v, want error %q, unsupported %v", got, tt.errText, tt.unsupported)
-			}
-			if _, err := tr.Refresh(context.Background()); err != nil {
-				t.Fatal(err)
-			}
-			if starts, _, waited, _ := f.seen(); starts != 2 || waited != 2 {
-				t.Errorf("%d probes, %d waits; want the second refresh to probe again", starts, waited)
+			if starts, waited, _ := f.seen(); starts != 1 || waited != 1 {
+				t.Errorf("%d probes, %d waits; want one, waited for", starts, waited)
 			}
 		})
 	}
@@ -215,7 +157,7 @@ func TestProbeTimesOut(t *testing.T) {
 	if took := time.Since(began); took > 2*time.Second {
 		t.Errorf("the probe took %v", took)
 	}
-	if _, _, waited, _ := f.seen(); waited != 1 {
+	if _, waited, _ := f.seen(); waited != 1 {
 		t.Errorf("%d waits, want the probe waited for", waited)
 	}
 	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
@@ -232,24 +174,6 @@ func TestProbeTimesOut(t *testing.T) {
 	}
 	if probeTimeout+waitDelay > 20*time.Second {
 		t.Errorf("a probe may take %v, over 20 s", probeTimeout+waitDelay)
-	}
-}
-
-func TestOneProbeAtATime(t *testing.T) {
-	t.Parallel()
-	f := &fakeClaude{reply: usageReply, delay: 100 * time.Millisecond}
-	tr, _, _ := tracker(t, fakeThreads{}, nil, f.start)
-	var wg sync.WaitGroup
-	for range 4 {
-		wg.Go(func() {
-			if _, err := tr.Refresh(context.Background()); err != nil {
-				t.Error(err)
-			}
-		})
-	}
-	wg.Wait()
-	if starts, most, _, _ := f.seen(); starts != 1 || most != 1 {
-		t.Errorf("%d probes, %d at once; want one, the others taking its answer", starts, most)
 	}
 }
 
@@ -321,8 +245,8 @@ func TestExec(t *testing.T) {
 func TestProbeSaysAClaudeWithoutGetUsage(t *testing.T) {
 	t.Parallel()
 	f := &fakeClaude{reply: `{"type":"control_response","response":{"subtype":"error","request_id":"orc-usage","error":"Unsupported control request subtype: get_usage"}}`}
-	if _, err := probe(context.Background(), f.start, t.TempDir()); !errors.Is(err, host.ErrNoUsage) {
-		t.Errorf("err = %v, want host.ErrNoUsage", err)
+	if _, err := probe(context.Background(), f.start, t.TempDir()); !errors.Is(err, errNoUsage) {
+		t.Errorf("err = %v, want errNoUsage", err)
 	}
 }
 
@@ -356,5 +280,41 @@ cat >/dev/null`
 	}
 	if syscall.Kill(pid, 0) == nil {
 		t.Errorf("the probe's grandchild %d still runs", pid)
+	}
+}
+
+func TestReadUsage(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name   string
+		answer string
+		want   []agent.Window
+		err    bool
+	}{
+		{"the recorded answer", weekly96, []agent.Window{{Name: "seven_day", Label: "Weekly", Left: 4, ResetsAt: 1796079599804}}, false},
+		{"every window", `{"rate_limits":{
+			"five_hour":{"utilization":25.5,"resets_at":"2026-11-26T15:00:00Z"},
+			"seven_day":{"utilization":40,"resets_at":"2026-11-30T23:00:00Z"},
+			"model_scoped":[{"display_name":"Fable","utilization":10,"resets_at":"2026-11-30T23:00:00Z"},{"display_name":"","utilization":5}],
+			"extra_usage":{"is_enabled":true,"utilization":30}}}`, []agent.Window{
+			{Name: "five_hour", Label: "Session", Left: 74.5, ResetsAt: 1795705200000},
+			{Name: "seven_day", Label: "Weekly", Left: 60, ResetsAt: 1796079600000},
+			{Name: "model:Fable", Label: "Weekly · Fable", Left: 90, ResetsAt: 1796079600000},
+			{Name: "spend", Label: "Monthly spend", Left: 70},
+		}, false},
+		{"spend that is off", `{"rate_limits":{"extra_usage":{"is_enabled":false,"utilization":null}}}`, nil, false},
+		{"over the limit", `{"rate_limits":{"seven_day":{"utilization":104,"resets_at":"bad"}}}`, []agent.Window{{Name: "seven_day", Label: "Weekly", Left: 0}}, false},
+		{"no plan limits", `{"rate_limits_available":false}`, nil, false},
+		{"not JSON", `{`, nil, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Provider{}.ReadUsage(json.RawMessage(tt.answer))
+			if (err != nil) != tt.err {
+				t.Fatalf("err = %v, want an error: %v", err, tt.err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("windows = %+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }

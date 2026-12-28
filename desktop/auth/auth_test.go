@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nednella/orchestrator/desktop/limits"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 )
 
 const (
@@ -209,8 +209,8 @@ func TestLoginFails(t *testing.T) {
 		status string
 		want   string
 	}{
-		{"what it said on stderr", &limits.ExitError{Command: "claude", Err: errors.New("exit status 1"), Stderr: refused}, loggedOut, refused},
-		{"nothing on stderr", &limits.ExitError{Command: "claude", Err: errors.New("exit status 1")}, loggedOut, "The sign-in failed"},
+		{"what it said on stderr", &claude.ExitError{Command: "claude", Err: errors.New("exit status 1"), Stderr: refused}, loggedOut, refused},
+		{"nothing on stderr", &claude.ExitError{Command: "claude", Err: errors.New("exit status 1")}, loggedOut, "The sign-in failed"},
 		{"an error of another kind", errors.New("exit status 1"), loggedOut, "The sign-in failed"},
 		{"an exit 0 that signed no one in", nil, loggedOut, "Claude did not sign you in"},
 	}

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
-	"github.com/nednella/orchestrator/desktop/limits"
+	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/host"
 	"github.com/nednella/orchestrator/internal/thread"
 )
@@ -18,7 +18,7 @@ import (
 func TestMain(m *testing.M) { os.Exit(apptest.Main(m)) }
 
 // standInWindows are the windows the stand-in claude answers get_usage with.
-var standInWindows = []limits.Window{
+var standInWindows = []agent.Window{
 	{Name: "five_hour", Label: "Session", Left: 75, ResetsAt: 1795705200000},
 	{Name: "seven_day", Label: "Weekly", Left: 4, ResetsAt: 1796079600000},
 }
@@ -71,7 +71,7 @@ func TestARateLimitInATurnReachesTheLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	apptest.Eventually(t, "the thread's follower", func() bool { return h.ChatWatch(s.ID) == nil })
-	want := limits.Window{Name: "five_hour", Label: "Session", Left: 50, ResetsAt: 1795705200000}
+	want := agent.Window{Name: "five_hour", Label: "Session", Left: 50, ResetsAt: 1795705200000}
 	// A rate_limit event is live only: one Claude streams before the follower subscribes is gone, so the test sends
 	// again until one arrives.
 	deadline := time.Now().Add(30 * time.Second)
