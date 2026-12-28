@@ -35,7 +35,8 @@ export function threadCardLines(s: Thread, machine: string, issueTitle: string, 
   const lines: CardLine[] = []
   const stats: CardStat[] = []
   const spend = threadSpend(s)
-  if (spend) stats.push({ label: 'Cost', value: spend }, { label: 'Tokens', value: tokenCount(s.tokens) })
+  if (spend) stats.push({ label: 'Cost', value: spend })
+  if (s.tokens > 0) stats.push({ label: 'Tokens', value: tokenCount(s.tokens) })
   if (s.memory > 0) stats.push({ label: 'Memory', value: gigabytes(s.memory), ...(machineMemory > 0 ? { detail: `of ${gigabytes(machineMemory, 0)}` } : {}) })
   if (machine || stats.length > 0) lines.push({ key: 'machine', icon: 'machine', text: machine, ...(stats.length > 0 ? { stats } : {}) })
   if (s.model || s.effort) lines.push({ key: 'model', provider: s.provider, text: s.model, detail: s.effort })

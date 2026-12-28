@@ -148,22 +148,22 @@ func TestCost(t *testing.T) {
 	u.InputTokens, u.OutputTokens, u.CacheReadInputTokens = 1_000_000, 1_000_000, 1_000_000
 	u.CacheCreationInputTokens, u.CacheCreation.Ephemeral1h = 1_000_000, 1_000_000
 	// Claude Opus 5.5: $4 in, $20 out, $0.20 cache read, $8 for an hour-long cache write.
-	if got := cost("claude-opus-5-5", u); got != 32_200_000 {
+	if got, ok := cost("claude-opus-5-5", u); got != 32_200_000 || !ok {
 		t.Errorf("opus 5.5 cost = %d, want 32200000", got)
 	}
 	u.Speed = "fast"
-	if got := cost("claude-opus-5-5", u); got != 64_400_000 {
+	if got, ok := cost("claude-opus-5-5", u); got != 64_400_000 || !ok {
 		t.Errorf("fast cost = %d, want twice the standard", got)
 	}
 	u.Speed = ""
 	u.CacheCreation.Ephemeral1h = 0 // no split: a 5-minute write at 1.25 times input
-	if got := cost("claude-opus-5", u); got != 5_000_000+25_000_000+500_000+6_250_000 {
+	if got, ok := cost("claude-opus-5", u); got != 5_000_000+25_000_000+500_000+6_250_000 || !ok {
 		t.Errorf("opus 5 cost = %d", got)
 	}
-	if got := cost("claude-haiku-5-5", apiUsage{InputTokens: 200_000}); got != 100_000 {
+	if got, ok := cost("claude-haiku-5-5", apiUsage{InputTokens: 200_000}); got != 100_000 || !ok {
 		t.Errorf("long haiku prompt = %d, want 200000 tokens at $0.50", got)
 	}
-	if got := cost("<synthetic>", u); got != 0 {
+	if got, ok := cost("<synthetic>", u); got != 0 || ok {
 		t.Errorf("unknown model cost = %d, want 0", got)
 	}
 }
@@ -252,5 +252,21 @@ func TestMarkIsACopy(t *testing.T) {
 	m.Offsets[path] = 0
 	if got := c.Mark().Offsets[path]; got == 0 {
 		t.Errorf("offset = %d, want the cursor's own", got)
+	}
+}
+
+func TestReadCountsTheTokensThatHaveNoPrice(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	appendTo(t, path, assistant("m1", "claude-opus-5-5", t0, 1000, 100, 0, 0), assistant("m2", "claude-next", t0, 30, 5, 5, 1))
+	parts, _, err := NewCursor(Mark{}).Read(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sum Tokens
+	for _, p := range parts {
+		sum.Add(p.Tokens)
+	}
+	if sum.Total() != 1141 || sum.Unpriced != 41 || sum.Cost != 6000 {
+		t.Errorf("read %+v, want 1141 tokens, 41 of them with no price, and the cost of the others", sum)
 	}
 }

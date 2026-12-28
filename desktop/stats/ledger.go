@@ -46,7 +46,8 @@ type LedgerRow struct {
 	AvgThreadMs  int64   `json:"avgThreadMs"` // 0 when no thread ended
 	AvgLeadMs    int64   `json:"avgLeadMs"`   // from a PR first seen open to merged; 0 when none merged
 	Tokens       int64   `json:"tokens"`
-	Cost         float64 `json:"cost"` // US dollars at list prices
+	Cost         float64 `json:"cost"`     // US dollars at list prices
+	Unpriced     int64   `json:"unpriced"` // the tokens that have no known price, which Cost leaves out
 }
 
 // total is days added up, and the issues closed over them.
@@ -59,7 +60,7 @@ func (t total) row(project string) LedgerRow {
 	r := LedgerRow{
 		Project: project, Prompts: t.Prompts, Threads: t.Threads, IssueThreads: t.IssueThreads, WorkMs: t.WorkMs, ThreadMs: t.ThreadMs,
 		PRsOpened: t.PRsOpened, PRsMerged: t.PRsMerged, PRsClosed: t.PRsClosed, IssuesFiled: t.IssuesFiled, IssuesClosed: t.issuesClosed,
-		Tokens: t.spending.all.Total(), Cost: t.spending.all.Dollars(),
+		Tokens: t.spending.all.Total(), Cost: t.spending.all.Dollars(), Unpriced: t.spending.all.Unpriced,
 	}
 	if t.Ended > 0 {
 		r.AvgThreadMs = t.ThreadMs / int64(t.Ended)

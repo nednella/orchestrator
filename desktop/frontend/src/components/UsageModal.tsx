@@ -2,7 +2,7 @@ import { RefreshCw, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useOrchestrator } from '../OrchestratorContext'
 import { keepFocusIn } from '../focusTrap'
-import { dollars, tokenCount } from '../spend'
+import { spendSummary } from '../spend'
 import { closeUsage, useUsageOpen } from '../usageOpen'
 import { useUsage } from '../useUsage'
 import { ProviderLimits } from './ProviderLimits'
@@ -73,7 +73,7 @@ function Usage() {
             {!providers?.length && !failure && <p className="text-small text-dim">Reading plan limits…</p>}
             <section className="flex flex-col gap-1" aria-label="Today">
               <h3 className="text-small font-medium text-soft">Today</h3>
-              <p className="min-h-[1.5em] text-body text-ink">{today && `${dollars(today.cost)} · ${tokenCount(today.tokens)} tokens`}</p>
+              <p className="min-h-[1.5em] text-body text-ink">{today && spendSummary(today)}</p>
             </section>
           </div>
         </div>

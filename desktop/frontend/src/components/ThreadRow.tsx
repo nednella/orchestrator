@@ -6,7 +6,7 @@ import { splitBranch } from '../branchLabel'
 import { approvalLine } from '../chatQuestions'
 import { confirmDelete } from '../confirm'
 import { gigabytes, memoryNote } from '../memory'
-import { threadSpend, tokenCount } from '../spend'
+import { threadSpend, threadSpendNote, tokenCount } from '../spend'
 import { threadGoal, workingSinceOf } from '../threads'
 import type { Thread } from '../types'
 import type { Point } from '../useFloatingAt'
@@ -46,7 +46,7 @@ function ThreadRowView({ thread, needs, childrenWorking, selected, cursor, menuR
   const settled = thread.state === 'settled'
   const branch = splitBranch(thread.branch)
   const workingSince = workingSinceOf(thread, needs)
-  const spend = threadSpend(thread)
+  const spend = threadSpend(thread) || (thread.tokens > 0 ? `${tokenCount(thread.tokens)} tokens` : '')
 
   // The request this row has answered: a row that mounts, or gets the cursor back, with an old one does not open.
   const answered = useRef(menuRequest)
@@ -172,7 +172,7 @@ function ThreadRowView({ thread, needs, childrenWorking, selected, cursor, menuR
               {spend && (
                 <span
                   className="relative z-[1] flex-none cursor-default whitespace-nowrap text-dim tabular-nums"
-                  title={`${tokenCount(thread.tokens)} tokens so far, estimated at API list prices`}
+                  title={threadSpendNote(thread)}
                 >
                   {thread.branch ? `· ${spend}` : spend}
                 </span>

@@ -23,7 +23,8 @@ type Tokens struct {
 	CacheRead  int64 `json:"cacheRead,omitempty"`
 	CacheWrite int64 `json:"cacheWrite,omitempty"`
 	Thinking   int64 `json:"thinking,omitempty"`
-	Cost       int64 `json:"cost,omitempty"` // millionths of a US dollar
+	Cost       int64 `json:"cost,omitempty"`     // millionths of a US dollar
+	Unpriced   int64 `json:"unpriced,omitempty"` // how many of the tokens have no known price and so are not in Cost
 }
 
 // Total is every token the calls sent or got back.
@@ -39,6 +40,7 @@ func (t *Tokens) Add(o Tokens) {
 	t.CacheWrite += o.CacheWrite
 	t.Thinking += o.Thinking
 	t.Cost += o.Cost
+	t.Unpriced += o.Unpriced
 }
 
 // Part is what one model used, in the thread itself or in its subagents.
@@ -253,7 +255,11 @@ func (c *Cursor) count(b []byte, known, subagent bool, latest *time.Time, each f
 	u := *l.Message.Usage
 	t := Tokens{
 		Input: u.InputTokens, Output: u.OutputTokens, CacheRead: u.CacheReadInputTokens, CacheWrite: u.CacheCreationInputTokens,
-		Thinking: u.OutputTokensDetails.ThinkingTokens, Cost: cost(l.Message.Model, u),
+		Thinking: u.OutputTokensDetails.ThinkingTokens,
+	}
+	var priced bool
+	if t.Cost, priced = cost(l.Message.Model, u); !priced {
+		t.Unpriced = t.Total()
 	}
 	if t.Total() == 0 {
 		return

@@ -122,6 +122,7 @@ export type Thread = {
   grant: Access | '' // set only for an orchestrator, which runs Read: the most access a thread it starts may have
   tokens: number
   cost: number
+  unpriced: number // the tokens that have no known price, which cost leaves out
   memory: number
   subagents: number // the subagents its Claude runs in the background, which a settle stops
   start: StartState // a thread that starts shows as working, and one whose start failed as waiting
@@ -325,6 +326,7 @@ export type LedgerRow = {
   avgLeadMs: number
   tokens: number
   cost: number
+  unpriced: number // the tokens that have no known price, which cost leaves out
 }
 
 export type UsageRow = {
@@ -338,6 +340,7 @@ export type UsageRow = {
   cacheWrite: number
   thinking: number
   cost: number
+  unpriced: number // the tokens that have no known price, which cost leaves out
 }
 
 export type WorkRow = {
@@ -348,6 +351,7 @@ export type WorkRow = {
   threads: number
   tokens: number
   cost: number
+  unpriced: number // the tokens that have no known price, which cost leaves out
   lastAt: number
 }
 
