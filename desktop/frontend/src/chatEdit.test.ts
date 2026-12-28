@@ -54,6 +54,12 @@ test('Edit asks to rewind, says what goes and offers the files only in a worktre
   assert.equal(editRequest(1, { offered: false, reason: '', files: [], insertions: 0, deletions: 0 }, 'Claude').checkbox, undefined)
 })
 
+test('Edit says that the files stay for an agent that cannot undo them, and offers no box', () => {
+  const r = editRequest(2, null, 'Other', false)
+  assert.deepEqual(r.body?.slice(1), ['2 later messages go.', 'Other cannot undo file changes, so the files stay as they are.'])
+  assert.equal(r.checkbox, undefined)
+})
+
 test('the files box is off with the reason the offer gives', () => {
   const r = editRequest(2, { offered: true, reason: 'Thread #9 also works in this worktree', files: [], insertions: 0, deletions: 0 }, 'Claude')
   assert.equal(r.checkbox?.disabled, 'Thread #9 also works in this worktree')

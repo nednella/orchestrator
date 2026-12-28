@@ -184,7 +184,7 @@ export function ChatView({ thread, embedded = false, onAsked }: ChatViewProps) {
       report(async () => {
         try {
           const offer = worktree && rewindFiles ? await api.rewindFilesOffer(threadId).catch((err): FilesRewind => ({ ...noFiles, offered: true, reason: errorMessage(err) })) : null
-          const asked = await askConfirm(editRequest(laterMessages(items.current, uuid), offer, providerLabel))
+          const asked = await askConfirm(editRequest(laterMessages(items.current, uuid), offer, providerLabel, rewindFiles))
           if (!asked.ok) return
           let files = false
           if (asked.checked) {
