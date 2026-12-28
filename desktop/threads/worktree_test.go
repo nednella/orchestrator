@@ -726,6 +726,38 @@ func TestWakeThatRestoresTheWorktreeRunsTheSetUpCommand(t *testing.T) {
 	}
 }
 
+// The next wake finds the restored worktree there and takes it for one that is set up.
+func TestAWakeThatFailsAfterItRestoredTheWorktreeRunsTheSetUpCommand(t *testing.T) {
+	t.Parallel()
+	runs := filepath.Join(t.TempDir(), "runs")
+	h := apptest.NewWith(t, apptest.Options{SetupCommand: fmt.Sprintf("echo {worktree} >> %q", runs)})
+	repoFixture(t, h)
+	s := issueThread(h, t, 7)
+	setupRuns := func() int {
+		data, _ := os.ReadFile(runs)
+		return len(strings.Fields(string(data)))
+	}
+	eventually(t, "the set-up at the start", func() bool { return setupRuns() == 1 })
+	putToSleep(t, h, s.ID)
+	cleanedUpAfterAMerge(t, h, s)
+
+	_, tools := startFiles(h, s.ID)
+	if err := os.Mkdir(tools, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.WakeThread(s.ID); err == nil {
+		t.Fatal("the thread woke with no MCP config")
+	}
+	eventually(t, "the set-up in the restored worktree", func() bool { return setupRuns() == 2 })
+	if _, err := h.WakeThread(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(500 * time.Millisecond)
+	if got := setupRuns(); got != 2 {
+		t.Errorf("the set-up ran %d times, want once at the start and once in the restored worktree", got)
+	}
+}
+
 func TestWakeRestoresFromOriginWhenTheLocalBranchIsGone(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

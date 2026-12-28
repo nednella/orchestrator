@@ -15,6 +15,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
 	"github.com/nednella/orchestrator/desktop/internal/warn"
 	"github.com/nednella/orchestrator/desktop/issues"
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/thread"
 )
@@ -173,7 +174,7 @@ func TestStartsAtOnceMakeOneThread(t *testing.T) {
 func TestIssuesWithoutRepo(t *testing.T) {
 	t.Parallel()
 	gh := &apptest.FakeGH{Repo: errors.New("gh repo view: exit status 1: not a git repository")}
-	is := issues.New(gh.Run, noThreads{}, func(string, any) {})
+	is := issues.New(gh.Run, noThreads{}, agents.New(nil, nil), func(string, any) {})
 	list, err := is.List(context.Background(), project.Project{Dir: "/x"}, false)
 	if err != nil || list == nil || len(list) != 0 {
 		t.Errorf("List = %v, %v", list, err)
@@ -186,7 +187,7 @@ func TestIssuesWithoutRepo(t *testing.T) {
 func TestIssuesDisabled(t *testing.T) {
 	t.Parallel()
 	gh := &apptest.FakeGH{IssuesErr: errors.New("gh issue list: exit status 1: the 'acme/widgets' repository has disabled issues")}
-	is := issues.New(gh.Run, noThreads{}, func(string, any) {})
+	is := issues.New(gh.Run, noThreads{}, agents.New(nil, nil), func(string, any) {})
 	if _, err := is.List(context.Background(), project.Project{Dir: "/x"}, false); err != issues.ErrIssuesDisabled {
 		t.Errorf("List error = %v, want ErrIssuesDisabled", err)
 	}
@@ -273,7 +274,7 @@ func TestRepoFailureIsWarnedAboutAndNotRemembered(t *testing.T) {
 	t.Parallel()
 	gh := &apptest.FakeGH{Repo: errors.New("gh repo view: exit status 1: error connecting to api.github.com\nsecond line")}
 	var warnings []warn.Warning
-	is := issues.New(gh.Run, noThreads{}, func(event string, payload any) {
+	is := issues.New(gh.Run, noThreads{}, agents.New(nil, nil), func(event string, payload any) {
 		if w, ok := payload.(warn.Warning); ok && event == "warnings" {
 			warnings = append(warnings, w)
 		}
@@ -309,7 +310,7 @@ func TestARepoTheTokenCannotSeeIsWarnedAbout(t *testing.T) {
 	t.Parallel()
 	gh := &apptest.FakeGH{Repo: errors.New("gh repo: exit status 1: GraphQL: Could not resolve to a Repository with the name 'acme/widgets'. (repository)")}
 	var got []warn.Warning
-	is := issues.New(gh.Run, noThreads{}, func(event string, payload any) {
+	is := issues.New(gh.Run, noThreads{}, agents.New(nil, nil), func(event string, payload any) {
 		if w, ok := payload.(warn.Warning); ok && event == "warnings" {
 			got = append(got, w)
 		}
@@ -333,7 +334,7 @@ func TestRefreshKeepsTheKnownRepo(t *testing.T) {
 		}
 		return gh.Run(ctx, dir, name, args...)
 	}
-	is := issues.New(runner, noThreads{}, func(string, any) {})
+	is := issues.New(runner, noThreads{}, agents.New(nil, nil), func(string, any) {})
 	ctx, proj := context.Background(), project.Project{Dir: "/x"}
 	if _, err := is.List(ctx, proj, false); err != nil {
 		t.Fatal(err)

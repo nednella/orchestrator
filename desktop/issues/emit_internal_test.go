@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/nednella/orchestrator/desktop/internal/scoped"
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/project"
 )
 
@@ -30,7 +31,7 @@ func TestIssuesEventsAreSentInTheOrderTheyAreMade(t *testing.T) {
 	var sent []string
 	blocked, release := make(chan struct{}), make(chan struct{})
 	var first atomic.Bool
-	i := New(nil, &endingThreads{}, func(name string, payload any) {
+	i := New(nil, &endingThreads{}, agents.Registry{}, func(name string, payload any) {
 		if name != "issues" {
 			return
 		}

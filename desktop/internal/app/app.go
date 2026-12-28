@@ -113,7 +113,7 @@ func New(c Config, h Host, runner run.Runner, claude run.EnvRunner) *App {
 	chats := chat.New(sess, c.LocalDir, h.Emit)
 	a.limits = limits.New(sess, host.Usage, limits.Exec(c.Env), filepath.Join(c.StateDir, "usage-probe"), h.Emit)
 	chats.OnRateLimit(a.limits.Seen)
-	iss := issues.New(runner, sess, h.Emit)
+	iss := issues.New(runner, sess, c.Agents, h.Emit)
 	sess.Hook(iss.CachedRepo, iss.Emit, iss)
 	a.registry, a.issues, a.github, a.warn, a.agents = c.Registry, iss, hub, warn.New(h.Emit), c.Agents
 	store := notes.New(c.DataDir)

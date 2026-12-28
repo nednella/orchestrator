@@ -15,14 +15,8 @@ import (
 // Headlesses are the agents the digest can run on, in the order it tries them.
 var Headlesses = []agent.Headless{claude.Headless}
 
-// Connector is the agent named name, for a thread's host. The host can run agy, which the Registry leaves out: it has no
-// agent.Provider yet, so the app offers none of its models and starts no thread on it.
-func Connector(name string) (agent.Connector, error) {
-	if connector := (agy.Provider{}); name == connector.Name() {
-		return connector, nil
-	}
-	return New(nil, nil).Named(name)
-}
+// Connector is the agent named name, for a thread's host.
+func Connector(name string) (agent.Connector, error) { return New(nil, nil).Named(name) }
 
 // ValidModel reports a model that no agent takes, or an effort its agent does not take.
 func ValidModel(model, effort string) error { return New(nil, nil).ValidModel(model, effort) }
@@ -39,7 +33,7 @@ func New(dirs, env []string) Registry {
 	if env == nil {
 		env = os.Environ()
 	}
-	return Registry{Providers: []agent.Provider{claude.Provider{ConfigDir: claude.ConfigDir(env), Dirs: dirs}}, Env: env}
+	return Registry{Providers: []agent.Provider{claude.Provider{ConfigDir: claude.ConfigDir(env), Dirs: dirs}, agy.New(env)}, Env: env}
 }
 
 // Default is the agent that runs a thread for which nothing picks one.
@@ -81,19 +75,10 @@ func (r Registry) ValidModel(model, effort string) error {
 	return p.ValidModel(model, effort)
 }
 
-// Programs are the commands the agents run by.
-func (r Registry) Programs() []string {
-	programs := make([]string, len(r.Providers))
-	for i, p := range r.Providers {
-		programs[i] = program(p)
-	}
-	return programs
-}
-
 // CheckInstalled reports an agent whose command is not on the registry's PATH, naming the command.
 func (r Registry) CheckInstalled(p agent.Provider) error {
 	if _, err := environ.LookPath(r.Env, program(p)); err != nil {
-		return fmt.Errorf("%s is not installed: it is not on PATH", program(p))
+		return fmt.Errorf("%s is not installed: install it or put it on PATH", program(p))
 	}
 	return nil
 }

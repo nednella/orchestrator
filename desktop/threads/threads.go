@@ -59,8 +59,10 @@ const (
 	endedSettle       = 15 * time.Second // a state file this fresh may belong to a thread tmux has not listed yet
 	startCols         = 120
 	startRows         = 32
-	hostWait          = 10 * time.Second // for a new thread's host to listen
-	hostStarting      = 3 * time.Second  // for a host that is still starting to listen, before a later message is dropped
+	hostWait          = 10 * time.Second       // for a new thread's host to listen
+	sessionWait       = 30 * time.Second       // for the session of an agent that opens it before it takes a message
+	hostTry           = 500 * time.Millisecond // before a look whether that host has ended already
+	hostStarting      = 3 * time.Second        // for a host that is still starting to listen, before a later message is dropped
 )
 
 var (
@@ -696,6 +698,7 @@ func (s *Threads) adoptEnded(name string, rec thread.Record) {
 	}
 	e := &endedThread{info: info, rec: rec, at: at}
 	s.ended[name] = e
+	s.forgetToken(n)
 	s.found = append(s.found, name)
 	if rec.Transcript != "" {
 		go s.countUsage(name, rec.Transcript, rec.AgentModel, true)
@@ -738,6 +741,7 @@ func (s *Threads) endThread(id string, at time.Time) {
 	}
 	e := &endedThread{info: info, rec: rec, at: at}
 	s.ended[id] = e
+	s.forgetToken(n)
 	if err := bus.WriteState(s.stateDir, e.record()); err != nil {
 		fmt.Fprintf(os.Stderr, "orchestrator: saving a settled thread: %v\n", err)
 	}
@@ -2295,17 +2299,37 @@ func (s *Threads) wakeWith(id, handover string) (Chat, error) {
 	if err != nil {
 		return Chat{}, err
 	}
-	if err := s.startAgain(name, handover); err != nil {
+	before, err := s.startAgain(name, handover)
+	if err != nil {
 		return Chat{}, err
 	}
-	ctx, cancel := context.WithTimeout(s.context(), hostWait)
-	err = host.Ready(ctx, s.hostSocket(name))
-	cancel()
-	if err != nil {
-		log.Printf("orchestrator: the host of thread %s did not listen: %v", id, err)
-		return Chat{}, fmt.Errorf("Thread %s did not start", id)
+	if err := s.awaitHost(name, before); err != nil {
+		s.Refresh()
+		return Chat{}, err
 	}
 	return s.ChatOf(id)
+}
+
+// awaitHost waits, for at most hostWait, until the host that the thread just started listens. The error is the agent's
+// own reason when it ended before that. before is the last event of the runs before this one.
+func (s *Threads) awaitHost(name thread.Name, before int64) error {
+	ctx, cancel := context.WithTimeout(s.context(), hostWait)
+	defer cancel()
+	for {
+		try, stop := context.WithTimeout(ctx, hostTry)
+		err := host.Ready(try, s.hostSocket(name))
+		stop()
+		if err == nil {
+			return nil
+		}
+		if last := s.lastRunEvent(name, before); last.Kind == chat.KindExit && last.Text != "" {
+			return errors.New(util.FirstLine(last.Text))
+		}
+		if ctx.Err() != nil {
+			log.Printf("orchestrator: the host of thread %s did not listen: %v", name, err)
+			return fmt.Errorf("Thread %s did not start", name)
+		}
+	}
 }
 
 // wakeOrJoin wakes the settled thread id as wakeWith does, or gives its chat when another wake started it first.
@@ -2350,8 +2374,9 @@ func (s *Threads) startWake(name thread.Name) func() {
 }
 
 // startAgain starts the tmux session of the settled thread again and takes the thread back as live. Its state file says
-// it runs before Claude starts, so the first event builds on it; a launch that fails writes back the settled one.
-func (s *Threads) startAgain(name thread.Name, handover string) error {
+// it runs before Claude starts, so the first event builds on it; a launch that fails writes back the settled one. It
+// returns the last event of the thread's runs before this one.
+func (s *Threads) startAgain(name thread.Name, handover string) (before int64, err error) {
 	id := name.String()
 	defer s.startWake(name)()
 	s.createMu.Lock()
@@ -2372,47 +2397,50 @@ func (s *Threads) startAgain(name thread.Name, handover string) error {
 	s.mu.Unlock()
 	switch {
 	case deleted:
-		return fmt.Errorf("Thread %s was deleted", id)
+		return 0, fmt.Errorf("Thread %s was deleted", id)
 	case deleting:
-		return fmt.Errorf("Thread %d is being deleted", n)
+		return 0, fmt.Errorf("Thread %d is being deleted", n)
 	case !settled:
-		return fmt.Errorf("Thread %s is not asleep", id)
+		return 0, fmt.Errorf("Thread %s is not asleep", id)
 	case !known:
-		return fmt.Errorf("The project of thread %s is gone", id)
+		return 0, fmt.Errorf("The project of thread %s is gone", id)
 	case s.life.CleaningUp(id):
-		return fmt.Errorf("Thread %d is being cleaned up; wake it when that ends", n)
+		return 0, fmt.Errorf("Thread %d is being cleaned up; wake it when that ends", n)
 	}
 
 	p, err := s.agents.Named(in.Provider)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if err := s.agents.CheckInstalled(p); err != nil {
-		return err
+		return 0, err
 	}
 	restored, err := s.life.restore(ctx, proj, id)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	dir := cmp.Or(in.Path, proj.Dir)
+	// After the agent, as at a start, and also when that does not start: a worktree made again holds only what git
+	// tracks, as a new one does, and the next wake finds it there.
+	if restored {
+		defer s.runSetup(ctx, proj, name, dir, in.Branch)
+	}
 	if _, err := os.Stat(dir); err != nil {
-		return fmt.Errorf("%s is gone, so this thread cannot start there", dir)
+		return 0, fmt.Errorf("%s is gone, so this thread cannot start there", dir)
 	}
 	model := fill(p, proj.Dir, modelOf(in))
 	in.Created, in.Provider, in.Model, in.Effort = time.Now(), p.Name(), model.Model, model.Effort
 	s.mu.Lock()
-	rec, before := s.woken(id, in), e.record()
+	rec, asleep := s.woken(id, in), e.record()
 	s.mu.Unlock()
 	if err := bus.WriteState(s.stateDir, rec); err != nil {
-		return fmt.Errorf("saving the thread's state: %w", err)
+		return 0, fmt.Errorf("saving the thread's state: %w", err)
 	}
 	issue, _ := strconv.Atoi(in.Issue)
-	tctx, cancel := context.WithTimeout(ctx, tmuxTimeout)
-	defer cancel()
 	fork := forkStart{of: in.Fork, title: cmp.Or(source.Title, defaultTitle), side: in.Side}
-	if err := s.launch(tctx, p, name, cmp.Or(in.Title, defaultTitle), proj, dir, in.Branch, issue, model, conversation, "", cmp.Or(handover, s.handoverOf(id)), in.Access, in.Grant, in.Action, fork, in.Parent); err != nil {
-		_ = bus.WriteState(s.stateDir, before)
-		return err
+	if before, err = s.launch(ctx, p, name, cmp.Or(in.Title, defaultTitle), proj, dir, in.Branch, issue, model, conversation, "", cmp.Or(handover, s.handoverOf(id)), in.Access, in.Grant, in.Action, fork, in.Parent); err != nil {
+		_ = bus.WriteState(s.stateDir, asleep)
+		return 0, err
 	}
 	s.life.unretire(id)
 	s.mu.Lock()
@@ -2421,14 +2449,10 @@ func (s *Threads) startAgain(name thread.Name, handover string) error {
 	s.info = append(s.info, in)
 	s.sync()
 	s.mu.Unlock()
-	// After the agent, as at a start: a worktree made again holds only what git tracks, as a new one does.
-	if restored {
-		s.runSetup(ctx, proj, name, dir, in.Branch)
-	}
 	if in.Branch != "" {
 		s.life.ensureWatchers(ctx)
 	}
-	return nil
+	return before, nil
 }
 
 // Delegation stops here, so it cannot run away: a thread three delegations from one the owner started, a grandchild's
@@ -2473,6 +2497,9 @@ func (s *Threads) CreateChild(ctx context.Context, o ChildOptions) (Thread, erro
 		return Thread{}, err
 	}
 	name, _ := thread.ParseName(view.ID)
+	if err := s.awaitHost(name, 0); err != nil {
+		return Thread{}, fmt.Errorf("Thread %s did not take its task: %w", view.ID, err)
+	}
 	if err := toHost(s.context(), s.hostSocket(name), host.Message{Text: FromApp(prompts.Delegated(parentTitle, task))}, hostWait); err != nil {
 		log.Printf("orchestrator: child %s did not take its task: %v", view.ID, err)
 		return Thread{}, fmt.Errorf("Thread %s started but did not take its task: send it again", view.ID)
@@ -3011,20 +3038,20 @@ func (s *Threads) reserve(proj project.Project) (thread.Name, context.Context) {
 
 // launch starts the agent of the thread under its host in tmux, in dir, a worktree on branch when branch is set. The
 // host gets a new token, which the token it had before no longer matches. A child, whose parent is set, learns which
-// thread it works for.
-func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name, title string, proj project.Project, dir, branch string, issue int, model project.Model, conversation, brief, handover string, access, grant thread.Access, action string, fork forkStart, parent string) (err error) {
+// thread it works for. It returns the last event of the thread's runs before this one.
+func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name, title string, proj project.Project, dir, branch string, issue int, model project.Model, conversation, brief, handover string, access, grant thread.Access, action string, fork forkStart, parent string) (before int64, err error) {
 	env := []string{
 		"ORCHESTRATOR_THREAD=" + name.String(),
 		mcp.ControlEnv + "=" + control.SocketPath(s.stateDir),
 	}
 	tmp := s.tmpDir(name)
 	if err := os.MkdirAll(tmp, 0o700); err != nil {
-		return fmt.Errorf("making the thread's temp folder: %w", err)
+		return 0, fmt.Errorf("making the thread's temp folder: %w", err)
 	}
 	env = append(env, "TMPDIR="+tmp)
 	if handover != "" {
 		if err := atomicfile.Write(s.handoverPath(name), []byte(handover), 0o600); err != nil {
-			return fmt.Errorf("saving the handover: %w", err)
+			return 0, fmt.Errorf("saving the handover: %w", err)
 		}
 	}
 	browser := s.hasBrowser(proj, brief)
@@ -3040,8 +3067,10 @@ func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name
 	if parent != "" {
 		parentTitle = s.titleOf(parent)
 	}
-	if err := s.github.Grant(ctx, name.String(), dir); err != nil {
-		return err
+	tctx, cancel := context.WithTimeout(ctx, tmuxTimeout)
+	defer cancel()
+	if err := s.github.Grant(tctx, name.String(), dir); err != nil {
+		return 0, err
 	}
 	defer func() {
 		if err != nil {
@@ -3052,15 +3081,16 @@ func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name
 	l := launchFor(p.AskTool(), model, conversation, brief, handover, access, grant, browser, fork, parentTitle, issue, isTempBranch(name, branch))
 	l.TmpDir, l.ForkAt, l.MCPConfig, l.ShellFile = tmp, fork.at, s.mcpConfigPath(name), s.github.Way(name.String()).Shell
 	if err := p.Prepare(l); err != nil {
-		return err
+		return 0, err
 	}
 	env = append(env, p.Env(l)...)
-	argv, err := s.hosted(name, p.Name(), s.withoutRefused(p.Name(), p.Command(l)), grant != "")
-	if err != nil {
-		return err
+	launchFile := ""
+	if p.Capabilities().LaunchFile {
+		launchFile = s.launchPath(name)
 	}
-	if err := s.mintToken(name, p.Capabilities().ToolLimit); err != nil {
-		return err
+	argv, err := s.hosted(name, p.Name(), launchFile, s.withoutRefused(p.Name(), p.Command(l)), grant != "")
+	if err != nil {
+		return 0, err
 	}
 	defer func() {
 		if err != nil {
@@ -3069,7 +3099,72 @@ func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name
 			s.mu.Unlock()
 		}
 	}()
-	return s.start(ctx, p.Name(), name, title, dir, branch, env, argv, issue, model, access, grant, action, fork, parent)
+	if err := s.mintToken(name, p.Capabilities().ToolLimit); err != nil {
+		return 0, err
+	}
+	if launchFile != "" {
+		if err := writeLaunch(launchFile, l); err != nil {
+			return 0, err
+		}
+	}
+	runs := s.lastRunEvent(name, 0)
+	if err := s.start(tctx, p.Name(), name, title, dir, branch, env, argv, issue, model, access, grant, action, fork, parent); err != nil {
+		// An agent that ends at once takes its tmux session with it, and then its own reason says more than tmux's.
+		if last := s.lastRunEvent(name, runs.Seq); last.Kind == chat.KindExit && last.Text != "" {
+			return 0, errors.New(util.FirstLine(last.Text))
+		}
+		return 0, err
+	}
+	return runs.Seq, nil
+}
+
+// lastRunEvent is the last of the thread's events after the event after that begin a run or a session of its agent, or
+// end a run.
+func (s *Threads) lastRunEvent(name thread.Name, after int64) chat.Event {
+	events, err := chat.ReadLog(s.chatLogPath(name), after, chat.KindStart, chat.KindInit, chat.KindExit)
+	if err != nil || len(events) == 0 {
+		return chat.Event{}
+	}
+	return events[len(events)-1]
+}
+
+// awaitSession waits, for at most sessionWait, until the agent, called label, that the thread's host runs has its
+// session. The error is the agent's own reason. before is the last event of the runs before this one. It can take long,
+// so the caller holds no lock that another thread needs.
+func (s *Threads) awaitSession(ctx context.Context, label string, name thread.Name, before int64) error {
+	if err := s.awaitHost(name, before); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sessionWait)
+	defer cancel()
+	_ = host.Subscribe(ctx, s.hostSocket(name), before, func(e chat.Event) {
+		if e.Kind == chat.KindInit || e.Kind == chat.KindExit {
+			cancel()
+		}
+	})
+	switch last := s.lastRunEvent(name, before); last.Kind {
+	case chat.KindInit:
+		return nil
+	case chat.KindExit:
+		return errors.New(cmp.Or(util.FirstLine(last.Text), label+" ended before its session began"))
+	}
+	return errors.New(label + " did not start its session in time")
+}
+
+// launchPath is the file that hands the thread's host what the agent's command line cannot carry.
+func (s *Threads) launchPath(name thread.Name) string {
+	return filepath.Join(filepath.Dir(s.hostSocket(name)), name.Token+".launch.json")
+}
+
+func writeLaunch(path string, l agent.Launch) error {
+	data, err := json.Marshal(l)
+	if err != nil {
+		return err
+	}
+	if err := atomicfile.Write(path, data, 0o600); err != nil {
+		return fmt.Errorf("saving what the thread starts with: %w", err)
+	}
+	return nil
 }
 
 // reachGitHub is env with the way of the thread id to GitHub, whose gh goes first on its PATH.
@@ -3098,10 +3193,10 @@ func (s *Threads) regrantGitHub() {
 	}
 }
 
-// hosted is argv run under this app's own host command as the agent provider, with the thread's chat log and socket, and kept in plan mode
-// when planOnly. It makes the socket's folder private, as the host asks; a folder an older run made may be wider, and
-// it is the app's own.
-func (s *Threads) hosted(name thread.Name, provider string, argv []string, planOnly bool) ([]string, error) {
+// hosted is argv run under this app's own host command as the agent provider, with the thread's chat log and socket, the
+// launch file when there is one, and kept in plan mode when planOnly. It makes the socket's folder private, as the host
+// asks; a folder an older run made may be wider, and it is the app's own.
+func (s *Threads) hosted(name thread.Name, provider, launchFile string, argv []string, planOnly bool) ([]string, error) {
 	socket := s.hostSocket(name)
 	if len(socket) > host.MaxSocketPath {
 		return nil, fmt.Errorf("the thread socket path is too long: %d bytes, over the %d a unix socket takes", len(socket), host.MaxSocketPath)
@@ -3114,6 +3209,9 @@ func (s *Threads) hosted(name thread.Name, provider string, argv []string, planO
 		return nil, fmt.Errorf("making the thread's socket folder private: %w", err)
 	}
 	cmd := []string{s.binary, "host", "--log", s.chatLogPath(name), "--socket", socket, "--provider", provider}
+	if launchFile != "" {
+		cmd = append(cmd, "--launch", launchFile)
+	}
 	if planOnly {
 		cmd = append(cmd, "--plan-only")
 	}
@@ -3160,13 +3258,15 @@ func (s *Threads) mintToken(name thread.Name, limit time.Duration) error {
 	return nil
 }
 
-// forgetToken makes the token of the thread's host match no thread, and removes the config that holds it, with its
-// pass to GitHub. It needs mu.
+// forgetToken makes the token of the thread's host match no thread, and removes the config that holds it, with the
+// thread's launch file and its pass to GitHub. It needs mu.
 func (s *Threads) forgetToken(name thread.Name) {
 	s.github.Revoke(name.String())
 	delete(s.tokens, name.String())
-	if err := os.Remove(s.mcpConfigPath(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		log.Printf("orchestrator: removing the MCP config of thread %s: %v", name, err)
+	for _, path := range []string{s.mcpConfigPath(name), s.launchPath(name)} {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			log.Printf("orchestrator: removing what thread %s started with: %v", name, err)
+		}
 	}
 }
 
@@ -4166,30 +4266,57 @@ func (s *Threads) SetAccess(id string, access thread.Access) error {
 	if err := s.startingError(id); err != nil {
 		return err
 	}
-	// A delegation checks the parent's access under childMu and starts the child under it.
-	s.childMu.Lock()
-	defer s.childMu.Unlock()
 	if name.IsShell() {
 		return errNotThread
 	}
 	s.mu.Lock()
 	in, _ := s.infoOf(id)
+	_, live := s.liveInfo(id)
 	s.mu.Unlock()
 	if in.Grant != "" {
 		return errOrchestratorAccess
 	}
-	change, err := s.checkAccess(name, access)
-	switch {
-	case err != nil:
-		return err
-	case change == accessRestart:
-		defer s.restarted(id)
-		_, err := s.wakeOrJoin(id, "")
-		return err
-	case change == accessLive:
-		return s.changeMode(name, access)
+	if live && access != in.Access {
+		if err := s.sessionOpens(in); err != nil {
+			return err
+		}
 	}
-	return nil
+	change, err := s.changeAccess(name, access)
+	if err != nil || change != accessRestart {
+		return err
+	}
+	defer s.restarted(id)
+	_, err = s.wakeOrJoin(id, "")
+	return err
+}
+
+// sessionOpens waits until a live thread's agent has its session when it opens that before it takes anything, since its
+// host answers no change of access until then.
+func (s *Threads) sessionOpens(in term.Info) error {
+	p, err := s.agents.Named(in.Provider)
+	if err != nil || !p.Capabilities().SessionFirst {
+		return err
+	}
+	if _, err := s.readyHost(in.Name); err != nil {
+		return nil // the change itself says why
+	}
+	last := s.lastRunEvent(in.Name, 0)
+	if last.Kind != chat.KindStart {
+		return nil
+	}
+	return s.awaitSession(s.context(), p.Label(), in.Name, last.Seq)
+}
+
+// changeAccess checks the thread's new access and records it, and has a live agent take it when that needs no restart. A
+// delegation checks the parent's access under childMu and starts the child under it, so it holds childMu.
+func (s *Threads) changeAccess(name thread.Name, access thread.Access) (accessChange, error) {
+	s.childMu.Lock()
+	defer s.childMu.Unlock()
+	change, err := s.checkAccess(name, access)
+	if err == nil && change == accessLive {
+		err = s.changeMode(name, access)
+	}
+	return change, err
 }
 
 // checkAccess records the access of a settled thread, and of a live one that must start again for it, which it then

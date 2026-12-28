@@ -325,6 +325,7 @@ type turn struct {
 	ran     bool   // Claude exited after its last start: this run is over
 	settled bool   // that exit was the thread settling
 	byOwner bool   // the owner put the thread to sleep there
+	unread  bool   // the agent ended before it took the last user message
 	asks    bool   // an approval waits on the owner's answer
 	open    int    // the tasks Claude has open in the background, shells among them
 }
@@ -341,7 +342,8 @@ func (c *Commands) turnOf(ch threads.Chat) turn {
 func turnIn(events []chatlog.Event) turn {
 	var t turn
 	var user int64
-	var end, interrupt chatlog.Event
+	var message string // the id of the last user message
+	var end, exit, interrupt chatlog.Event
 	var approvals []chatlog.Event
 	var tasks chatlog.Tasks
 	reporting := false
@@ -354,12 +356,13 @@ func turnIn(events []chatlog.Event) turn {
 		}
 		switch e.Kind {
 		case chatlog.KindUser:
-			user, t.since = e.Seq, e.At
+			user, t.since, message, t.unread = e.Seq, e.At, e.ID, false
 			delete(queued, e.ID)
 		case chatlog.KindQueued:
 			queued[e.ID] = true
 		case chatlog.KindUnsent:
 			delete(queued, e.ID)
+			t.unread = t.unread || e.Error && e.ID == message
 		case chatlog.KindInterrupt:
 			interrupt = e
 		case chatlog.KindTurnEnd:
@@ -367,17 +370,19 @@ func turnIn(events []chatlog.Event) turn {
 		case chatlog.KindStart:
 			// A message queued in an earlier run never reaches this one.
 			clear(queued)
-			t.ran, t.settled, t.byOwner, reporting = false, false, false, false
+			t.ran, t.settled, t.byOwner, t.unread, reporting = false, false, false, false, false
 		case chatlog.KindExit:
 			clear(queued)
 			t.ran, t.settled, reporting = true, e.Stop == chatlog.StopSettle, false
 			t.byOwner = t.settled && e.Text == chatlog.ByOwner
-			t.exit = e.Seq
+			t.exit, exit = e.Seq, e
 		}
 	}
 	t.asks, t.open, t.end, t.user = len(approvals) > 0, len(tasks.Open()), end.Seq, user
 	t.ended = end.Seq > user && len(queued) == 0 && tasks.Working() == 0 && !reporting
 	switch {
+	case t.unread:
+		t.outcome, t.reason = outcomeFailed, exit.Text
 	case interrupt.Seq > user && interrupt.Seq < end.Seq:
 		t.outcome, t.stopper = outcomeStopped, interrupt.From
 	case end.Error:
@@ -408,12 +413,12 @@ func (c *Commands) notesOf(id string, t turn) string {
 }
 
 // result is the seq that ends the last turn as its result: its turn_end, or the exit of a thread put to sleep before
-// the turn ended. It is 0 while the last turn has neither.
+// the turn ended or whose agent never took the message. It is 0 while the last turn has none.
 func (t turn) result() int64 {
 	switch {
 	case t.end > t.user:
 		return t.end
-	case t.user > 0 && t.ran && t.settled && t.exit > t.user:
+	case t.user > 0 && t.ran && (t.settled || t.unread) && t.exit > t.user:
 		return t.exit
 	}
 	return 0
@@ -423,6 +428,9 @@ func (t turn) result() int64 {
 // over gives its last reply with the notes on it.
 func (c *Commands) answer(ch threads.Chat, t turn, outcome string) waited {
 	id := ch.ID
+	if outcome == outcomeSettled && t.unread {
+		outcome = t.outcome
+	}
 	w := waited{Done: outcome != "", end: t.result()}
 	var head string
 	switch outcome {

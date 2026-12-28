@@ -624,11 +624,15 @@ function noticeOf(e: ChatEvent, text: string, error: boolean): Notice {
   return { kind: 'notice', key: `notice-${e.seq}`, at: e.at, text, error }
 }
 
+// exitStatus is all the system says of a process that failed, which tells the owner nothing.
+const exitStatus = /^(exit status|signal:) /
+
 // exitItem is what the chat shows where a run of the agent ended: a quiet line for a settle or a restart the host made
-// itself, and the agent's own failure in red.
+// itself, and the agent's own failure in red, with its reason when it gave one.
 function exitItem(e: ChatEvent, agentLabel: string): Notice | Restart {
   if (e.stop === 'restart') return { kind: 'restart', key: `notice-${e.seq}`, at: e.at, access: e.text as Access }
-  return noticeOf(e, e.stop === 'settle' ? 'Asleep' : `${agentLabel} stopped`, e.error ?? false)
+  if (e.stop === 'settle') return noticeOf(e, 'Asleep', e.error ?? false)
+  return noticeOf(e, e.error && e.text && !exitStatus.test(e.text) ? e.text : `${agentLabel} stopped`, e.error ?? false)
 }
 
 // thoughtKey is the key of the next thought of message id in the turn, the same while it streams and once logged.

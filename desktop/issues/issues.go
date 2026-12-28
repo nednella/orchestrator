@@ -56,6 +56,7 @@ type Issue struct {
 type Issues struct {
 	run     run.Runner
 	threads Threads
+	agents  agents.Registry
 	emit    func(event string, payload any)
 
 	warn *warn.Warnings
@@ -86,8 +87,8 @@ var ErrIssuesDisabled = errors.New("issues are disabled for this repo")
 const repoRetry = 30 * time.Second
 
 // New reads issues through run.
-func New(runner run.Runner, threads Threads, emit func(string, any)) *Issues {
-	return &Issues{run: runner, threads: threads, emit: emit, warn: warn.New(emit), repos: map[string]string{}, repoFailed: map[string]time.Time{}, lists: map[string][]Issue{}, moved: map[moveKey]relabel{}}
+func New(runner run.Runner, threads Threads, registry agents.Registry, emit func(string, any)) *Issues {
+	return &Issues{run: runner, threads: threads, agents: registry, emit: emit, warn: warn.New(emit), repos: map[string]string{}, repoFailed: map[string]time.Time{}, lists: map[string][]Issue{}, moved: map[moveKey]relabel{}}
 }
 
 // Repo is "owner/name" of the folder's GitHub repository, or "" when it has none or gh cannot say.
@@ -254,7 +255,7 @@ func (i *Issues) parseIssues(data []byte, proj project.Project) ([]Issue, error)
 		}
 		at, section := proj.Section(labels)
 		action, _ := pickAction(section, "")
-		_, ignored := project.Pick(action, labels, agents.ValidModel)
+		_, ignored := project.Pick(action, labels, i.agents.ValidModel)
 		if ignored == nil {
 			ignored = []string{}
 		}

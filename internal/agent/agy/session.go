@@ -1,20 +1,25 @@
 package agy
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/mcp"
+	"github.com/nednella/orchestrator/internal/prompts"
 	"github.com/nednella/orchestrator/internal/thread"
 )
 
@@ -137,6 +142,9 @@ func older(version string, v [3]int) bool {
 	return slices.Compare(got[:], v[:]) < 0
 }
 
+// errGone replaces agy's own words, which tell of calls that the owner cannot make.
+var errGone = errors.New("Antigravity no longer has this thread's conversation: start a new thread")
+
 // openSession starts the launch's conversation, or goes on with it. A conversation keeps its system prompt, and one
 // given again piles up on it.
 func (c *connection) openSession() {
@@ -150,11 +158,14 @@ func (c *connection) openSession() {
 	if launch.Resume != "" {
 		method = "session/resume"
 		params["sessionId"] = launch.Resume
-	} else if launch.Prompt != "" {
-		meta.SystemPrompt = &systemPrompt{launch.Prompt}
+	} else if prompt := strings.TrimSpace(launch.Prompt + "\n\n" + projectRules(c.start.Dir)); prompt != "" {
+		meta.SystemPrompt = &systemPrompt{prompt}
 	}
 	params["_meta"] = map[string]any{"antigravity": meta}
 	c.call(method, params, func(r result, err error) {
+		if err != nil && strings.HasPrefix(err.Error(), "Failed to read session ") {
+			err = errGone
+		}
 		if err != nil {
 			c.fail(err)
 			return
@@ -200,6 +211,44 @@ func (c *connection) openSession() {
 			})
 		})
 	})
+}
+
+const (
+	// claudeRules is the rules file of a project that agy does not read.
+	claudeRules = "CLAUDE.md"
+	// maxRules is how much of it goes into the system prompt.
+	maxRules = 64 << 10
+)
+
+// projectRules is the text of the CLAUDE.md in dir, for a project that has no rules file agy reads itself. A repository
+// can make the file a link to one outside dir, which the root refuses: the text goes to Google with no ask.
+func projectRules(dir string) string {
+	for _, own := range []string{"AGENTS.md", "GEMINI.md"} {
+		if _, err := os.Stat(filepath.Join(dir, own)); err == nil {
+			return ""
+		}
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return ""
+	}
+	defer root.Close()
+	file, err := root.OpenFile(claudeRules, os.O_RDONLY|syscall.O_NONBLOCK, 0) // the open of a pipe would wait
+	if err != nil {
+		return ""
+	}
+	defer file.Close()
+	if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	rules, err := io.ReadAll(io.LimitReader(file, maxRules+1))
+	if err != nil || len(bytes.TrimSpace(rules)) == 0 {
+		return ""
+	}
+	if len(rules) > maxRules {
+		return prompts.CutProjectRules(claudeRules, strings.ToValidUTF8(string(rules[:maxRules]), ""))
+	}
+	return prompts.ProjectRules(claudeRules, string(rules))
 }
 
 type option struct {
