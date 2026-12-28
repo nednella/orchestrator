@@ -79,3 +79,16 @@ func TestSIGINTInterruptsTheTurn(t *testing.T) {
 	}
 	stopsOnSIGTERM(t, done)
 }
+
+func TestHostRefusesAnAgentItDoesNotKnow(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "chat.jsonl")
+	root := newRootCmd(nil)
+	root.SetArgs([]string{"host", "--log", log, "--socket", filepath.Join(dir, "s"), "--provider", "other", "--", "true"})
+	if err := root.Execute(); err == nil || !strings.Contains(err.Error(), `"other"`) {
+		t.Errorf("host --provider other = %v, want a refusal that names it", err)
+	}
+	if _, err := os.Stat(log); err == nil {
+		t.Error("the host logged a run of an agent it does not know")
+	}
+}
