@@ -1,6 +1,35 @@
 package agent
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/nednella/orchestrator/internal/thread"
+)
+
+func TestReadLaunch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "launch.json")
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"model":"agy/gemini-4-neon","effort":"high","access":"supervised","prompt":"Be brief.","mcpConfig":"/m.json","browser":true}`)
+	want := Launch{Model: "agy/gemini-4-neon", Effort: "high", Access: thread.Supervised, Prompt: "Be brief.", MCPConfig: "/m.json", Browser: true}
+	if got, err := ReadLaunch(path); err != nil || got != want {
+		t.Errorf("ReadLaunch = %+v, %v", got, err)
+	}
+	write(`{"acess":"full"}`)
+	if _, err := ReadLaunch(path); err == nil || !strings.Contains(err.Error(), "acess") {
+		t.Errorf("a field it does not know: %v", err)
+	}
+	if _, err := ReadLaunch(path + "x"); err == nil {
+		t.Error("no file is no error")
+	}
+}
 
 func TestCheckModel(t *testing.T) {
 	t.Parallel()

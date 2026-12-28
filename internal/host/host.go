@@ -45,6 +45,8 @@ type Config struct {
 	// PlanOnly keeps the agent in plan mode, as an orchestrator runs: its asks to leave it and any mode op but plan are
 	// refused.
 	PlanOnly bool
+	// Launch is agent.Start's.
+	Launch agent.Launch
 }
 
 const (
@@ -196,7 +198,7 @@ func Run(ctx context.Context, c Config) error {
 	defer h.shutdown(ln)
 
 	h.conn, err = c.Agent.Connect(ctx, agent.Start{
-		Dir: c.Dir, Argv: c.Argv, Env: c.Env, Echo: h.echo, StopGrace: cmp.Or(c.StopGrace, stopGrace), PlanOnly: c.PlanOnly,
+		Dir: c.Dir, Argv: c.Argv, Env: c.Env, Echo: h.echo, StopGrace: cmp.Or(c.StopGrace, stopGrace), PlanOnly: c.PlanOnly, Launch: c.Launch,
 	}, h)
 	if err != nil {
 		h.publishExit(err)

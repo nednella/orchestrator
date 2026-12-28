@@ -1,8 +1,11 @@
 package agent
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,15 +21,33 @@ import (
 // agent-browser. TmpDir is the thread's own temp folder. MCPConfig is the file that starts the orchestrator tools' server
 // with the thread's token, "" for none. ShellFile is a script the agent's shell runs before each command, "" for none.
 type Launch struct {
-	Model, Effort, Resume string
-	ForkAt                string
-	Fast                  bool
-	Access                thread.Access
-	Browser               bool
-	Prompt                string
-	TmpDir                string
-	MCPConfig             string
-	ShellFile             string
+	Model     string        `json:"model,omitempty"`
+	Effort    string        `json:"effort,omitempty"`
+	Resume    string        `json:"resume,omitempty"`
+	ForkAt    string        `json:"forkAt,omitempty"`
+	Fast      bool          `json:"fast,omitempty"`
+	Access    thread.Access `json:"access,omitempty"`
+	Browser   bool          `json:"browser,omitempty"`
+	Prompt    string        `json:"prompt,omitempty"`
+	TmpDir    string        `json:"tmpDir,omitempty"`
+	MCPConfig string        `json:"mcpConfig,omitempty"`
+	ShellFile string        `json:"shellFile,omitempty"`
+}
+
+// ReadLaunch reads the launch file at path, a Launch as JSON. A field it does not know is an error, so no choice of the
+// owner's is lost unseen.
+func ReadLaunch(path string) (Launch, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Launch{}, err
+	}
+	var l Launch
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&l); err != nil {
+		return Launch{}, fmt.Errorf("launch file %s: %w", path, err)
+	}
+	return l, nil
 }
 
 // ThreadCommands are the commands every thread may run without asking, at every access: the ones that file an issue for
