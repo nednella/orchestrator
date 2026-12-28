@@ -5,7 +5,7 @@ type Emit = <K extends keyof EventMap>(event: K, payload: EventMap[K]) => void
 // What the mock knows of a thread: whether it has settled, its worktree, '' for a thread in the project folder, a way
 // to move its row's state as hooks would, a way to wake it when it has settled, and ways to follow the permission mode
 // its Claude reports and the subagents it runs in the background, as the threads service does.
-export type MockThread = { n: number; settled: boolean; worktree: string; filesReason(): string; setState(state: State): void; wake(): void; followMode(mode: string): void; setSubagents(n: number): void }
+export type MockThread = { n: number; settled: boolean; provider: string; providerLabel: string; worktree: string; filesReason(): string; setState(state: State): void; wake(): void; followMode(mode: string): void; setSubagents(n: number): void }
 
 type Draft = Omit<ChatEvent, 'seq' | 'at'> & { at?: number }
 
@@ -19,11 +19,19 @@ const batchEvery = 33 // the service sends a thread's events at most this often,
 const maxImages = 10
 const maxImage = 3932160
 const imageExts: Record<string, string> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp' }
-const commands = [
-  { name: 'review', description: 'Review a pull request', argumentHint: '<pr>', builtin: true },
-  { name: 'compact', description: 'Clear the conversation but keep a summary of it', argumentHint: '<instructions>', builtin: true },
-  { name: 'greet', description: 'Say a fixed greeting (project)', argumentHint: '' },
-]
+type MockCommand = { name: string; description: string; argumentHint: string; builtin?: boolean }
+// The slash commands each agent reports.
+const commands: Record<string, MockCommand[]> = {
+  claude: [
+    { name: 'review', description: 'Review a pull request', argumentHint: '<pr>', builtin: true },
+    { name: 'compact', description: 'Clear the conversation but keep a summary of it', argumentHint: '<instructions>', builtin: true },
+    { name: 'greet', description: 'Say a fixed greeting (project)', argumentHint: '' },
+  ],
+  agy: [
+    { name: 'goal', description: 'Work on a goal until it is met', argumentHint: '' },
+    { name: 'greet', description: 'Say a fixed greeting (project)', argumentHint: '' },
+  ],
+}
 // The files of every mock thread's folder, as git lists them.
 const files = [
   '.gitignore',
@@ -324,18 +332,19 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
   // of them waits on is answered.
   const background = new Map<string, { stop(): void; calls: string[]; resume?: (allow: boolean) => void }>()
   const batches = new Map<string, { events: ChatEvent[]; due: boolean; sent: number }>()
-  // The command list a thread of each project reported last, as the service keeps it for Home.
-  const projectCommands = new Map<string, { at: number; list: typeof commands }>()
+  // The command list a thread of each agent reported last in each project, as the service keeps it for Home.
+  const projectCommands = new Map<string, { at: number; list: MockCommand[] }>()
   let nextReply = 0
 
   const logOf = (id: string) => logs.get(id) ?? []
+  const commandsOf = (id: string) => commands[thread(id).provider]
 
   function append(id: string, draft: Draft): ChatEvent {
     const log = logOf(id)
     const at = draft.at ?? Date.now()
     const e: ChatEvent = { ...draft, at, seq: draft.kind === 'delta' || draft.kind === 'thinking' ? 0 : (log.at(-1)?.seq ?? 0) + 1 }
     if (e.seq > 0) logs.set(id, [...log, e])
-    if (e.kind === 'commands') keepCommands(id.slice(0, id.indexOf('/')), e)
+    if (e.kind === 'commands') keepCommands(`${id.slice(0, id.indexOf('/'))}/${thread(id).provider}`, e)
     if (watched.has(id)) batch(id, e)
     return e
   }
@@ -344,9 +353,9 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
     if (!isProject(project)) throw `No project ${project}`
   }
 
-  function keepCommands(project: string, e: ChatEvent) {
-    if ((projectCommands.get(project)?.at ?? 0) >= e.at) return
-    projectCommands.set(project, { at: e.at, list: e.input as typeof commands })
+  function keepCommands(key: string, e: ChatEvent) {
+    if ((projectCommands.get(key)?.at ?? 0) >= e.at) return
+    projectCommands.set(key, { at: e.at, list: e.input as MockCommand[] })
   }
 
   function batch(id: string, e: ChatEvent) {
@@ -536,7 +545,7 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
     const ago = (minutes: number) => Date.now() - minutes * minute
     const turns: Draft[] = [
       { kind: 'start', at: ago(38 + earlier) },
-      { kind: 'commands', input: commands, at: ago(38 + earlier) },
+      { kind: 'commands', input: commandsOf(id), at: ago(38 + earlier) },
       ...olderTurns(earlier, ago),
       { kind: 'user', id: 'u-1', text: 'Move checkout to its own route, and keep the cart page as it is.', at: ago(38) },
       { kind: 'init', id: 'mock-session', at: ago(38) },
@@ -598,7 +607,7 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
     const input = kind === 'question' ? { questions: askedQuestions } : { plan: askedPlan }
     const turn: Draft[] = [
       { kind: 'start', at },
-      { kind: 'commands', input: commands, at },
+      { kind: 'commands', input: commandsOf(id), at },
       { kind: 'user', id: 'u-1', text: kind === 'question' ? 'Why does checkout call the cart API twice?' : 'Plan how to split the checkout page.', at },
       { kind: 'init', id: 'mock-session', at },
       { kind: 'message', id: 'msg_1', uuid: 'r-ask', text: kind === 'question' ? 'Checkout mounts the old cart hook and the new one, and each fetches the cart.' : 'I read the checkout page and its tests.', at },
@@ -623,7 +632,7 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
     ]
     const turns: Draft[] = [
       { kind: 'start', at: ago(20) },
-      { kind: 'commands', input: commands, at: ago(20) },
+      { kind: 'commands', input: commandsOf(id), at: ago(20) },
       { kind: 'user', id: 'u-1', text: 'The checkout tests fail now and then. Find the flaky one, and check whether the notes sync has the same race.', at: ago(20) },
       { kind: 'init', id: 'mock-session', at: ago(20) },
       { kind: 'message', id: 'msg_1', uuid: 'r-1', text: 'I will give each question to a child thread of its own.', at: ago(19) },
@@ -659,7 +668,7 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
     const at = Date.now() - 45 * minute
     const turn: Draft[] = [
       { kind: 'start', at },
-      { kind: 'commands', input: commands, at },
+      { kind: 'commands', input: commandsOf(id), at },
       { kind: 'user', id: 'u-1', text: 'Compare the products page on main and on this branch, and show me.', at },
       { kind: 'init', id: 'mock-session', at },
       { kind: 'message', id: 'msg_1', uuid: 'r-1', text: 'I will screenshot the page on both branches.', at: at + 5000 },
@@ -679,7 +688,7 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
     const at = Date.now() - 58 * minute
     const turns: Draft[] = [
       { kind: 'start', at },
-      { kind: 'commands', input: commands, at },
+      { kind: 'commands', input: commandsOf(id), at },
       { kind: 'user', id: 'u-1', text: 'How many checkout pages and tests do we have?', at },
       { kind: 'init', id: 'mock-session', at },
       ...backgroundAgents.flatMap((a, i): Draft[] => [
@@ -704,7 +713,7 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
     const at = Date.now() - 9 * minute
     const turns: Draft[] = [
       { kind: 'start', at },
-      { kind: 'commands', input: commands, at },
+      { kind: 'commands', input: commandsOf(id), at },
       { kind: 'user', id: 'u-1', text, at },
       { kind: 'init', id: 'mock-session', at },
       { kind: 'message', id: 'msg_1', uuid: 'r-1', text: 'I will run the checkout tests one at a time until one fails.', at: at + 20_000 },
@@ -947,9 +956,9 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
       known(project)
       return listing(dir)
     },
-    ProjectCommands: async (project: string) => {
+    ProjectCommands: async (project: string, provider: string) => {
       known(project)
-      return (projectCommands.get(project)?.list ?? []).map((c) => ({ ...c }))
+      return (projectCommands.get(`${project}/${provider}`)?.list ?? []).map((c) => ({ ...c }))
     },
   }
 
@@ -1106,8 +1115,9 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
 
   // start logs the run's start, as the host does before Claude runs, then the commands Claude lists a moment later.
   const start = (id: string) => {
-    append(id, { kind: 'start', provider: 'claude', providerLabel: 'Claude' })
-    setTimeout(() => append(id, { kind: 'commands', input: commands }), 1500)
+    const { provider, providerLabel } = thread(id)
+    append(id, { kind: 'start', provider, providerLabel })
+    setTimeout(() => append(id, { kind: 'commands', input: commandsOf(id) }), 1500)
   }
 
   // breakLog makes a thread's history fail to read, as a chat log the app cannot open does.

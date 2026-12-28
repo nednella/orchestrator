@@ -29,7 +29,7 @@ func TestReadImageForAPreview(t *testing.T) {
 	writeFiles(t, media, map[string]string{"d.webp": "webp-d"})
 	writeFiles(t, elsewhere, map[string]string{"secret.png": "png"})
 	symlink(t, filepath.Join(elsewhere, "secret.png"), filepath.Join(tmp, "link.png"))
-	svc := NewService(New(imageThread{folderThread(dir), tmp, media}, t.TempDir(), func(string, any) {}), run.Exec, func(string) string { return "" }, context.Background)
+	svc := NewService(New(imageThread{folderThread(dir), tmp, media}, t.TempDir(), "claude", func(string, any) {}), run.Exec, func(string) string { return "" }, context.Background)
 
 	for _, path := range []string{"shots/a.png", filepath.Join(dir, "shots/a.png"), filepath.Join(tmp, "b.png"), filepath.Join(media, "d.webp")} {
 		if got, err := svc.ChatReadImage("main/abcdefgh", path); err != nil || got.Kind != "image" || got.Data == "" {

@@ -420,6 +420,8 @@ export function createMock(params: URLSearchParams) {
     return {
       n: s.n,
       settled: s.state === 'settled',
+      provider: s.provider,
+      providerLabel: s.providerLabel,
       worktree: s.worktree,
       filesReason: () => filesReason(s),
       setState: (state) => setState(s, state),

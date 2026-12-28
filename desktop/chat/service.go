@@ -286,12 +286,13 @@ func (v *Service) filesIn(dir, query, of string) ([]string, error) {
 	return rankFiles(paths, query, fileLimit), nil
 }
 
-// ProjectCommands is the slash commands the project's threads reported last, none before any of them has run.
-func (v *Service) ProjectCommands(project string) ([]Command, error) {
+// ProjectCommands is the slash commands the project's threads on the agent provider reported last, none before any of them
+// has run.
+func (v *Service) ProjectCommands(project, provider string) ([]Command, error) {
 	if v.projectDir(project) == "" {
 		return nil, fmt.Errorf("No project %s", project)
 	}
-	commands, err := v.c.commands.list(project)
+	commands, err := v.c.commands.list(project, provider)
 	if err != nil {
 		log.Printf("orchestrator: %v", err)
 		return []Command{}, nil

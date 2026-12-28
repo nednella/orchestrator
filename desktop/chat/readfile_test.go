@@ -31,7 +31,7 @@ func readService(t *testing.T, dir, projectDir string) *Service {
 		}
 		return ""
 	}
-	return NewService(New(fileThread{folderThread(dir)}, t.TempDir(), func(string, any) {}), run.Exec, known, context.Background)
+	return NewService(New(fileThread{folderThread(dir)}, t.TempDir(), "claude", func(string, any) {}), run.Exec, known, context.Background)
 }
 
 func writeFiles(t *testing.T, dir string, files map[string]string) {

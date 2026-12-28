@@ -145,7 +145,7 @@ func TestFollowerHandsOnTheLogsModeOnlyOfAHostThatListens(t *testing.T) {
 				}()
 			}
 			thread := modeThread{chat: threads.Chat{ID: "main/abcdefgh", Project: "main", Log: logPath, Socket: socket, Live: true}, modes: make(chan string, 4)}
-			chats := New(thread, t.TempDir(), func(string, any) {})
+			chats := New(thread, t.TempDir(), "claude", func(string, any) {})
 			chats.hostWait = 300 * time.Millisecond
 			ctx, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
@@ -194,7 +194,7 @@ func TestStopReturnsOnlyOnceNoFollowerIsFoldingAnEvent(t *testing.T) {
 	l.Close()
 	obs := &slowObserver{entered: make(chan struct{}), release: make(chan struct{})}
 	obs.chat = threads.Chat{ID: "main/abcdefgh", Project: "main", Log: logPath, Socket: filepath.Join(dir, "none.sock"), Live: true}
-	chats := New(obs, t.TempDir(), func(string, any) {})
+	chats := New(obs, t.TempDir(), "claude", func(string, any) {})
 	chats.hostWait = time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
