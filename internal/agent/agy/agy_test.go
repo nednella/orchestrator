@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/agy/agytest"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/host"
 	"github.com/nednella/orchestrator/internal/prompts"
@@ -233,11 +234,11 @@ func (r *run) wrote(method string) []string {
 	}
 	var lines []string
 	for line := range strings.Lines(string(data)) {
-		var m fakeMsg
+		var m agytest.Msg
 		if err := json.Unmarshal([]byte(line), &m); err != nil {
 			r.t.Fatal(err)
 		}
-		if m.method() != method {
+		if m.Method() != method {
 			continue
 		}
 		lines = append(lines, strings.TrimSpace(line))
@@ -1422,7 +1423,7 @@ func TestTheHostAllowsAnOrchestratorTool(t *testing.T) {
 	t.Parallel()
 	recording := recorded(t, "mcp")
 	for i := range recording {
-		recording[i] = strings.ReplaceAll(recording[i], recordedServer+"_echo", recordedServer+"_threads")
+		recording[i] = strings.ReplaceAll(recording[i], agytest.Server+"_echo", agytest.Server+"_threads")
 	}
 	r := start(t, agent.Launch{Access: thread.Supervised, MCPConfig: mcpConfig(t)}, recording)
 	r.send("go")
