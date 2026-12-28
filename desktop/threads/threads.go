@@ -4458,16 +4458,18 @@ func (s *Threads) targetOf(in term.Info, projs []project.Project) (target, bool)
 	return t, true
 }
 
-// conversationOf is the agent's conversation id of a thread, running or ended, "" until the agent has written its
-// transcript: Claude names the conversation at start but writes it only at the first prompt, and --resume finds none
-// before that. It needs mu.
+// conversationOf is the agent's conversation id of a thread, running or ended, "" while the file the agent writes it to
+// is not there: Claude names the conversation at start but writes it only at the first prompt, and --resume finds none
+// before that. An agent that names no file has the conversation once it names it. It needs mu.
 func (s *Threads) conversationOf(id string) string {
 	rec := s.records[id]
 	if e, ok := s.ended[id]; ok {
 		rec = e.rec
 	}
-	if _, err := os.Stat(rec.Transcript); err != nil {
-		return ""
+	if rec.Transcript != "" {
+		if _, err := os.Stat(rec.Transcript); err != nil {
+			return ""
+		}
 	}
 	return rec.Conversation
 }
