@@ -4,8 +4,10 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/nednella/orchestrator/internal/agents"
+	"github.com/nednella/orchestrator/internal/term"
 	"github.com/nednella/orchestrator/internal/thread"
 )
 
@@ -161,14 +163,67 @@ func TestResultsOfADeletedChildAreDropped(t *testing.T) {
 	}
 }
 
-func TestMessagesHeldForAThreadBeingDeletedAreKeptAndNotDelivered(t *testing.T) {
+func TestMessagesHeldForAThreadBeingDeletedOrRestartedAreKeptAndNotDelivered(t *testing.T) {
+	t.Parallel()
+	const id = "main/abcdefgh"
+	for name, mark := range map[string]func(*Threads){
+		"deleted":   func(s *Threads) { s.deleting[id] = true },
+		"restarted": func(s *Threads) { s.restarting[id] = true },
+	} {
+		s := newThreads(Options{Agents: agents.New(nil, nil)})
+		s.wakes[id] = []heldPrompt{{Told: Told{From: "main/bbbbbbbb", Text: "Check the tests"}}}
+		mark(s)
+		s.deliverWakes()
+		if len(s.wakes[id]) != 1 || s.delivering[id] {
+			t.Errorf("%s: held = %v, delivering %v: want the message kept, and nothing sent meanwhile", name, s.wakes[id], s.delivering[id])
+		}
+	}
+}
+
+func TestMessagesToldWhileAThreadRestartsKeepTheirOrder(t *testing.T) {
 	t.Parallel()
 	const id = "main/abcdefgh"
 	s := newThreads(Options{Agents: agents.New(nil, nil)})
-	s.wakes[id] = []heldPrompt{{Told: Told{From: "main/bbbbbbbb", Text: "Check the tests"}}}
-	s.deleting[id] = true
-	s.deliverWakes()
-	if len(s.wakes[id]) != 1 || s.delivering[id] {
-		t.Errorf("held = %v, delivering %v: want the message kept, and nothing sent while the delete runs", s.wakes[id], s.delivering[id])
+	s.restarting[id] = true
+	s.ended[id] = &endedThread{}
+	for _, text := range []string{"while it is stopped", "once it runs"} {
+		if msg, err := s.Tell(id, Told{From: "main/bbbbbbbb", Text: text}); err != nil || msg != "" {
+			t.Errorf("Tell %s = %q, %v, want it held", text, msg, err)
+		}
+		delete(s.ended, id)
+		s.info = []term.Info{{Name: thread.Name{Project: "main", Token: "abcdefgh"}}}
+	}
+	if got := s.wakes[id]; len(got) != 2 || got[0].Text != "while it is stopped" || got[1].Text != "once it runs" {
+		t.Errorf("held %+v, want both in the order they came", got)
+	}
+}
+
+func TestTheEndOfARestartLetsTheHeldMessagesGo(t *testing.T) {
+	t.Parallel()
+	const id = "main/abcdefgh"
+	s := newThreads(Options{Agents: agents.New(nil, nil)})
+	s.restarting[id] = true
+	done := make(chan error, 1)
+	s.wakes[id] = []heldPrompt{{Told: Told{From: "main/bbbbbbbb", Text: "held", Done: done}}}
+	s.deleted[id] = true // so the message ends without a host
+	s.restarted(id)
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("a deleted thread took the message")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the message is still held after the restart")
+	}
+}
+
+func TestAPRUpdateForAThreadThatRestartsWakesNothing(t *testing.T) {
+	t.Parallel()
+	const id = "main/abcdefgh"
+	s := newThreads(Options{Agents: agents.New(nil, nil)})
+	s.restarting[id] = true
+	s.wake(t.Context(), target{id: id, ended: true}, "a comment")
+	if got := s.wakes[id]; len(got) != 1 || !got[0].command {
+		t.Errorf("held %+v, want the update held until the thread runs again", got)
 	}
 }

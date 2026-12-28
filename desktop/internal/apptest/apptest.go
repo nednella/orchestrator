@@ -1041,6 +1041,14 @@ func (h *Harness) standIn(id, ext string) string {
 	return filepath.Join(h.claudeDir, strings.ReplaceAll(id, "/", "_")+ext)
 }
 
+// ConverseAs has the thread's stand-in claude call its conversation session from its next message on.
+func (h *Harness) ConverseAs(t *testing.T, id, session string) {
+	t.Helper()
+	if err := os.WriteFile(h.standIn(id, ".session"), []byte(session), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Proceed lets the thread's stand-in claude go on from a "tool wait" message: it holds its tool call until then, and
 // its turn after the tool's result until Finish.
 func (h *Harness) Proceed(t *testing.T, id string) {
@@ -1131,7 +1139,8 @@ reply() {
 while IFS= read -r line; do
 	printf '%s\n' "$line" >> "$f.stdin"
 	cwd=$(cat "$f.cwd" 2>/dev/null || echo "$here")
-	init='{"type":"system","subtype":"init","session_id":"fake-session","cwd":"'"$cwd"'","original_cwd":"'"$here"'"}'
+	session=$(cat "$f.session" 2>/dev/null || echo fake-session)
+	init='{"type":"system","subtype":"init","session_id":"'"$session"'","cwd":"'"$cwd"'","original_cwd":"'"$here"'"}'
 	case "$line" in
 	*'"type":"user"'*'"text":"tool"'*|*'"type":"user"'*'"text":"tool wait"'*)
 		printf '%s\n' "$init" '{"type":"assistant","message":{"id":"msg_tool","content":[{"type":"tool_use","id":"toolu_tool","name":"Bash","input":{"command":"git status"}}]}}'
@@ -1467,6 +1476,7 @@ func (h *Harness) NewThreadFast(title, model, effort string, fast bool) (threads
 	return h.started(h.threads.NewThread(title, "", model, effort, fast, "supervised", "", nil))
 }
 
+func (h *Harness) SetModel(id, model string) error   { return h.threads.SetModel(id, model) }
 func (h *Harness) SetFast(id string, on bool) error  { return h.threads.SetFast(id, on) }
 func (h *Harness) SetEffort(id, effort string) error { return h.threads.SetEffort(id, effort) }
 

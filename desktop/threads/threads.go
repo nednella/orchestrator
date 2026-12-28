@@ -254,22 +254,23 @@ type Threads struct {
 	procs      *procs.Table
 	repoOf     func(dir string) string
 	onIssues   func()
-	wakes      map[string][]heldPrompt // what waits for each thread to take it, oldest first: its PR's commands, each once, and the messages threads told it
-	afterTurn  map[string][]func()     // what waits for a thread's turn to end or the thread to go, oldest first: the settle after its PR merged or closed
-	slept      func(id string)         // hears of each thread that stopped running or was found asleep; OnSlept sets it before Run
-	onDelete   func(id string)         // hears of each thread deleted; OnDelete sets it before Run
-	found      []string                // the threads a Refresh took in as asleep, for slept to hear of once it ends
-	readers    map[string]*reader      // each thread's transcript reader
-	spent      map[string]usage.Tokens // what each thread's agent used
-	usageReads atomic.Int64            // how many times countUsage ran, which a test counts
-	held       map[string]int64        // the memory each live thread held at the last sample
-	delivering map[string]bool         // the threads whose held prompts, or a message told to them, are being sent now
-	idling     map[string]bool         // the threads SettleIdle puts to sleep now: what they are told waits until they sleep
-	keepWindow map[string]bool         // the threads SettleIdle put to sleep, until sync sees them go: their browser window stays open for the owner
-	tokens     map[string]string       // the SHA-256, in hex, of the token each thread's host was last started with
-	refused    map[refusedFlag]bool    // the flags an agent did not know in this run of the app, which it now starts without
-	restarting map[string]bool         // the threads settled for a change of access until they wake again: they keep their servers
-	background map[string]Background   // what each live thread's Claude does beside its turns, as its host's chat log says
+	wakes      map[string][]heldPrompt  // what waits for each thread to take it, oldest first: its PR's commands, each once, and the messages threads told it
+	afterTurn  map[string][]func()      // what waits for a thread's turn to end or the thread to go, oldest first: the settle after its PR merged or closed
+	slept      func(id string)          // hears of each thread that stopped running or was found asleep; OnSlept sets it before Run
+	onDelete   func(id string)          // hears of each thread deleted; OnDelete sets it before Run
+	found      []string                 // the threads a Refresh took in as asleep, for slept to hear of once it ends
+	readers    map[string]*reader       // each thread's transcript reader
+	spent      map[string]usage.Tokens  // what each thread's agent used
+	usageReads atomic.Int64             // how many times countUsage ran, which a test counts
+	held       map[string]int64         // the memory each live thread held at the last sample
+	delivering map[string]bool          // the threads whose held prompts, or a message told to them, are being sent now
+	idling     map[string]bool          // the threads SettleIdle puts to sleep now: what they are told waits until they sleep
+	keepWindow map[string]bool          // the threads SettleIdle put to sleep, until sync sees them go: their browser window stays open for the owner
+	tokens     map[string]string        // the SHA-256, in hex, of the token each thread's host was last started with
+	refused    map[refusedFlag]bool     // the flags an agent did not know in this run of the app, which it now starts without
+	restarting map[string]bool          // the threads settled for a change of access, agent or model until they wake again: what they are told waits
+	changing   map[string]chan struct{} // the threads whose agent or model is changed now, each closed once that ends
+	background map[string]Background    // what each live thread's Claude does beside its turns, as its host's chat log says
 	memory     Memory
 	serverPID  int // the tmux server's, as tmux gave it; asked again once the process listing no longer has it
 }
@@ -391,7 +392,7 @@ func newThreads(o Options) *Threads {
 		project: o.Current, configured: o.Projects, activity: o.Activity, closeTerm: o.CloseTerminal, evidence: o.Evidence, browsers: o.Browsers, github: o.GitHub, awake: o.Awake, keepAwake: o.KeepAwake, editorApp: o.EditorApp, newPlace: o.ThreadPlace,
 		repoOf: func(string) string { return "" }, onIssues: func() {},
 		known: map[string]term.Info{}, ended: map[string]*endedThread{}, deleted: map[string]bool{}, deleting: map[string]bool{}, waking: map[string]chan struct{}{},
-		nums: map[string]int{}, lastNum: map[string]int{}, restarting: map[string]bool{}, keepWindow: map[string]bool{}, shellStart: map[thread.Name]time.Time{},
+		nums: map[string]int{}, lastNum: map[string]int{}, restarting: map[string]bool{}, changing: map[string]chan struct{}{}, keepWindow: map[string]bool{}, shellStart: map[thread.Name]time.Time{},
 		records:    map[string]thread.Record{},
 		starting:   map[string]*starting{},
 		hidden:     map[string]bool{},
@@ -430,6 +431,7 @@ func (s *Threads) Start(ctx context.Context) error {
 	s.mu.Unlock()
 	s.Refresh()
 	s.restoreStarts()
+	s.endChanges()
 	go s.sweepServers()
 	go func() {
 		tick := time.NewTicker(s.pollEvery)
@@ -683,7 +685,9 @@ func (s *Threads) adoptEnded(name string, rec thread.Record) {
 	if rec.SettledAt == 0 {
 		at = rec.At
 	}
-	if time.Since(rec.At) < endedSettle && rec.SettledAt == 0 {
+	// A change of agent that a quit cut off is ended once, as the app starts, so its thread is taken in at once.
+	cutOff := rec.Before != nil && s.changing[name] == nil
+	if time.Since(rec.At) < endedSettle && rec.SettledAt == 0 && !cutOff {
 		return
 	}
 	stale := rec.SettledAt == 0 || rec.State != thread.Settled
@@ -2404,8 +2408,13 @@ func (s *Threads) startWake(name thread.Name) func() {
 // it runs before Claude starts, so the first event builds on it; a launch that fails writes back the settled one. It
 // returns the last event of the thread's runs before this one.
 func (s *Threads) startAgain(name thread.Name, handover string) (before int64, err error) {
-	id := name.String()
 	defer s.startWake(name)()
+	return s.startMarked(name, handover)
+}
+
+// startMarked is startAgain for a caller that holds the mark of a wake.
+func (s *Threads) startMarked(name thread.Name, handover string) (before int64, err error) {
+	id := name.String()
 	s.createMu.Lock()
 	defer s.createMu.Unlock()
 
@@ -2994,6 +3003,9 @@ func (s *Threads) Fork(id, at string) (Thread, error) {
 	if at == "" || cut < 0 {
 		return Thread{}, errors.New("That message is not in the thread's chat")
 	}
+	if cut < chat.Began(events, p.Name()) {
+		return Thread{}, fmt.Errorf("This reply is from before the thread changed to %s, so a fork cannot start there", p.Label())
+	}
 	// Claude resumes a compacted conversation from its last compaction, so --resume-session-at cannot find an earlier message.
 	if cut < compacted {
 		return Thread{}, errors.New("This message is from before the chat was compacted, so a fork cannot start there")
@@ -3040,8 +3052,8 @@ func forkedEvents(p agent.Provider, events []chat.Event, cut int) []chat.Event {
 // copyChat writes the fork's chat log before the fork's host opens it: the source's events, with the turn they stop in
 // ended at the last of them, and copies the images they show into the fork's folder. Drafts are left out, and so are
 // queued messages and those not sent, which only the source's host held: a message Claude took in is logged again as
-// a user event. The source's run starts are left out too, since the fork's host logs its own, and the tokens its model
-// calls used, which the source's row counts. restore removes what it wrote, for a fork that did not start.
+// a user event. The source's run starts are left out too, since the fork's host logs its own, unless the source changed
+// its agent: they then tell the runs apart, marked as copied. The tokens its model calls used are the source's row's. restore removes what it wrote, for a fork that did not start.
 func (s *Threads) copyChat(fork forkStart, to thread.Name) (restore func(), err error) {
 	from, err := thread.ParseName(fork.of)
 	if err != nil {
@@ -3067,14 +3079,22 @@ func (s *Threads) copyChat(fork forkStart, to thread.Name) (restore func(), err 
 }
 
 // copyEvents appends the events and a turn's end to the fork's log, and copies each image they show from the source's
-// folder, by its name.
+// folder, by its name. The events name the copies, since the source and its images may be deleted.
 func (s *Threads) copyEvents(chatLog *chat.Log, events []chat.Event, from, to thread.Name) error {
+	changed := slices.ContainsFunc(events, func(e chat.Event) bool { return e.Fresh })
 	for _, e := range events {
 		switch e.Kind {
-		case chat.KindDraft, chat.KindQueued, chat.KindUnsent, chat.KindStart, chat.KindUsage:
+		case chat.KindDraft, chat.KindQueued, chat.KindUnsent, chat.KindUsage:
 			continue
+		case chat.KindStart:
+			if !changed {
+				continue
+			}
+			e.Copied, e.Text = true, ""
 		}
-		for _, file := range e.Files {
+		e.Files = slices.Clone(e.Files)
+		for i, file := range e.Files {
+			e.Files[i] = filepath.Join(s.chatMediaDir(to), filepath.Base(file))
 			data, err := os.ReadFile(filepath.Join(s.chatMediaDir(from), filepath.Base(file)))
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
@@ -3082,7 +3102,7 @@ func (s *Threads) copyEvents(chatLog *chat.Log, events []chat.Event, from, to th
 			if err != nil {
 				return err
 			}
-			if err := atomicfile.Write(filepath.Join(s.chatMediaDir(to), filepath.Base(file)), data, 0o600); err != nil {
+			if err := atomicfile.Write(e.Files[i], data, 0o600); err != nil {
 				return err
 			}
 		}
@@ -3181,7 +3201,7 @@ func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name
 	if p.Capabilities().LaunchFile {
 		launchFile = s.launchPath(name)
 	}
-	argv, err := s.hosted(name, p.Name(), launchFile, s.withoutRefused(p.Name(), p.Command(l)), grant != "")
+	argv, err := s.hosted(name, p.Name(), launchFile, s.withoutRefused(p.Name(), p.Command(l)), grant != "", s.changeFlags(name, p.Name(), model.Model, conversation))
 	if err != nil {
 		return 0, err
 	}
@@ -3287,9 +3307,9 @@ func (s *Threads) regrantGitHub() {
 }
 
 // hosted is argv run under this app's own host command as the agent provider, with the thread's chat log and socket, the
-// launch file when there is one, and kept in plan mode when planOnly. It makes the socket's folder private, as the host
+// launch file when there is one, kept in plan mode when planOnly, and with more of the host's flags. It makes the socket's folder private, as the host
 // asks; a folder an older run made may be wider, and it is the app's own.
-func (s *Threads) hosted(name thread.Name, provider, launchFile string, argv []string, planOnly bool) ([]string, error) {
+func (s *Threads) hosted(name thread.Name, provider, launchFile string, argv []string, planOnly bool, more []string) ([]string, error) {
 	socket := s.hostSocket(name)
 	if len(socket) > host.MaxSocketPath {
 		return nil, fmt.Errorf("the thread socket path is too long: %d bytes, over the %d a unix socket takes", len(socket), host.MaxSocketPath)
@@ -3308,6 +3328,7 @@ func (s *Threads) hosted(name thread.Name, provider, launchFile string, argv []s
 	if planOnly {
 		cmd = append(cmd, "--plan-only")
 	}
+	cmd = append(cmd, more...)
 	return append(append(cmd, "--"), argv...), nil
 }
 
@@ -3542,6 +3563,15 @@ func takesLater(err error) bool {
 // sent while an approval waits, the text would deny it. A prompt already held for the thread
 // is not held again. A settled thread is woken for it first.
 func (s *Threads) wake(ctx context.Context, t target, prompt string) {
+	s.mu.Lock()
+	restarting := s.restarting[t.id]
+	if restarting {
+		s.holdCommand(t.id, prompt)
+	}
+	s.mu.Unlock()
+	if restarting {
+		return
+	}
 	if t.ended && !s.wakeFor(t) {
 		return
 	}
@@ -3550,7 +3580,7 @@ func (s *Threads) wake(ctx context.Context, t target, prompt string) {
 		return
 	}
 	s.mu.Lock()
-	held := holdsPrompts(s.stateOf(t.id))
+	held := holdsPrompts(s.stateOf(t.id)) || s.restarting[t.id]
 	if held {
 		s.holdCommand(t.id, prompt)
 	}
@@ -3678,8 +3708,8 @@ func (s *Threads) dropCommands(id string) {
 func (s *Threads) deliverWakes() {
 	for id, all := range s.wakes {
 		// A thread a delete runs for is not woken for what is held for it: the delete drops it, or, when it is refused,
-		// the thread gets it then.
-		if s.delivering[id] || s.deleting[id] {
+		// the thread gets it then. One that restarts wakes by itself, or is put to sleep meanwhile, which drops commands.
+		if s.delivering[id] || s.deleting[id] || s.restarting[id] {
 			continue
 		}
 		_, live := s.seen[id]
@@ -3760,7 +3790,7 @@ func (s *Threads) deliverHeld(ctx context.Context, id string, live bool, now []h
 
 // holds says whether the live thread id keeps the prompt h held: a command while the thread works or waits on the owner,
 // a message a thread told it while an approval of the thread waits on the owner, whose answer the message would be
-// taken for, and either while SettleIdle puts it to sleep or a change of access restarts it. It needs mu.
+// taken for, and either while SettleIdle puts it to sleep or a change of access, agent or model restarts it. It needs mu.
 func (s *Threads) holds(id string, h heldPrompt) bool {
 	if s.idling[id] || s.restarting[id] {
 		return true
@@ -3839,11 +3869,19 @@ func (s *Threads) Tell(id string, m Told) (string, error) {
 		}
 		s.mu.Unlock()
 	}
+	s.mu.Lock()
+	// Held before the wake, which would wait for the restart to end and let a later message go first.
+	if s.restarting[id] && !s.deleted[id] && !s.deleting[id] {
+		s.wakes[id] = append(s.wakes[id], heldPrompt{Told: m})
+		s.mu.Unlock()
+		return "", nil
+	}
+	s.mu.Unlock()
 	if err := s.awaken(id); err != nil {
 		return "", err
 	}
 	s.mu.Lock()
-	if s.asks(id) || s.idling[id] || s.toldHeld(id) {
+	if s.asks(id) || s.idling[id] || s.restarting[id] || s.toldHeld(id) {
 		s.wakes[id] = append(s.wakes[id], heldPrompt{Told: m})
 		s.mu.Unlock()
 		return "", nil
@@ -4204,7 +4242,7 @@ func (s *Threads) SettleIdle(id string) (bool, error) {
 		return false, fmt.Errorf("putting thread %s to sleep: %w", id, err)
 	}
 	s.mu.Lock()
-	if s.idling[id] || s.toldHeld(id) {
+	if s.idling[id] || s.restarting[id] || s.toldHeld(id) {
 		s.mu.Unlock()
 		return false, nil
 	}
@@ -4224,11 +4262,7 @@ func (s *Threads) SettleIdle(id string) (bool, error) {
 		return false, fmt.Errorf("putting thread %s to sleep: %w", id, err)
 	}
 	defer done()
-	socket, err := s.readyHost(name)
-	idle := false
-	if err == nil {
-		idle, err = host.Hold(s.context(), socket)
-	}
+	idle, err := s.holdIdle(name)
 	if err != nil {
 		return false, fmt.Errorf("holding the host of thread %s: %w", id, err)
 	}
@@ -4251,7 +4285,7 @@ func (s *Threads) SettleIdle(id string) (bool, error) {
 }
 
 // settle stops the thread for reason, with text as its exit's: chat.StopSettle with chat.ByOwner or none, or
-// chat.StopRestart with the access it starts again with. Its host is told first, so it logs Claude's exit as that stop
+// chat.StopRestart with the access it starts again with, or none for another model. Its host is told first, so it logs Claude's exit as that stop
 // and not as a crash; a kill that fails takes that back.
 func (s *Threads) settle(id, reason, text string) error {
 	name, err := thread.ParseName(id)
@@ -4307,9 +4341,11 @@ func (s *Threads) startSettle(id string) (func(), error) {
 func (s *Threads) stop(name thread.Name, reason, text string) error {
 	id := name.String()
 	// Dropped before the kill, so a Refresh that sees the thread gone first does not wake it for them. The messages
-	// threads told it are kept, and wake it once it has settled.
+	// threads told it are kept, and wake it once it has settled. A restart drops none: the thread takes them after it.
 	s.mu.Lock()
-	s.dropCommands(id)
+	if reason != chat.StopRestart {
+		s.dropCommands(id)
+	}
 	s.mu.Unlock()
 	planned := s.planStop(name, reason, text)
 	ctx, cancel := context.WithTimeout(s.context(), tmuxTimeout)
@@ -4380,7 +4416,11 @@ func (s *Threads) SetAccess(id string, access thread.Access) error {
 	}
 	s.mu.Lock()
 	in, _ := s.infoOf(id)
+	changing := s.changing[id] != nil
 	s.mu.Unlock()
+	if changing {
+		return errModelChanging
+	}
 	if in.Grant != "" {
 		return errOrchestratorAccess
 	}
@@ -4448,13 +4488,15 @@ func (s *Threads) checkAccess(name thread.Name, access thread.Access) (accessCha
 		in, live = s.info[i], true
 	}
 	_, settled := s.ended[id]
-	deleted := s.deleted[id]
+	deleted, changing := s.deleted[id], s.changing[id] != nil
 	// The events of a subagent's tool calls say the thread works, so they cannot tell its own turn from its subagents'.
 	subagents := s.background[id].Subagents > 0
 	s.mu.Unlock()
 	switch {
 	case deleted:
 		return accessDone, fmt.Errorf("Thread %s was deleted", id)
+	case changing:
+		return accessDone, errModelChanging
 	case settled:
 		return accessDone, s.settledAccess(id, access)
 	case !live:
@@ -4465,11 +4507,7 @@ func (s *Threads) checkAccess(name thread.Name, access thread.Access) (accessCha
 		return accessLive, nil
 	}
 	// A host that answers idle is held: it takes no message from here until Settle stops it.
-	socket, err := s.readyHost(name)
-	idle := false
-	if err == nil {
-		idle, err = host.Hold(s.context(), socket)
-	}
+	idle, err := s.holdIdle(name)
 	switch {
 	case err != nil:
 		return accessDone, accessFailed(name, access, err)
@@ -4496,11 +4534,12 @@ func (s *Threads) checkAccess(name thread.Name, access thread.Access) (accessCha
 	return accessRestart, nil
 }
 
-// restarted ends the mark a restart for a change of access set, which kept the thread's servers.
+// restarted ends the mark a restart for a change of access set, which kept the thread's servers, and sends what the thread was told meanwhile.
 func (s *Threads) restarted(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.restarting, id)
+	s.deliverWakes()
 }
 
 // readyHost is the socket of the live thread's host once it listens, waiting for one that is still starting.
@@ -4820,7 +4859,7 @@ func (s *Threads) withLoggedConversation(id string, rec thread.Record) thread.Re
 	for _, e := range events {
 		switch {
 		case e.Kind == chat.KindStart:
-			own = true
+			own = own || !e.Copied
 		case !own:
 		case e.Kind == chat.KindRewind:
 			rec.Conversation = cmp.Or(e.Conversation, rec.Conversation)

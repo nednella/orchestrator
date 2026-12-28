@@ -71,7 +71,8 @@ func (s *Threads) StartSideChat(parent string) (Thread, error) {
 		log.Printf("orchestrator: reading the chat log of %s: %v", parent, err)
 		return Thread{}, errors.New("Could not read the thread's chat")
 	}
-	cut, compacted := latestReply(events)
+	began := chat.Began(events, p.Name())
+	cut, compacted := latestReply(events[began:])
 	switch {
 	case compacted:
 		return Thread{}, errSideCompacted
@@ -81,7 +82,7 @@ func (s *Threads) StartSideChat(parent string) (Thread, error) {
 	if _, err := os.Stat(in.Path); err != nil {
 		return Thread{}, fmt.Errorf("%s is gone, so a side chat cannot start there", in.Path)
 	}
-	fork := forkStart{of: parent, title: cmp.Or(in.Title, defaultTitle), conversation: conversation, at: events[cut].UUID, events: forkedEvents(p, events, cut), side: true}
+	fork := forkStart{of: parent, title: cmp.Or(in.Title, defaultTitle), conversation: conversation, at: events[began+cut].UUID, events: forkedEvents(p, events, began+cut), side: true}
 	model := modelOf(in)
 	return s.createIn(proj, sideChatTitle, "", 0, "", s.handoverOf(parent), "", fork, StartOptions{Provider: p.Name(), Model: model, Access: in.Access, Place: InProject, dir: in.Path})
 }
@@ -171,7 +172,7 @@ func (s *Threads) sideChatAsked(name thread.Name) (bool, error) {
 		log.Printf("orchestrator: reading the chat log of %s: %v", name, err)
 		return false, errors.New("Could not read the side chat")
 	}
-	started := slices.IndexFunc(events, func(e chat.Event) bool { return e.Kind == chat.KindStart })
+	started := chat.OwnStart(events)
 	return started >= 0 && slices.ContainsFunc(events[started:], func(e chat.Event) bool { return e.Kind == chat.KindUser && e.Parent == "" }), nil
 }
 

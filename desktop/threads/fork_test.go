@@ -139,6 +139,9 @@ func TestForkCopiesTheChatUpToTheMessage(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(forkChat.Media, filepath.Base(shown))); string(data) != "image 0123456789abcdef.png" {
 		t.Errorf("the fork's copy of the image = %q", data)
 	}
+	if got, want := events[1].Files, []string{filepath.Join(forkChat.Media, filepath.Base(shown))}; !slices.Equal(got, want) {
+		t.Errorf("the fork's chat names the images %q, want its own copies %q", got, want)
+	}
 	if exists(filepath.Join(forkChat.Media, filepath.Base(later))) {
 		t.Error("the fork has an image sent after the message")
 	}

@@ -36,7 +36,7 @@ var ErrThreadGone = errors.New("the thread no longer runs")
 // for one started in the folder origin. Wake starts a settled one again under its id, and AccessChanged follows the permission mode its Claude reports, saying whether the owner approved its plan just before.
 // FlagRefused says that a thread's agent provider did not know flag, so its host started it without. FilesRewind says where a
 // rewind may put a thread's files back, as Threads.FilesRewind does. BackgroundChanged says what a thread's Claude
-// does beside its turns.
+// does beside its turns. AwaitChange waits for a change of a thread's agent or model to end.
 type Threads interface {
 	ChatOf(id string) (threads.Chat, error)
 	Chats() []threads.Chat
@@ -48,6 +48,7 @@ type Threads interface {
 	NextTurn(id string)
 	Wake(id string) (threads.Chat, error)
 	SessionOpens(id string) error
+	AwaitChange(ctx context.Context, id string)
 	FilesRewind(id string) (dir string, inProject bool, reason string)
 	Title(id string) string
 	StartSideChat(parent string) (threads.Thread, error)

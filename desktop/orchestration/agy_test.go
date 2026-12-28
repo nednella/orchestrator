@@ -121,3 +121,28 @@ func TestAChildWhoseAntigravityDoesNotStartFailsForItsParent(t *testing.T) {
 		t.Errorf("the failure came as a message too: %+v", got)
 	}
 }
+
+func TestAWaitGoesOnWhileTheThreadChangesItsAgent(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	caller, target := newThread(t, h, "Plan the release").ID, newThread(t, h, "Fix the login").ID
+	if _, err := h.ChatSend(target, "hello"); err != nil {
+		t.Fatal(err)
+	}
+	apptest.Eventually(t, "the turn ended", func() bool { return turnEnded(t, h, target) })
+	h.AgyAs(t, map[string]string{"FAKE_AGY_DELAY": "3s"})
+	changed := make(chan error, 1)
+	go func() { changed <- h.SetModel(target, neon) }()
+	apptest.Eventually(t, "agy starting", func() bool { return len(h.AgyRequests(t, target, "initialize")) == 1 })
+	if a := waitOn(t, h, caller, target, 20*time.Second); !a.Done || a.Text != "done" {
+		t.Errorf("wait answered %+v, want the thread's last reply", a)
+	}
+	select {
+	case err := <-changed:
+		if err != nil {
+			t.Errorf("SetModel = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the wait answered before the change ended")
+	}
+}

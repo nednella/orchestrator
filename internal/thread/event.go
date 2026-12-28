@@ -65,7 +65,7 @@ func Apply(name string, prev Record, ev Event, now time.Time) Record {
 		}
 		return prev
 	}
-	rec := Record{Thread: name, State: Next(prev.State, ev), Event: ev.Name, At: now, Detail: ev.Detail, Notify: ev.NotificationType, Cwd: cmp.Or(ev.Cwd, prev.Cwd), Conversation: cmp.Or(ev.Conversation, prev.Conversation), Transcript: cmp.Or(ev.Transcript, prev.Transcript), AgentModel: cmp.Or(ev.Model, prev.AgentModel), AgentEffort: prev.AgentEffort, Changes: prev.Changes, Identity: prev.Identity, Observed: max(prev.Observed, ev.Seq)}
+	rec := Record{Thread: name, State: Next(prev.State, ev), Event: ev.Name, At: now, Detail: ev.Detail, Notify: ev.NotificationType, Cwd: cmp.Or(ev.Cwd, prev.Cwd), Conversation: cmp.Or(ev.Conversation, prev.Conversation), Transcript: cmp.Or(ev.Transcript, prev.Transcript), AgentModel: cmp.Or(ev.Model, prev.AgentModel), AgentEffort: prev.AgentEffort, Changes: prev.Changes, Identity: prev.Identity, Before: prev.Before, Observed: max(prev.Observed, ev.Seq)}
 	// A record with no changes, the first or one saved before records kept them, starts its timeline here.
 	if rec.State != prev.State || len(prev.Changes) == 0 {
 		rec.Changes = AddChange(prev.Changes, Change{State: rec.State, At: now.UnixMilli()})

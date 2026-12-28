@@ -31,6 +31,7 @@ type Threads interface {
 	SideChat(id string) bool
 	DropTold(id string) int
 	HoldsTold(id string) bool
+	AwaitChange(ctx context.Context, id string)
 	Reported(id string) int64
 	SetReported(id string, seq int64) error
 	SettleIdle(id string) (bool, error)
