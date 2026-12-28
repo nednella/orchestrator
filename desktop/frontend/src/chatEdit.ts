@@ -27,13 +27,14 @@ export function laterMessages(items: TimelineItem[], uuid: string): number {
 
 // editRequest is the confirm of Edit from here, with later messages after it. offer is what the thread's files may do,
 // null for a thread in the project folder, whose files are never rewound: the box shows only when they are offered, and
-// is off with the offer's reason.
-export function editRequest(later: number, offer: FilesRewind | null, agentLabel: string): Omit<ConfirmRequest, 'id'> {
+// is off with the offer's reason. undoesFiles is false for an agent that cannot put files back, which the confirm says.
+export function editRequest(later: number, offer: FilesRewind | null, agentLabel: string, undoesFiles = true): Omit<ConfirmRequest, 'id'> {
   const goes = later === 0 ? [] : [`${later} later ${later === 1 ? 'message goes' : 'messages go'}.`]
+  const stay = undoesFiles ? [] : [`${agentLabel} cannot undo file changes, so the files stay as they are.`]
   const files = offer?.offered ? { label: `Also undo ${agentLabel}'s file changes since then`, hint: 'Shows the files first', checked: false, ...(offer.reason ? { disabled: offer.reason } : {}) } : undefined
   return {
     title: 'Edit from here?',
-    body: ['Rewinds the chat to before this message. Its text goes back in the composer, and you send it.', ...goes],
+    body: ['Rewinds the chat to before this message. Its text goes back in the composer, and you send it.', ...goes, ...stay],
     ...(files ? { checkbox: files } : {}),
     confirm: 'Rewind',
     tone: 'primary',
