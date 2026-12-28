@@ -13,9 +13,10 @@ import { ModelRail } from './ModelRail'
 import { ModelReasoning } from './ModelReasoning'
 
 // model and effort are the user's picks, '' until they pick; defaults are what '' resolves to, its effort for the
-// model shown. Picking the default goes back to '' so the issue's labels and the action still choose. Without onModel
-// the model is a running thread's, shown and not changed; without onEffort, so is the effort, and without onFast there is no fast mode to pick.
-// accessOff is why the access cannot change now, '' when it can. grants makes access an orchestrator's grant, the most
+// model shown. Picking the default goes back to '' so the issue's labels and the action still choose. started is whether
+// they are a started thread's own, which has no defaults. Without onEffort the effort is shown and not changed, and
+// without onFast there is no fast mode to pick. modelOff and accessOff are why the model and the access cannot change
+// now, '' when they can. keepsAgent leaves the other agents out. grants makes access an orchestrator's grant, the most
 // access its children get. agent is the one whose model shows, none when the app does not know its models.
 type ModelPickerProps = {
   agent: Agent | undefined
@@ -26,23 +27,22 @@ type ModelPickerProps = {
   defaults: ModelChoice
   // Whether defaults are those of model yet: a new pick's come a moment after it.
   defaultsRead: boolean
+  started: boolean
   access: Access
+  modelOff: string
   accessOff: string
+  keepsAgent: boolean
   grants?: boolean
-  onModel?(model: string): void
+  onModel(model: string): void
   onEffort?(effort: string): void
   onFast?(fast: boolean): void
   onAccess(access: Access): void
 }
 
-const FIXED = 'A running thread keeps the model it started with'
-
-export function ModelPicker({ agent, agentLabel, model, effort, fast, defaults, defaultsRead, access, accessOff, grants, onModel, onEffort, onFast, onAccess }: ModelPickerProps) {
+export function ModelPicker({ agent, agentLabel, model, effort, fast, defaults, defaultsRead, started, access, modelOff, accessOff, keepsAgent, grants, onModel, onEffort, onFast, onAccess }: ModelPickerProps) {
   const { refreshAgents, report } = useOrchestrator('refreshAgents', 'report')
   const all = useOrchestratorSelector((a) => a.agents)
-  const fixed = !onModel
-  // A running thread keeps its agent, so its menu has that one alone.
-  const agents = fixed ? all.filter((a) => a.provider === agent?.provider) : all
+  const agents = keepsAgent ? all.filter((a) => a.provider === agent?.provider) : all
   const shownModel = model || defaults.model
   const [favorites, toggleFavorite] = useFavoriteModels()
   const [tab, setTab] = useState<ModelTab>(() => firstTab(agents, favorites, agent))
@@ -58,16 +58,17 @@ export function ModelPicker({ agent, agentLabel, model, effort, fast, defaults, 
 
   useEffect(() => report(refreshAgents), [report, refreshAgents])
 
-  // A model without fast mode or ultracode turns them off.
   const pickModel = (id: string) => {
-    onModel?.(id === defaults.model ? '' : id)
+    onModel(id === defaults.model ? '' : id)
+    // A model without fast mode or ultracode turns them off, which the app does itself for a started thread.
+    if (started) return
     const next = optionsAfterModel(agentOf(agents, id), id, fast, shownEffort)
     if (next.fast !== fast) onFast?.(next.fast)
     if (next.effort !== shownEffort) onEffort?.(next.effort)
   }
   useModelJump((number) => {
     const id = list[number - 1]?.id
-    if (id && !fixed) pickModel(id)
+    if (id && !modelOff) pickModel(id)
   })
 
   const focus = (selector: string) => root.current?.querySelector<HTMLElement>(selector)?.focus()
@@ -85,7 +86,7 @@ export function ModelPicker({ agent, agentLabel, model, effort, fast, defaults, 
       focus('[data-model-rail] [aria-pressed="true"]')
     } else if (e.key === 'ArrowRight' && atEnd) {
       e.preventDefault()
-      if (!fixed && highlighted && highlighted !== shownModel) pickModel(highlighted)
+      if (!started && highlighted && highlighted !== shownModel) pickModel(highlighted)
       setToLevels(true)
     }
   }
@@ -103,7 +104,7 @@ export function ModelPicker({ agent, agentLabel, model, effort, fast, defaults, 
           selected={shownModel}
           favorites={favorites}
           namesAgent={agents.length > 1}
-          off={fixed ? FIXED : ''}
+          off={modelOff}
           searchRef={search}
           onQuery={setQuery}
           onHighlight={setHighlight}
@@ -116,7 +117,7 @@ export function ModelPicker({ agent, agentLabel, model, effort, fast, defaults, 
           model={shownModel}
           effort={shownEffort}
           defaultEffort={defaults.effort}
-          offersDefault={defaults.effort === '' && (!fixed || effort === '')}
+          offersDefault={defaults.effort === '' && (!started || effort === '')}
           disabled={!onEffort}
           onPick={(id) => {
             if (id !== shownEffort) onEffort?.(effortPick(id, defaults.effort))

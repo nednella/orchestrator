@@ -1,3 +1,5 @@
+import { began } from './chatTimeline.ts'
+import { ownStart } from './sideChat.ts'
 import type { Access, ChatEvent, ChatImage, EventMap, FileChip, FileContent, FileEntry, FileListing, FilesRewind, Pending, State } from './types'
 
 type Emit = <K extends keyof EventMap>(event: K, payload: EventMap[K]) => void
@@ -729,10 +731,12 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
     const cut = at ? log.findLastIndex((e) => e.uuid === at) : -1
     if (cut < 0) throw "That message is not in the thread's chat"
     if (cut < log.findLastIndex((e) => e.kind === 'compact')) throw 'This message is from before the chat was compacted, so a fork cannot start there'
+    if (cut < began(log, thread(from).provider)) throw `This reply is from before the thread changed to ${thread(from).providerLabel}, so a fork cannot start there`
+    const changed = log.some((e) => e.fresh)
     log
       .slice(0, cut + 1)
-      .filter((e) => e.kind !== 'draft' && e.kind !== 'queued' && e.kind !== 'unsent' && e.kind !== 'start')
-      .forEach(({ seq: _, ...e }) => append(to, e))
+      .filter((e) => e.kind !== 'draft' && e.kind !== 'queued' && e.kind !== 'unsent' && (e.kind !== 'start' || changed))
+      .forEach(({ seq: _, ...e }) => append(to, e.kind === 'start' ? { ...e, copied: true } : e))
     append(to, { kind: 'turn_end', at: log[cut].at })
   }
 
@@ -740,7 +744,7 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
   // forks it, as the threads service finds it: a rewind takes its message back, and it throws when there is none or it is from
   // before the last compaction.
   function latestReply(id: string): string {
-    const log = logOf(id)
+    const log = logOf(id).slice(began(logOf(id), thread(id).provider))
     let ended = false
     for (let i = log.length - 1; i >= 0; i--) {
       const e = log[i]
@@ -760,8 +764,7 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
   // sideChatAsked says whether the side chat was sent a message of its own, after its host first started.
   function sideChatAsked(id: string): boolean {
     const log = logOf(id)
-    const started = log.findIndex((e) => e.kind === 'start')
-    return started >= 0 && log.slice(started).some((e) => e.kind === 'user' && !e.parent)
+    return log.slice(ownStart(log)).some((e) => e.kind === 'user' && !e.parent)
   }
 
   // sideChatBlock is the side chat's questions and answers as a message that carries it gives them to Claude, in the
@@ -1048,7 +1051,7 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
   function rewindable(id: string, message: string) {
     awake(id)
     if (busy(id)) throw 'Edit when the turn ends'
-    const prompts = logOf(id).reduce<string[]>((ids, e) => {
+    const prompts = logOf(id).slice(began(logOf(id), thread(id).provider)).reduce<string[]>((ids, e) => {
       if (e.kind === 'user' && !e.parent && e.id) return [...ids, e.id]
       if (e.kind === 'rewind' && ids.includes(e.id ?? '')) return ids.slice(0, ids.indexOf(e.id ?? ''))
       return ids
@@ -1095,8 +1098,9 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
   const mediaURL = (path: string) => media.get(path)
 
   // end is the thread's process going: its reply stops, its queue goes and nothing waits any more. A settle or a
-  // restart is the host stopping Claude itself, as its exit says; restart is the access the thread starts again with.
-  function end(id: string, stop?: 'settle' | { restart: Access }) {
+  // restart is the host stopping Claude itself, as its exit says; restart is the access the thread starts again with, '' for
+  // a change of its model.
+  function end(id: string, stop?: 'settle' | { restart: Access | '' }) {
     replying.get(id)?.()
     replying.delete(id)
     const stopped = background.get(id)
@@ -1114,9 +1118,10 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
   }
 
   // start logs the run's start, as the host does before Claude runs, then the commands Claude lists a moment later.
-  const start = (id: string) => {
+  // change is the model the owner changed the thread to, and whether that begins a new conversation.
+  const start = (id: string, change: Pick<ChatEvent, 'model' | 'fresh'> = {}) => {
     const { provider, providerLabel } = thread(id)
-    append(id, { kind: 'start', provider, providerLabel })
+    append(id, { kind: 'start', provider, providerLabel, ...change })
     setTimeout(() => append(id, { kind: 'commands', input: commandsOf(id) }), 1500)
   }
 

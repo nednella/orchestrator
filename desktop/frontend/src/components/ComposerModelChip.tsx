@@ -11,35 +11,36 @@ import { ModelPicker } from './ModelPicker'
 import { ProviderMark } from './ProviderMark'
 
 // model and effort are the user's picks, '' to leave them to the issue's labels, the action and the agent's settings.
-// Without onModel the model is a running thread's, which the menu shows and does not change; the effort and fast mode
-// are its own to change while the thread runs, with onEffort and onFast. accessOff is why the access cannot change
-// now, '' when it can. grants makes access an orchestrator's grant, the most access its children get.
-// agent is the one a thread runs; without it, it is the shown model's.
+// agent is the one a thread runs, whose own model, effort and fast mode these are; without it, it is the shown model's.
+// modelOff and accessOff are why the model and the access cannot change now, '' when they can. keepsAgent leaves the
+// other agents out of the menu. grants makes access an orchestrator's grant, the most access its children get.
 type ComposerModelChipProps = {
   agent?: Pick<ThreadAgent, 'provider' | 'providerLabel'>
   model: string
   effort: string
   fast: boolean
   access: Access
+  modelOff?: string
   accessOff: string
+  keepsAgent?: boolean
   grants?: boolean
-  onModel?(model: string): void
+  onModel(model: string): void
   onEffort?(effort: string): void
   onFast?(fast: boolean): void
   onAccess(access: Access): void
 }
 
-export function ComposerModelChip({ agent, model, effort, fast, access, accessOff, grants = false, onModel, onEffort, onFast, onAccess }: ComposerModelChipProps) {
+export function ComposerModelChip({ agent, model, effort, fast, access, modelOff = '', accessOff, keepsAgent = false, grants = false, onModel, onEffort, onFast, onAccess }: ComposerModelChipProps) {
   const { report } = useOrchestrator('report')
   const projectKey = useOrchestratorSelector((a) => a.project?.key ?? '')
   const defaultAccess = useOrchestratorSelector((a) => a.settings.threadAccess)
   const agents = useOrchestratorSelector((a) => a.agents)
   // of is the pick the defaults were read for.
   const [settings, setSettings] = useState<ModelChoice & { of?: string }>({ model: '', effort: '' })
-  const fixed = !onModel
+  const started = agent !== undefined
 
   useEffect(() => {
-    if (fixed) return
+    if (started) return
     let current = true
     report(async () => {
       const [base, picked] = await Promise.all([api.defaultModel(), model ? api.defaultModel(model) : null])
@@ -48,7 +49,7 @@ export function ComposerModelChip({ agent, model, effort, fast, access, accessOf
     return () => {
       current = false
     }
-  }, [fixed, projectKey, model, report])
+  }, [started, projectKey, model, report])
 
   const defaults = { model: modelAlias(agentOf(agents, settings.model), settings.model), effort: settings.effort }
   const shownModel = model || defaults.model
@@ -64,7 +65,7 @@ export function ComposerModelChip({ agent, model, effort, fast, access, accessOf
   return (
     <ComposerMenuChip
       label={`Model, effort and access: ${label}, ${grants ? 'children ' : ''}${ACCESS_NAME[access]}`}
-      menu={() => <ModelPicker agent={runs} agentLabel={providerLabel} model={model} effort={effort} fast={fast} defaults={defaults} defaultsRead={fixed || settings.of === model} access={access} accessOff={accessOff} grants={grants} onModel={onModel} onEffort={onEffort} onFast={onFast} onAccess={onAccess} />}
+      menu={() => <ModelPicker agent={runs} agentLabel={providerLabel} model={model} effort={effort} fast={fast} defaults={defaults} defaultsRead={started || settings.of === model} started={started} access={access} modelOff={modelOff} accessOff={accessOff} keepsAgent={keepsAgent} grants={grants} onModel={onModel} onEffort={onEffort} onFast={onFast} onAccess={onAccess} />}
     >
       {showsAccessIcon(access, defaultAccess) && (
         <span className="flex text-soft" title={`Access: ${ACCESS_NAME[access]}`}>

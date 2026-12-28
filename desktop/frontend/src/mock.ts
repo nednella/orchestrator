@@ -4,7 +4,7 @@ import type { PageModel } from './mockBrowser'
 import { mockChat } from './mockChat'
 import { branchFromTitle, freeBranch } from './branch'
 import { MOCK_AGENTS, RESTARTS_FOR_FULL } from './mockAgents'
-import { agentNamed, agentOf, effortsOf, supportsFast } from './model'
+import { agentNamed, agentOf, effortsOf, optionsAfterModel, supportsFast } from './model'
 import { folderName } from './projectPath'
 import { PROJECT_COLORS, tileHue } from './projectTile'
 import type { Access, AuthLogin, AuthStatus, BrowserState, Changes, ChatImage, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, Digest, DigestItem, DigestSchedule, EventMap, Evidence, GitHubStatus, Issue, LightTheme, Ledger, LedgerRow, Limits, Memory, Note, BranchStatus, Place, PR, Project, Release, RepoPull, RepoPulls, Server, Thread, ThreadAgent, Settings, Snapshot, State, ThemeSetting, UpdateState, UsageRow, WorkRow } from './types'
@@ -1532,6 +1532,28 @@ export function createMock(params: URLSearchParams) {
       if (!efforts.includes(effort)) throw `${s.model} takes an effort of ${efforts.join(', ')}, not "${effort}"`
       s.effort = effort
       publish()
+    },
+    // SetModel acts as the threads service does: with a model of another agent the thread starts again on it, in a new
+    // conversation at its own level, and with another of the same agent only a live thread starts again.
+    SetModel: async (id: string, model: string) => {
+      if (!model) throw 'Pick a model'
+      const s = find(id)
+      const to = runs(model)
+      const changes = to.provider !== s.provider
+      if (changes && s.side) throw 'A side chat keeps its agent'
+      if (s.model === model && !changes) return
+      const live = s.state !== 'settled'
+      if (live && chats.busy(id)) throw s.subagents > 0 && !chats.turnRuns(id) ? 'Change the model when the subagents end' : 'Change the model when the turn ends'
+      if (live) chats.end(id, { restart: '' })
+      if (changes) {
+        servers.delete(id)
+        Object.assign(s, to, { effort: '', fast: false })
+      } else Object.assign(s, optionsAfterModel(agentNamed(MOCK_AGENTS, s.provider), model, s.fast, s.effort))
+      s.model = model
+      if (live || changes) {
+        chats.start(id, { model, fresh: changes })
+        setState(s, 'idle')
+      } else publish()
     },
     RenameThread: async (id: string, title: string) => {
       find(id).title = title
