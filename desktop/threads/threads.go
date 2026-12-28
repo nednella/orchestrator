@@ -2417,11 +2417,11 @@ func (s *Threads) startAgain(name thread.Name, handover string) (before int64, e
 	}
 	deleted, deleting := s.deleted[id], s.deleting[id]
 	proj, known := s.projectOf(in)
-	conversation := s.conversationOf(id)
 	source, _ := s.infoOf(in.Fork)
 	n := s.nums[id]
 	ctx := s.ctx
 	s.mu.Unlock()
+	conversation := s.conversationOf(id)
 	switch {
 	case deleted:
 		return 0, fmt.Errorf("Thread %s was deleted", id)
@@ -2951,10 +2951,10 @@ type forkStart struct {
 func (s *Threads) Fork(id, at string) (Thread, error) {
 	s.mu.Lock()
 	in, found := s.infoOf(id)
-	conversation := s.conversationOf(id)
 	proj, known := s.projectOf(in)
 	deleting := s.deleting[id]
 	s.mu.Unlock()
+	conversation := s.conversationOf(id)
 	switch {
 	case !found:
 		return Thread{}, fmt.Errorf("No thread %s", id)
@@ -4767,11 +4767,18 @@ func (s *Threads) targetOf(in term.Info, projs []project.Project) (target, bool)
 
 // conversationOf is the agent's conversation id of a thread, running or ended, "" while the file the agent writes it to
 // is not there: Claude names the conversation at start but writes it only at the first prompt, and --resume finds none
-// before that. An agent that names no file has the conversation once it names it. It needs mu.
+// before that. An agent that names no file has the conversation once it names it. A settled thread's record keeps the
+// one found. It takes mu.
 func (s *Threads) conversationOf(id string) string {
-	rec := s.records[id]
-	if e, ok := s.ended[id]; ok {
-		rec = e.rec
+	s.mu.Lock()
+	rec := s.recordOf(id)
+	e, ended := s.ended[id]
+	s.mu.Unlock()
+	rec = s.withLoggedConversation(id, rec)
+	if ended {
+		s.mu.Lock()
+		e.rec.Conversation, e.rec.Transcript = rec.Conversation, rec.Transcript
+		s.mu.Unlock()
 	}
 	if rec.Transcript != "" {
 		if _, err := os.Stat(rec.Transcript); err != nil {
@@ -4779,6 +4786,33 @@ func (s *Threads) conversationOf(id string) string {
 		}
 	}
 	return rec.Conversation
+}
+
+// withLoggedConversation is rec with the conversation that the chat log's events after the ones it holds name last. The
+// host logs them also while the app is closed, and no one follows a thread that ended before the app started again.
+func (s *Threads) withLoggedConversation(id string, rec thread.Record) thread.Record {
+	name, err := thread.ParseName(id)
+	if err != nil {
+		return rec
+	}
+	events, err := chat.ReadLog(s.chatLogPath(name), rec.Observed, chat.KindStart, chat.KindInit, chat.KindRewind)
+	if err != nil {
+		log.Printf("orchestrator: reading the chat log of %s: %v", id, err)
+	}
+	// What a fork's log holds before its first run is its source's.
+	own := rec.Observed > 0
+	for _, e := range events {
+		switch {
+		case e.Kind == chat.KindStart:
+			own = true
+		case !own:
+		case e.Kind == chat.KindRewind:
+			rec.Conversation = cmp.Or(e.Conversation, rec.Conversation)
+		case e.ID != rec.Conversation:
+			rec.Conversation, rec.Transcript = e.ID, s.TranscriptPath(rec.Provider, e.Origin, e.ID)
+		}
+	}
+	return rec
 }
 
 // projectOf needs mu.
