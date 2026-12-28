@@ -13,7 +13,7 @@ import (
 
 func systemPrompt(t *testing.T, access thread.Access) string {
 	t.Helper()
-	argv := claude.Provider{}.Command(launchFor(project.Model{}, "", "", "", access, "", false, forkStart{}, "", 0, false))
+	argv := claude.Provider{}.Command(launchFor("AskUserQuestion", project.Model{}, "", "", "", access, "", false, forkStart{}, "", 0, false))
 	i := slices.Index(argv, "--append-system-prompt")
 	if i < 0 {
 		t.Fatalf("argv = %q", argv)
@@ -23,11 +23,11 @@ func systemPrompt(t *testing.T, access thread.Access) string {
 
 func TestOnlyAReadThreadGetsTheReadText(t *testing.T) {
 	t.Parallel()
-	if got := systemPrompt(t, thread.Read); got != prompts.Base()+"\n\n"+prompts.GitHub()+"\n\n"+prompts.Read() {
+	if got := systemPrompt(t, thread.Read); got != prompts.Base("AskUserQuestion")+"\n\n"+prompts.GitHub()+"\n\n"+prompts.Read() {
 		t.Errorf("a Read thread's prompt:\n%s", got)
 	}
 	for _, write := range []thread.Access{thread.Supervised, thread.Full} {
-		if got := systemPrompt(t, write); got != prompts.Base()+"\n\n"+prompts.GitHub() {
+		if got := systemPrompt(t, write); got != prompts.Base("AskUserQuestion")+"\n\n"+prompts.GitHub() {
 			t.Errorf("a %s thread's prompt:\n%s", write, got)
 		}
 	}

@@ -26,6 +26,8 @@ const toolTimeout = "3700000"
 // toolPrefix starts the name claude gives each tool of the orchestrator server.
 const toolPrefix = "mcp__" + mcp.Server + "__"
 
+const askTool = "AskUserQuestion"
+
 // Provider runs Claude Code. ConfigDir holds the user's own settings.json and the transcripts. Dirs are the app's own
 // folders, which the agent may use without asking, so a fresh claude install does not prompt for them.
 type Provider struct {
@@ -152,6 +154,8 @@ func (c Provider) Env(l agent.Launch) []string {
 	}
 	return env
 }
+
+func (c Provider) AskTool() string { return askTool }
 
 // efforts are the efforts claude takes, for every model.
 var efforts = []agent.Effort{{ID: "low", Label: "Low"}, {ID: "medium", Label: "Medium"}, {ID: "high", Label: "High"}, {ID: "xhigh", Label: "Extra High"}, {ID: "max", Label: "Max"}, {ID: Ultracode, Label: "Ultracode"}}

@@ -120,8 +120,9 @@ func Digest(dependencies []string) string {
 // Browser is appended to a thread's system prompt when it has a browser.
 func Browser() string { return body(browser) }
 
-// Base starts the system prompt of every Claude thread: where it runs, when to use the orchestrator tools, and the rules every thread keeps.
-func Base() string { return body(base) }
+// Base starts the system prompt of every thread: where it runs, when to use the orchestrator tools, and the rules every
+// thread keeps. askTool is the tool its agent asks the owner a question with.
+func Base(askTool string) string { return strings.ReplaceAll(body(base), "{ask}", askTool) }
 
 // GitHub is how gh and git reach GitHub in a thread, and what orchestrator refuses them.
 func GitHub() string { return body(github) }
@@ -160,13 +161,13 @@ func Child(parent string) string {
 const ResultMost = 16000
 
 // Orchestrator follows Base in the system prompt of an orchestrator, in place of Read: it plans, delegates and
-// reviews, and its children get up to grant access.
-func Orchestrator(grant string) string {
-	return strings.ReplaceAll(body(orchestrator), "{grant}", grant)
+// reviews, and its children get up to grant access. askTool is as for Base.
+func Orchestrator(grant, askTool string) string {
+	return strings.NewReplacer("{grant}", grant, "{ask}", askTool).Replace(body(orchestrator))
 }
 
-// PlanOnly is the reason the host refuses a plan-only thread's ExitPlanMode with.
-func PlanOnly() string { return body(planOnly) }
+// PlanOnly is the reason a plan-only thread's ask to leave plan mode is refused with. askTool is as for Base.
+func PlanOnly(askTool string) string { return strings.ReplaceAll(body(planOnly), "{ask}", askTool) }
 
 // ReadRefused is why a Read thread's edit is refused, for an agent whose own plan mode does not refuse it.
 func ReadRefused() string { return body(readRefused) }
