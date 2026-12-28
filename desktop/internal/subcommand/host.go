@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/host"
 )
 
@@ -36,6 +37,7 @@ func newHostCmd() *cobra.Command {
 				Log:        logPath,
 				Socket:     socket,
 				Dir:        dir,
+				Agent:      claude.Provider{},
 				Argv:       args,
 				Env:        os.Environ(),
 				Echo:       cmd.OutOrStdout(),

@@ -542,6 +542,7 @@ func startHostTuned(t *testing.T, log string, flags []string, tune func(*Config)
 		Log:    h.log,
 		Socket: h.socket,
 		Dir:    dir,
+		Agent:  claude.Provider{},
 		Argv:   append([]string{os.Args[0], "-test.run=^TestHelperFakeClaude$", "--"}, flags...),
 		Env:    append(os.Environ(), append([]string{"ORC_FAKE_CLAUDE=1", "ORC_FAKE_STDIN=" + h.stdin}, env...)...),
 		Echo:   h.echo,
@@ -760,6 +761,7 @@ func TestClaudeThatFailsOnAnotherFlagIsNotStartedAgain(t *testing.T) {
 		Log:    filepath.Join(dir, "chat.jsonl"),
 		Socket: filepath.Join(socketDir(t), "h.sock"),
 		Dir:    dir,
+		Agent:  claude.Provider{},
 		Argv:   []string{os.Args[0], "-test.run=^TestHelperFakeClaude$", "--", claude.ThinkingDisplay, "summarized"},
 		Env:    append(os.Environ(), "ORC_FAKE_CLAUDE=1", "ORC_FAKE_REJECT="+claude.ThinkingDisplay, "ORC_FAKE_REJECT_NAMES=--model"),
 		Echo:   &syncBuffer{},
@@ -980,7 +982,7 @@ func TestTasksOpenWhenClaudeExitsEndStopped(t *testing.T) {
 }
 
 func TestEchoShowsAThoughtsFirstLine(t *testing.T) {
-	if got := echoLine(chat.Event{Kind: chat.KindThought, Text: "**Reading the router**\n\nIt holds the routes."}); got != "thinking: **Reading the router**" {
+	if got := echoLine("claude", chat.Event{Kind: chat.KindThought, Text: "**Reading the router**\n\nIt holds the routes."}); got != "thinking: **Reading the router**" {
 		t.Errorf("echo = %q", got)
 	}
 }
@@ -1637,6 +1639,7 @@ func TestLongSocketPathFails(t *testing.T) {
 		t.Fatalf("socket path is %d bytes, want 120", len(socket))
 	}
 	err := Run(context.Background(), Config{
+		Agent:  claude.Provider{},
 		Log:    filepath.Join(t.TempDir(), "chat.jsonl"),
 		Socket: socket,
 		Argv:   []string{os.Args[0], "-test.run=^TestHelperFakeClaude$"},
@@ -1650,6 +1653,7 @@ func TestSecondHostOnASocketFails(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	err := Run(context.Background(), Config{
+		Agent:  claude.Provider{},
 		Log:    filepath.Join(t.TempDir(), "chat.jsonl"),
 		Socket: h.socket,
 		Argv:   []string{os.Args[0], "-test.run=^TestHelperFakeClaude$"},
@@ -1680,6 +1684,7 @@ func TestStaleSocketIsReplaced(t *testing.T) {
 	dir := t.TempDir()
 	go func() {
 		done <- Run(ctx, Config{
+			Agent:  claude.Provider{},
 			Log:    filepath.Join(dir, "chat.jsonl"),
 			Socket: socket,
 			Argv:   []string{os.Args[0], "-test.run=^TestHelperFakeClaude$"},
@@ -1746,6 +1751,7 @@ func TestSocketFolderWiderThan0700Fails(t *testing.T) {
 		}
 		socket := filepath.Join(dir, "s")
 		err := Run(context.Background(), Config{
+			Agent:  claude.Provider{},
 			Log:    filepath.Join(t.TempDir(), "chat.jsonl"),
 			Socket: socket,
 			Argv:   []string{os.Args[0], "-test.run=^TestHelperFakeClaude$"},
@@ -1762,7 +1768,7 @@ func TestSocketFolderWiderThan0700Fails(t *testing.T) {
 func TestEchoShowsEachTurnsOwnCostAndANewSessionOnce(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
-	h := &host{echo: &out}
+	h := &host{agent: claude.Provider{}, echo: &out}
 	for _, e := range []chat.Event{
 		{Kind: chat.KindInit, ID: "s1"},
 		{Kind: chat.KindTurnEnd, Cost: 0.0061},
@@ -3359,23 +3365,6 @@ func TestUsageDuringATurnDoesNotHoldIt(t *testing.T) {
 	}
 	if e := waitKind(t, events, chat.KindTurnEnd); e.Error {
 		t.Errorf("turn_end = %+v, want the turn to end as it would", e)
-	}
-}
-
-func TestUnknownRequest(t *testing.T) {
-	for _, tt := range []struct {
-		text string
-		want bool
-	}{
-		{"Unsupported control request subtype: get_usage", true},
-		{"Claude does not handle control_request subtype get_usage", true},
-		{"get_usage is not supported in this context", true},
-		{"rate limited", false},
-		{"", false},
-	} {
-		if got := UnknownRequest(tt.text); got != tt.want {
-			t.Errorf("UnknownRequest(%q) = %v, want %v", tt.text, got, tt.want)
-		}
 	}
 }
 

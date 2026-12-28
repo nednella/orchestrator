@@ -1,9 +1,8 @@
-// Package host runs one thread's Claude headless, keeps its chat log and serves a unix socket the app and the orchestrator command talk to.
+// Package host runs one thread's agent headless, keeps its chat log and serves a unix socket the app and the orchestrator command talk to.
 package host
 
 import (
 	"bufio"
-	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
@@ -16,34 +15,35 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 
-	"github.com/nednella/orchestrator/internal/agent/claude"
+	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/folder"
 	"github.com/nednella/orchestrator/internal/mcp"
 	"github.com/nednella/orchestrator/internal/prompts"
+	"github.com/nednella/orchestrator/internal/thread"
 )
 
 type Config struct {
 	Log, Socket, Dir string
-	Argv, Env        []string
-	Echo             io.Writer
-	// Interrupts interrupts Claude's turn at each signal, as the socket's interrupt op does.
+	// Agent is what the host runs, started with Argv.
+	Agent     agent.Connector
+	Argv, Env []string
+	Echo      io.Writer
+	// Interrupts interrupts the agent's turn at each signal, as the socket's interrupt op does.
 	Interrupts <-chan os.Signal
-	// RequestTimeout is how long the host waits for Claude's reply to a request, and for a client's request to be
-	// written, and StopGrace how long Claude has to exit after SIGTERM before it gets SIGKILL. Zero is the default of
+	// RequestTimeout is how long the host waits for the agent's reply to a request, and for a client's request to be
+	// written, and StopGrace how long the agent has to exit after SIGTERM before it gets SIGKILL. Zero is the default of
 	// 10 and 5 seconds; a test shortens them.
 	RequestTimeout, StopGrace time.Duration
-	// PlanOnly keeps Claude in plan mode, as an orchestrator runs: the host refuses its ExitPlanMode and any mode op but
-	// plan.
+	// PlanOnly keeps the agent in plan mode, as an orchestrator runs: its asks to leave it and any mode op but plan are
+	// refused.
 	PlanOnly bool
 }
 
@@ -62,7 +62,7 @@ const MaxImage = 3932160
 var imageTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true}
 
 // message is a message the user sends: its text, the paths of its images and the thread it is from, "" for the owner or
-// the app. A thread's message, framed for Claude, logs its bare words as body, and result marks a child's result.
+// the app. A thread's message, framed for the agent, logs its bare words as body, and result marks a child's result.
 type message struct {
 	text   string
 	files  []string
@@ -76,15 +76,9 @@ func (m message) event(kind chat.Kind, id string) chat.Event {
 	return chat.Event{Kind: kind, ID: id, Text: m.text, Files: m.files, From: m.from, Body: m.body, Result: m.result}
 }
 
-// unsent is the event that says the message id never reached Claude, with the words the chat shows of it.
+// unsent is the event that says the message id never reached the agent, with the words the chat shows of it.
 func (m message) unsent(id string) chat.Event {
 	return chat.Event{Kind: chat.KindUnsent, ID: id, Text: m.text, From: m.from, Body: m.body, Result: m.result}
-}
-
-// interruptRequest is an interrupt written to Claude and the messages that were queued then.
-type interruptRequest struct {
-	id     string
-	queued []string
 }
 
 type subscriber struct {
@@ -95,7 +89,11 @@ type subscriber struct {
 }
 
 type host struct {
-	requestTimeout, stopGrace time.Duration
+	requestTimeout time.Duration
+
+	// agent is what runs, and conn its run.
+	agent agent.Connector
+	conn  agent.Connection
 
 	logPath string
 	log     *chat.Log
@@ -103,19 +101,13 @@ type host struct {
 
 	echoMu           sync.Mutex
 	echoConversation string  // the thread id the echo showed last
-	echoTotal        float64 // Claude's running cost at the last turn's end
+	echoTotal        float64 // the agent's running cost at the last turn's end
 
-	stdinMu  sync.Mutex
-	stdin    io.Writer
-	stdinErr error
-	// unanswered is what the host wrote before Claude wrote its first line, for a Claude started again, and unreached
-	// the messages in it, which a Claude that fails then never read.
-	unanswered [][]byte
-	unreached  []chat.Event
-	// spoke is set once Claude has written its first line. The stdout reader sets it without stdinMu: a send holds
-	// stdinMu while Claude's stdin is full, which Claude empties only as the host reads its stdout.
-	spoke atomic.Bool
-	reqID atomic.Int64
+	// inputMu keeps the log and the agent's input in one order: it is held from the check of an input over its log to its
+	// write. The lock order is inputMu, then mu, and conn is never called with mu held.
+	inputMu sync.Mutex
+	// unreached are the messages written before the agent answered, which an agent that fails then never read.
+	unreached []chat.Event
 
 	handlers sync.WaitGroup
 
@@ -124,26 +116,22 @@ type host struct {
 	exited    bool
 	subs      map[*subscriber]struct{}
 	conns     map[net.Conn]struct{}
-	approvals []chat.Event // in the order Claude asked, as chat.Waiting keeps them
+	approvals []chat.Event // in the order the agent asked, as chat.Waiting keeps them
 	// subagentCalls are the calls of subagents that have no result yet, each to the Agent call of its subagent: an
 	// approval names the subagent that asks by its task id, which only a task in the background has, so a subagent
-	// Claude waits on is found by the call.
+	// the agent waits on is found by the call.
 	subagentCalls map[string]string
-	// turnOpen is set from writing a user line, from Claude taking in a queued one, or from Claude starting a turn of
+	// turnOpen is set from writing a user line, from the agent taking in a queued one, or from the agent starting a turn of
 	// its own, until the turn ends.
 	turnOpen bool
-	// tasks are what Claude runs in the background, beside its turns and after them.
+	// tasks are what the agent runs in the background, beside its turns and after them.
 	tasks chat.Tasks
-	// queued holds the messages written during a turn that Claude has not taken in yet. Claude runs one written during
+	// queued holds the messages written during a turn that the agent has not taken in yet. The agent runs one written during
 	// a turn's last step as a turn of its own after that turn ends, so the host stays busy while any is left.
 	queued map[string]message
-	// interrupted is the latest interrupt that Claude has not answered yet.
-	interrupted interruptRequest
-	// replies are the control requests written to Claude that wait on its reply, by request ID.
-	replies map[string]chan chat.Event
-	// mode is the permission mode the log holds last, "" until Claude reports one.
+	// mode is the permission mode the log holds last, "" until the agent reports one.
 	mode string
-	// accessNote is what Claude must learn of the access the owner switched to; its next message carries it, since the
+	// accessNote is what the agent must learn of the access the owner switched to; its next message carries it, since the
 	// system prompt it started with cannot change. It is not logged.
 	accessNote string
 	// holding is set once the host answered a hold as idle, before a restart: it takes no more input.
@@ -151,15 +139,15 @@ type host struct {
 	// plannedStop is why the app said it stops the host, chat.StopSettle or chat.StopRestart, "" until it says so; the
 	// exit is then logged as that stop, with stopText as its Text, and not as an error.
 	plannedStop, stopText string
-	// prompts are the user's messages that Claude's conversation holds, oldest first, as chat.Prompts folds the log.
+	// prompts are the user's messages that the agent's conversation holds, oldest first, as chat.Prompts folds the log.
 	prompts []string
 	// rewinding is set while a rewind runs: the host then takes no message and no mode change.
 	rewinding bool
-	// planOnly keeps Claude in plan mode: Config.PlanOnly.
+	// planOnly keeps the agent in plan mode: Config.PlanOnly.
 	planOnly bool
 }
 
-// Run starts Claude and serves the socket until Claude exits, then returns Claude's exit error. Cancelling ctx stops Claude and the processes it started: SIGTERM, then SIGKILL after 5 s.
+// Run starts the agent and serves the socket until the agent exits, then returns the agent's exit error. Cancelling ctx stops the agent and the processes it started: SIGTERM, then SIGKILL after 5 s.
 func Run(ctx context.Context, c Config) error {
 	if len(c.Argv) == 0 {
 		return errors.New("host: no command to run")
@@ -193,14 +181,13 @@ func Run(ctx context.Context, c Config) error {
 	}
 	h := &host{
 		requestTimeout: cmp.Or(c.RequestTimeout, requestTimeout),
-		stopGrace:      cmp.Or(c.StopGrace, stopGrace),
+		agent:          c.Agent,
 		logPath:        c.Log,
 		log:            log,
 		echo:           &lockedWriter{w: echo},
 		subs:           map[*subscriber]struct{}{},
 		conns:          map[net.Conn]struct{}{},
 		queued:         map[string]message{},
-		replies:        map[string]chan chat.Event{},
 		prompts:        prompts,
 		planOnly:       c.PlanOnly,
 
@@ -208,27 +195,20 @@ func Run(ctx context.Context, c Config) error {
 	}
 	defer h.shutdown(ln)
 
-	run, err := h.start(ctx, c, c.Argv)
+	h.conn, err = c.Agent.Connect(ctx, agent.Start{
+		Dir: c.Dir, Argv: c.Argv, Env: c.Env, Echo: h.echo, StopGrace: cmp.Or(c.StopGrace, stopGrace), PlanOnly: c.PlanOnly,
+	}, h)
 	if err != nil {
 		h.publishExit(err)
 		return err
 	}
-	h.stdinMu.Lock()
-	h.stdin = run.stdin
-	h.stdinMu.Unlock()
-	if err := h.write(claude.Initialize(h.nextID())); err != nil {
-		fmt.Fprintf(h.echo, "host: initialize: %v\n", err)
-	}
 	h.handlers.Add(1)
 	go h.serve(ln)
-	err = run.wait(h)
-	if ctx.Err() == nil && h.refused(run, claude.ThinkingDisplay) {
-		run, err = h.startAgain(ctx, c, claude.WithoutFlag(c.Argv, claude.ThinkingDisplay), claude.ThinkingDisplay)
-		if err == nil {
-			err = run.wait(h)
-		}
-	}
-	if !h.spoke.Load() {
+	done := make(chan struct{})
+	go h.interruptOn(c.Interrupts, done)
+	err = h.conn.Wait()
+	close(done)
+	if !h.conn.Answered() {
 		h.notReached()
 	}
 	h.mu.Lock()
@@ -238,11 +218,11 @@ func Run(ctx context.Context, c Config) error {
 	return err
 }
 
-// notReached tells that the messages sent before Claude's first line did not reach it: Claude has ended without one.
+// notReached tells that the messages sent before the agent answered did not reach it: it has ended without an answer.
 func (h *host) notReached() {
-	h.stdinMu.Lock()
+	h.inputMu.Lock()
 	unreached := h.unreached
-	h.stdinMu.Unlock()
+	h.inputMu.Unlock()
 	for _, e := range unreached {
 		h.mu.Lock()
 		delete(h.queued, e.ID)
@@ -254,119 +234,10 @@ func (h *host) notReached() {
 	}
 }
 
-// claudeRun is one start of Claude. stderr keeps the start of what Claude wrote there, which names a flag it does not
-// know.
-type claudeRun struct {
-	cmd    *exec.Cmd
-	stdin  io.Writer
-	stdout io.Reader
-	waited chan struct{}
-	stderr *headBuffer
-	argv   []string
-}
+// errExited refuses an op once the agent has exited.
+func (h *host) errExited() error { return fmt.Errorf("%s has exited", h.agent.Name()) }
 
-// start starts Claude with argv.
-func (h *host) start(ctx context.Context, c Config, argv []string) (*claudeRun, error) {
-	run := &claudeRun{cmd: exec.Command(argv[0], argv[1:]...), waited: make(chan struct{}), stderr: &headBuffer{max: 4096}, argv: argv}
-	run.cmd.Dir = c.Dir
-	run.cmd.Env = c.Env
-	run.cmd.Stderr = io.MultiWriter(h.echo, run.stderr)
-	run.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	run.cmd.WaitDelay = h.stopGrace
-	var err error
-	if run.stdin, err = run.cmd.StdinPipe(); err != nil {
-		return nil, err
-	}
-	if run.stdout, err = run.cmd.StdoutPipe(); err != nil {
-		return nil, err
-	}
-	if err := run.cmd.Start(); err != nil {
-		return nil, err
-	}
-	go stopOnCancel(ctx, run.cmd.Process.Pid, run.waited, h.stopGrace)
-	go h.interruptOn(c.Interrupts, run.waited)
-	return run, nil
-}
-
-// startAgain starts Claude again with argv, without the flag the first start had and Claude did not know, and gives it
-// what the host wrote to the first start: Claude read none of it. It gives it while the caller reads Claude's output,
-// which Claude writes as it reads, and holds stdinMu until it has, so a later write comes after.
-func (h *host) startAgain(ctx context.Context, c Config, argv []string, flag string) (*claudeRun, error) {
-	fmt.Fprintf(h.echo, "host: claude does not know %s; starting it without\n", flag)
-	if _, err := h.publish(chat.Event{Kind: chat.KindStart, Text: flag}); err != nil {
-		fmt.Fprintf(h.echo, "host: %v\n", err)
-	}
-	run, err := h.start(ctx, c, argv)
-	if err != nil {
-		return nil, err
-	}
-	h.stdinMu.Lock()
-	h.stdin = run.stdin
-	go func() {
-		defer h.stdinMu.Unlock()
-		for _, line := range h.unanswered {
-			if _, err := h.stdin.Write(line); err != nil {
-				h.stdinErr = fmt.Errorf("claude's stdin is closed: %w", err)
-				return
-			}
-		}
-	}()
-	return run, nil
-}
-
-// wait reads Claude's stdout until it ends, then waits for Claude to exit. A Claude that wrote a line is not started
-// again, so from the end of its stdout the host takes nothing more but its exit.
-func (r *claudeRun) wait(h *host) error {
-	h.read(r.stdout)
-	if h.spoke.Load() {
-		h.mu.Lock()
-		h.exited = true
-		h.mu.Unlock()
-	}
-	err := r.cmd.Wait()
-	close(r.waited)
-	return err
-}
-
-// refused reports whether the run's Claude, started with flag, failed before it wrote a line and named flag on stderr,
-// as Claude does with a flag it does not know.
-func (h *host) refused(r *claudeRun, flag string) bool {
-	return !h.spoke.Load() && slices.Contains(r.argv, flag) && !r.cmd.ProcessState.Success() && strings.Contains(r.stderr.String(), flag)
-}
-
-// headBuffer keeps the first max bytes written to it.
-type headBuffer struct {
-	buf bytes.Buffer
-	max int
-}
-
-func (b *headBuffer) Write(p []byte) (int, error) {
-	if room := b.max - b.buf.Len(); room > 0 {
-		b.buf.Write(p[:min(len(p), room)])
-	}
-	return len(p), nil
-}
-
-func (b *headBuffer) String() string { return b.buf.String() }
-
-// stopOnCancel stops Claude's whole process group when ctx ends: SIGTERM, then SIGKILL after the grace. The group takes in a process Claude started that still holds its stdout, which would keep Run reading.
-func stopOnCancel(ctx context.Context, pid int, waited <-chan struct{}, grace time.Duration) {
-	select {
-	case <-ctx.Done():
-	case <-waited:
-		return
-	}
-	syscall.Kill(-pid, syscall.SIGTERM)
-	select {
-	case <-waited:
-	case <-time.After(grace):
-		syscall.Kill(-pid, syscall.SIGKILL)
-	}
-}
-
-var errExited = errors.New("claude has exited")
-
-// publishExit logs Claude's exit. One the app said it would make is that stop and no error, though Claude exits on the
+// publishExit logs the agent's exit. One the app said it would make is that stop and no error, though the agent exits on the
 // signal it got; any other is logged as it came.
 func (h *host) publishExit(err error) {
 	h.stopTasks()
@@ -386,7 +257,7 @@ func (h *host) publishExit(err error) {
 	}
 }
 
-// stopTasks logs the end of each task Claude left running when it exited: they ended with it.
+// stopTasks logs the end of each task the agent left running when it exited: they ended with it.
 func (h *host) stopTasks() {
 	h.mu.Lock()
 	var stopped []chat.Event
@@ -433,66 +304,34 @@ func (h *host) shutdown(ln net.Listener) {
 	h.log.Close()
 }
 
-func (h *host) read(stdout io.Reader) {
-	r := bufio.NewReader(stdout)
-	for {
-		line, err := r.ReadBytes('\n')
-		if len(bytes.TrimSpace(line)) > 0 {
-			h.spoke.Store(true)
-			h.handleLine(line)
-		}
-		if err == io.EOF {
-			return
-		}
-		if err != nil {
-			fmt.Fprintf(h.echo, "host: read claude: %v\n", err)
-			return
-		}
-	}
-}
-
-func (h *host) handleLine(line []byte) {
-	events, err := claude.Parse(line)
-	if err != nil {
-		fmt.Fprintf(h.echo, "host: %v\n", err)
+// Event logs what the agent did and hands it on, but for its asks to run an orchestrator tool the host allows itself.
+func (h *host) Event(e chat.Event) {
+	switch {
+	case e.Kind == chat.KindMode:
+		h.modeIs(e.Text)
+		return
+	case e.Kind == chat.KindApproval && h.allowsOrchestratorTool(e.Tool):
+		h.allowOrchestratorTool(e)
 		return
 	}
-	for _, e := range events {
-		switch e.Kind {
-		case claude.KindEcho:
-			h.echoed(e.ID)
-			continue
-		case claude.KindStillQueued:
-			h.stillQueued(e.ID, e.Input)
-			continue
-		case claude.KindReply:
-			h.replied(e)
-			continue
-		case chat.KindMode:
-			h.modeIs(e.Text)
-			continue
-		case chat.KindApproval:
-			if h.allowsOrchestratorTool(e.Tool) {
-				h.allowOrchestratorTool(e)
-				continue
-			}
-			if h.planOnly && e.Tool == "ExitPlanMode" {
-				h.refusePlanExit(e)
-				continue
-			}
-		}
-		if _, err := h.publish(e); err != nil {
-			fmt.Fprintf(h.echo, "host: %v\n", err)
-		}
+	if _, err := h.publish(e); err != nil {
+		fmt.Fprintf(h.echo, "host: %v\n", err)
 	}
 }
 
-// allowsOrchestratorTool says whether the host answers Claude's ask to run tool itself: in plan mode Claude asks for a tool
+// Ended refuses every op from here on: the agent writes no more.
+func (h *host) Ended() {
+	h.mu.Lock()
+	h.exited = true
+	h.mu.Unlock()
+}
+
+// allowsOrchestratorTool says whether the host answers the agent's ask to run tool itself: in plan mode the agent asks for a tool
 // that changes things even when it is allowed. Every thread runs the orchestrator tools a Read thread may; the ones only a
-// thread that writes may run, it runs once Claude reports a mode other than plan, so a Read thread asks the owner for
+// thread that writes may run, it runs once the agent reports a mode other than plan, so a Read thread asks the owner for
 // them. Only the tools orchestrator serves are answered so, never another tool of a server that is also named orchestrator.
 func (h *host) allowsOrchestratorTool(tool string) bool {
-	name := claude.Provider{}.OrchestratorTool(tool)
+	name := h.agent.OrchestratorTool(tool)
 	if slices.Contains(mcp.ReadNames(), name) {
 		return true
 	}
@@ -504,17 +343,10 @@ func (h *host) allowsOrchestratorTool(tool string) bool {
 	return h.mode != "" && h.mode != "plan"
 }
 
-// allowOrchestratorTool answers Claude's ask to run an orchestrator tool with yes, and logs nothing.
+// allowOrchestratorTool answers the agent's ask to run an orchestrator tool with yes, and logs nothing.
 func (h *host) allowOrchestratorTool(e chat.Event) {
-	if err := h.write(claude.Allow(e.ID, e.Input)); err != nil {
+	if err := h.conn.Allow(e.ID, e.Input); err != nil {
 		fmt.Fprintf(h.echo, "host: allowing %s: %v\n", e.Tool, err)
-	}
-}
-
-// refusePlanExit answers Claude's ask to leave plan mode with no, and logs nothing: a plan-only thread edits nothing.
-func (h *host) refusePlanExit(e chat.Event) {
-	if err := h.write(claude.Deny(e.ID, prompts.PlanOnly())); err != nil {
-		fmt.Fprintf(h.echo, "host: refusing %s: %v\n", e.Tool, err)
 	}
 }
 
@@ -530,15 +362,15 @@ func (h *host) publish(e chat.Event) (chat.Event, error) {
 	return e, nil
 }
 
-// appendLocked must be called with h.mu held. Logging and fan-out both happen under h.mu, so a subscriber added in between sees e in the log or on its channel, never both and never neither. Once Claude's stdout has ended, only the exit event is taken.
+// appendLocked must be called with h.mu held. Logging and fan-out both happen under h.mu, so a subscriber added in between sees e in the log or on its channel, never both and never neither. Once the agent has ended its output, only the exit event is taken.
 func (h *host) appendLocked(e chat.Event) (chat.Event, error) {
 	if h.exited && e.Kind != chat.KindExit {
-		return chat.Event{}, errExited
+		return chat.Event{}, h.errExited()
 	}
 	return h.logLocked(e)
 }
 
-// logLocked logs e and hands it on, as appendLocked does, whether or not Claude has exited.
+// logLocked logs e and hands it on, as appendLocked does, whether or not the agent has exited.
 func (h *host) logLocked(e chat.Event) (chat.Event, error) {
 	named := h.tasks.Named(e)
 	if call, ok := h.subagentCalls[e.Parent]; ok && e.Kind == chat.KindApproval && named.Agent == e.Agent {
@@ -568,10 +400,6 @@ func (h *host) logLocked(e chat.Event) (chat.Event, error) {
 	case chat.KindExit:
 		h.exited = true
 		clear(h.subagentCalls)
-		for id, ch := range h.replies {
-			ch <- chat.Event{Kind: claude.KindReply, ID: id, Error: true, Text: errExited.Error()}
-			delete(h.replies, id)
-		}
 	}
 	for s := range h.subs {
 		select {
@@ -585,7 +413,7 @@ func (h *host) logLocked(e chat.Event) (chat.Event, error) {
 	return e, nil
 }
 
-// startsTurn reports whether Claude's own output of kind comes only in a turn: one Claude starts of its own, to tell of
+// startsTurn reports whether the agent's own output of kind comes only in a turn: one the agent starts of its own, to tell of
 // a task's end, opens with it.
 func startsTurn(kind chat.Kind) bool {
 	switch kind {
@@ -595,7 +423,7 @@ func startsTurn(kind chat.Kind) bool {
 	return false
 }
 
-// echoEvent shows e in the pane. Claude sends its session id at every turn and its running cost at every turn's end,
+// echoEvent shows e in the pane. The agent sends its session id at every turn and its running cost at every turn's end,
 // so the echo shows the id only when it changes and the cost as the turn's own; a total below the last starts a new
 // count, and a result with no cost shows none and keeps the count.
 func (h *host) echoEvent(e chat.Event) {
@@ -618,35 +446,10 @@ func (h *host) echoEvent(e chat.Event) {
 			h.echoTotal = total
 		}
 	}
-	fmt.Fprintln(h.echo, echoLine(e))
+	fmt.Fprintln(h.echo, echoLine(h.agent.Name(), e))
 }
 
-func (h *host) write(line []byte) error {
-	h.stdinMu.Lock()
-	defer h.stdinMu.Unlock()
-	return h.writeLocked(line)
-}
-
-// writeLocked must be called with stdinMu held. After one failed write every later one fails without trying, so a send can refuse before it logs anything.
-// Before Claude has written a line, a write that fails is no error: Claude may be started again, and given the line then.
-func (h *host) writeLocked(line []byte) error {
-	if h.stdinErr != nil {
-		return h.stdinErr
-	}
-	spoke := h.spoke.Load()
-	if spoke {
-		h.unanswered = nil
-	} else {
-		h.unanswered = append(h.unanswered, line)
-	}
-	if _, err := h.stdin.Write(line); err != nil && spoke {
-		h.stdinErr = fmt.Errorf("claude's stdin is closed: %w", err)
-		return h.stdinErr
-	}
-	return nil
-}
-
-// interruptOn interrupts Claude's turn at each signal until done closes.
+// interruptOn interrupts the agent's turn at each signal until done closes.
 func (h *host) interruptOn(signals <-chan os.Signal, done <-chan struct{}) {
 	for {
 		select {
@@ -658,10 +461,6 @@ func (h *host) interruptOn(signals <-chan os.Signal, done <-chan struct{}) {
 			return
 		}
 	}
-}
-
-func (h *host) nextID() string {
-	return fmt.Sprintf("orc-%d", h.reqID.Add(1))
 }
 
 func (h *host) serve(ln net.Listener) {
@@ -774,22 +573,22 @@ func (h *host) do(req request) (string, error) {
 // unknownOp is the host's refusal of an op it does not know, which a host from an older build also gives.
 func unknownOp(op string) error { return fmt.Errorf("unknown op %q", op) }
 
-// send gives the message to Claude and returns its id.
+// send gives the message to the agent and returns its id.
 // While an approval waits, the owner's message denies each waiting tool with the text, and the paths of its images, as
 // the reason and is not written as a message, and a thread's is refused: only the owner answers an approval. While a turn runs, it is logged as queued
-// and written at once: Claude takes it in at the turn's next step, or runs it as its own turn after this one, and its
-// echo then logs it as the user's. Logging and writing happen under stdinMu, so the log and stdin hold messages in the
-// same order. The lock order is stdinMu, then h.mu.
+// and written at once: the agent takes it in at the turn's next step, or runs it as its own turn after this one, and its
+// echo then logs it as the user's. Logging and writing happen under inputMu, so the log and the agent hold messages in
+// the same order.
 func (h *host) send(m message) (string, error) {
 	images, err := readImages(m.files)
 	if err != nil {
 		return "", err
 	}
 	id := newMessageID()
-	h.stdinMu.Lock()
-	defer h.stdinMu.Unlock()
-	if h.stdinErr != nil {
-		return "", h.stdinErr
+	h.inputMu.Lock()
+	defer h.inputMu.Unlock()
+	if err := h.conn.Err(); err != nil {
+		return "", err
 	}
 	h.mu.Lock()
 	if h.holding {
@@ -800,28 +599,28 @@ func (h *host) send(m message) (string, error) {
 		h.mu.Unlock()
 		return "", errRewinding
 	}
-	lines, logged, err := h.sendLocked(id, m, images)
+	writes, logged, err := h.sendLocked(id, m, images)
 	h.mu.Unlock()
 	for _, e := range logged {
 		h.echoEvent(e)
 	}
-	for _, line := range lines {
-		if werr := h.writeLocked(line); werr != nil {
+	for _, write := range writes {
+		if werr := write(); werr != nil {
 			return "", werr
 		}
 	}
 	if err != nil {
 		return "", err
 	}
-	if !h.spoke.Load() {
+	if !h.conn.Answered() {
 		h.unreached = append(h.unreached, m.unsent(id))
 	}
 	return id, nil
 }
 
-// sendLocked must be called with stdinMu and h.mu held. It logs the message and returns the lines to write for what it
-// logged, also when it fails partway.
-func (h *host) sendLocked(id string, m message, images []claude.Image) (lines [][]byte, logged []chat.Event, err error) {
+// sendLocked must be called with inputMu and h.mu held. It logs the message and returns the writes to the agent for what
+// it logged, also when it fails partway.
+func (h *host) sendLocked(id string, m message, images []agent.Image) (writes []func() error, logged []chat.Event, err error) {
 	log := func(e chat.Event) error {
 		e, err := h.appendLocked(e)
 		if err == nil {
@@ -834,43 +633,43 @@ func (h *host) sendLocked(id string, m message, images []claude.Image) (lines []
 			return nil, nil, errApprovalWaits
 		}
 		// The text denies every approval that waits. When only subagents ask, it answers the first of them and starts no
-		// turn of the thread's own Claude.
-		parent, agent := h.approvals[0].ID, h.approvals[0].Agent
+		// turn of the thread's own agent.
+		parent, subagent := h.approvals[0].ID, h.approvals[0].Agent
 		for len(h.approvals) > 0 {
 			a := h.approvals[0]
 			if a.Agent == "" {
-				agent = ""
+				subagent = ""
 			}
 			if err := log(chat.Event{Kind: chat.KindAnswer, ID: a.ID, Text: "deny"}); err != nil {
-				return lines, logged, err
+				return writes, logged, err
 			}
-			lines = append(lines, claude.Deny(a.ID, prompts.Denied(m.text, m.files)))
+			writes = append(writes, func() error { return h.conn.Deny(a.ID, prompts.Denied(m.text, m.files)) })
 		}
-		return lines, logged, log(chat.Event{Kind: chat.KindUser, ID: id, Text: m.text, Files: m.files, Parent: parent, Agent: agent})
+		return writes, logged, log(chat.Event{Kind: chat.KindUser, ID: id, Text: m.text, Files: m.files, Parent: parent, Agent: subagent})
 	}
 	text := m.text
 	if h.accessNote != "" {
 		text = prompts.AccessChange(h.accessNote, text)
 		h.accessNote = ""
 	}
-	line := claude.UserMessageWith(id, text, images)
+	write := func() error { return h.conn.Send(agent.Message{ID: id, Text: text, Images: images}) }
 	if h.turnOpen || len(h.queued) > 0 {
 		if err := log(m.event(chat.KindQueued, id)); err != nil {
 			return nil, logged, err
 		}
 		h.queued[id] = m
-		return [][]byte{line}, logged, nil
+		return []func() error{write}, logged, nil
 	}
 	if err := log(m.event(chat.KindUser, id)); err != nil {
 		return nil, logged, err
 	}
 	h.turnOpen = true
-	return [][]byte{line}, logged, nil
+	return []func() error{write}, logged, nil
 }
 
-// echoed handles Claude taking in the user message id. A queued one is logged as the user's now, and its turn is open:
-// Claude may run it as a turn of its own after the turn it was written during.
-func (h *host) echoed(id string) {
+// Taken handles the agent taking in the user message id. A queued one is logged as the user's now, and its turn is open:
+// the agent may run it as a turn of its own after the turn it was written during.
+func (h *host) Taken(id string) {
 	h.mu.Lock()
 	m, ok := h.queued[id]
 	if !ok {
@@ -889,20 +688,20 @@ func (h *host) echoed(id string) {
 }
 
 // interrupt logs an interrupt and writes it; from is the thread that asked for it, "" for the owner. With queued set,
-// it is Send now for that queued message: Claude answers the interrupt with the messages it still holds and runs them
+// it is Send now for that queued message: the agent answers the interrupt with the messages it still holds and runs them
 // next, so the message is not written again.
 func (h *host) interrupt(queued, from string) error {
-	h.stdinMu.Lock()
-	defer h.stdinMu.Unlock()
-	if h.stdinErr != nil {
-		return h.stdinErr
+	h.inputMu.Lock()
+	defer h.inputMu.Unlock()
+	if err := h.conn.Err(); err != nil {
+		return err
 	}
 	h.mu.Lock()
 	if _, ok := h.queued[queued]; queued != "" && !ok {
 		h.mu.Unlock()
 		return fmt.Errorf("no queued message %s", queued)
 	}
-	// With the turn over, Claude runs the queued messages by itself, and an interrupt would stop that turn before it
+	// With the turn over, the agent runs the queued messages by itself, and an interrupt would stop that turn before it
 	// takes them in.
 	if queued != "" && !h.turnOpen {
 		h.mu.Unlock()
@@ -913,30 +712,19 @@ func (h *host) interrupt(queued, from string) error {
 		h.mu.Unlock()
 		return err
 	}
-	req := h.nextID()
-	h.interrupted = interruptRequest{id: req, queued: slices.Collect(maps.Keys(h.queued))}
+	waiting := slices.Collect(maps.Keys(h.queued))
 	h.mu.Unlock()
 	h.echoEvent(e)
-	return h.writeLocked(claude.Interrupt(req))
+	return h.conn.Interrupt(waiting)
 }
 
-// stillQueued drops each message that was queued when the interrupt request was written and that Claude no longer
-// holds, and logs it unsent: an interrupted turn can end without taking one in, and then no echo comes to end its wait.
-func (h *host) stillQueued(request string, held json.RawMessage) {
-	var ids []string
-	if err := json.Unmarshal(held, &ids); err != nil {
-		fmt.Fprintf(h.echo, "host: interrupt reply: %v\n", err)
-		return
-	}
+// Dropped logs unsent each queued message that the agent no longer holds after an interrupt.
+func (h *host) Dropped(ids []string) {
 	h.mu.Lock()
-	if h.interrupted.id != request {
-		h.mu.Unlock()
-		return
-	}
 	var unsent []chat.Event
-	for _, id := range h.interrupted.queued {
+	for _, id := range ids {
 		m, ok := h.queued[id]
-		if !ok || slices.Contains(ids, id) {
+		if !ok {
 			continue
 		}
 		delete(h.queued, id)
@@ -947,7 +735,6 @@ func (h *host) stillQueued(request string, held json.RawMessage) {
 		}
 		unsent = append(unsent, e)
 	}
-	h.interrupted = interruptRequest{}
 	h.mu.Unlock()
 	for _, e := range unsent {
 		h.echoEvent(e)
@@ -960,30 +747,15 @@ var (
 	errRestarting         = errors.New("This thread is restarting")
 	errModeWhileSubagents = errors.New("Change access when the subagents end")
 	errRewinding          = errors.New("This thread is rewinding")
-	errEditDuringTurn     = errors.New("Edit when the turn ends")
-	errNotInConversation  = errors.New("Claude's conversation no longer holds this message")
-	errNoCheckpoints      = errors.New("This thread started before file checkpoints")
-	errStaleRewind        = errors.New("A message arrived since; look at the chat and edit again")
-	errNoAnswer           = errors.New("Claude did not answer")
-	errAnswerLate         = errors.New("Claude has not answered yet; the chat updates when it does")
-	errFilesUnknown       = errors.New("The files may have been put back; check them before you edit again")
 	errApprovalWaits      = errors.New("This thread waits on an approval")
-	errNoUsage            = errors.New("This version of Claude Code does not report plan usage")
-	errNoFlags            = errors.New("This version of Claude Code cannot change these settings in a running thread")
-	// errUnsupported is Claude answering that it does not know a control request, as a Claude Code release from before
-	// or after the one orchestrator was built for may.
-	errUnsupported = errors.New("This version of Claude Code cannot rewind a thread")
 )
-
-// unsupportedWords are what Claude says when it does not serve a control request.
-var unsupportedWords = []string{"Unsupported control request subtype", "does not handle control_request subtype", "is not supported in this context"}
 
 // hold says whether the host is idle and, when it is, holds it: every later send, answer and mode change is refused
 // until it exits. A restart holds the host before it stops it, so no message gets in between the check and the stop.
-// It takes stdinMu, as a send does, so a send that is being written is seen as the turn it opens.
+// It takes inputMu, as a send does, so a send that is being written is seen as the turn it opens.
 func (h *host) hold() (idle bool) {
-	h.stdinMu.Lock()
-	defer h.stdinMu.Unlock()
+	h.inputMu.Lock()
+	defer h.inputMu.Unlock()
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.busyLocked() {
@@ -1015,14 +787,14 @@ func (h *host) release() {
 	h.holding, h.plannedStop, h.stopText = false, "", ""
 }
 
-// busyLocked needs h.mu. A task Claude runs in the background keeps the host busy as a turn does, but a shell does not.
+// busyLocked needs h.mu. A task the agent runs in the background keeps the host busy as a turn does, but a shell does not.
 func (h *host) busyLocked() bool {
 	return h.turnOpen || len(h.approvals) > 0 || len(h.queued) > 0 || h.rewinding || h.tasks.Working() > 0
 }
 
-// setMode asks Claude to change its permission mode, plan or default, and logs the mode once Claude takes it. A change
+// setMode asks the agent to change its permission mode, plan or default, and logs the mode once the agent takes it. A change
 // to or from bypassPermissions is a restart, never this op. It is refused while the host is busy: a turn keeps the mode
-// it started with. The request is written under stdinMu, as a send is, so no message gets in between the check and the
+// it started with. The request is written under inputMu, as a send is, so no message gets in between the check and the
 // write.
 func (h *host) setMode(mode string) error {
 	if mode != "plan" && mode != "default" {
@@ -1031,18 +803,21 @@ func (h *host) setMode(mode string) error {
 	if h.planOnly && mode != "plan" {
 		return errPlanOnly
 	}
-	id := h.nextID()
-	got := make(chan chat.Event, 1)
-	h.stdinMu.Lock()
+	access := thread.Supervised
+	if mode == "plan" {
+		access = thread.Read
+	}
+	got := make(chan error, 1)
+	h.inputMu.Lock()
 	h.mu.Lock()
 	if h.exited {
 		h.mu.Unlock()
-		h.stdinMu.Unlock()
-		return errExited
+		h.inputMu.Unlock()
+		return h.errExited()
 	}
 	if h.holding {
 		h.mu.Unlock()
-		h.stdinMu.Unlock()
+		h.inputMu.Unlock()
 		return errRestarting
 	}
 	if h.busyLocked() {
@@ -1051,31 +826,30 @@ func (h *host) setMode(mode string) error {
 			err = errModeWhileSubagents
 		}
 		h.mu.Unlock()
-		h.stdinMu.Unlock()
+		h.inputMu.Unlock()
 		return err
 	}
-	h.replies[id] = got
 	was := h.mode
 	h.mu.Unlock()
-	err := h.writeLocked(claude.SetPermissionMode(id, mode))
-	h.stdinMu.Unlock()
+	err := h.conn.SetAccess(access, func(err error) { got <- err })
+	h.inputMu.Unlock()
 	if err != nil {
-		h.dropReply(id)
 		return err
 	}
-	r, ok := h.await(id, got)
-	if !ok {
-		return errors.New("Claude did not answer the mode change")
-	}
-	if r.Error {
-		return errors.New(cmp.Or(r.Text, "Claude did not change its mode"))
+	select {
+	case err := <-got:
+		if err != nil {
+			return err
+		}
+	case <-time.After(h.requestTimeout):
+		return fmt.Errorf("%s did not answer the mode change", h.agent.Label())
 	}
 	h.noteAccess(was, mode)
 	h.modeIs(mode)
 	return nil
 }
 
-// noteAccess keeps the text that the next message tells Claude of its new mode: the Read text for plan, and that plan
+// noteAccess keeps the text that the next message tells the agent of its new mode: the Read text for plan, and that plan
 // mode is off for default. A mode that does not change leaves the note as it is; a later switch replaces an unsent one.
 func (h *host) noteAccess(was, mode string) {
 	if mode == was {
@@ -1089,8 +863,8 @@ func (h *host) noteAccess(was, mode string) {
 	}
 }
 
-// applyFlags asks Claude to merge settings into the ones it runs with. Claude takes them in at once and uses them from
-// its next turn, so a turn that runs is no reason to wait. It prefixes its reasons with the request's name.
+// applyFlags asks the agent to merge settings into the ones it runs with. It uses them from its next turn, so a turn that
+// runs is no reason to wait.
 func (h *host) applyFlags(settings map[string]any) error {
 	if len(settings) == 0 {
 		return errors.New("the flags op needs settings")
@@ -1101,125 +875,53 @@ func (h *host) applyFlags(settings map[string]any) error {
 	if holding {
 		return errRestarting
 	}
-	r, err := h.ask(func(id string) []byte { return claude.ApplyFlagSettings(id, settings) }, nil)
-	switch {
-	case errors.Is(err, errUnsupported):
-		return errNoFlags
-	case err != nil:
-		return err
-	case r.Error:
-		return errors.New(cmp.Or(strings.TrimPrefix(r.Text, "apply_flag_settings: "), "Claude did not change its settings"))
-	}
-	return nil
+	ctx, cancel := h.waitForReply()
+	defer cancel()
+	return h.conn.SetOptions(ctx, settings)
 }
 
-// await waits up to the request timeout for Claude's reply to the request id, and stops waiting for it after that.
-func (h *host) await(id string, got <-chan chat.Event) (chat.Event, bool) {
-	select {
-	case r := <-got:
-		return r, true
-	case <-time.After(h.requestTimeout):
-		h.dropReply(id)
-		return chat.Event{}, false
-	}
+// waitForReply is how long an operation waits on the agent's reply.
+func (h *host) waitForReply() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), h.requestTimeout)
 }
 
-// ask writes the control request that line makes for a new request id and waits for Claude's reply to it. A reply that
-// says Claude does not know the request is errUnsupported. With late set, a reply that does not come in time is still
-// awaited: late gets it, or the error Claude's exit answers with, and ask returns errAnswerLate.
-func (h *host) ask(line func(id string) []byte, late func(chat.Event)) (chat.Event, error) {
-	id := h.nextID()
-	got := make(chan chat.Event, 1)
-	h.mu.Lock()
-	if h.exited {
-		h.mu.Unlock()
-		return chat.Event{}, errExited
-	}
-	h.replies[id] = got
-	h.mu.Unlock()
-	if err := h.write(line(id)); err != nil {
-		h.dropReply(id)
-		return chat.Event{}, err
-	}
-	if late != nil {
-		select {
-		case r := <-got:
-			return known(r)
-		case <-time.After(h.requestTimeout):
-			go func() { late(<-got) }()
-			return chat.Event{}, errAnswerLate
-		}
-	}
-	r, ok := h.await(id, got)
-	if !ok {
-		return chat.Event{}, errNoAnswer
-	}
-	return known(r)
-}
-
-// known is Claude's reply r, or errUnsupported when it says Claude does not know the request.
-func known(r chat.Event) (chat.Event, error) {
-	switch {
-	case r.Error && UnknownRequest(r.Text):
-		return chat.Event{}, errUnsupported
-	}
-	return r, nil
-}
-
-// UnknownRequest says whether Claude's error text for a control request says it does not know the request.
-func UnknownRequest(text string) bool {
-	return slices.ContainsFunc(unsupportedWords, func(w string) bool { return strings.Contains(text, w) })
-}
-
-// usage asks Claude for the plan's usage and limits and returns its answer. It holds no lock while it waits, so a turn,
-// a send or an approval goes on meanwhile, and nothing of it is logged.
+// usage asks the agent for the plan's usage and limits and returns its answer. It holds no lock while it waits, so a
+// turn, a send or an approval goes on meanwhile, and nothing of it is logged.
 func (h *host) usage() (json.RawMessage, error) {
-	r, err := h.ask(claude.GetUsage, nil)
-	switch {
-	case errors.Is(err, errUnsupported):
-		return nil, errNoUsage
-	case err != nil:
-		return nil, err
-	case r.Error:
-		return nil, errors.New(cmp.Or(r.Text, "Claude did not report its usage"))
-	case len(r.Input) == 0:
-		return nil, errors.New("Claude's usage answer was empty")
-	}
-	return r.Input, nil
+	ctx, cancel := h.waitForReply()
+	defer cancel()
+	return h.conn.Usage(ctx)
 }
 
 // rewindableLocked says why the host cannot rewind to before the user message id now, nil when it can. It needs h.mu.
 func (h *host) rewindableLocked(id string) error {
 	switch {
 	case h.exited:
-		return errExited
+		return h.errExited()
 	case h.holding:
 		return errRestarting
 	case h.rewinding:
 		return errRewinding
 	case h.busyLocked():
-		return errEditDuringTurn
+		return agent.ErrEditDuringTurn
 	case !slices.Contains(h.prompts, id):
-		return errNotInConversation
+		return fmt.Errorf("%s's conversation no longer holds this message", h.agent.Label())
 	}
 	return nil
 }
 
 // previewRewind says what a rewind of the files to before the user message id would change, and changes nothing. That
-// the files cannot be rewound, as Claude says or because one is outside within, is the answer's reason, not an error:
+// the files cannot be rewound, as the agent says or because one is outside within, is the answer's reason, not an error:
 // the conversation may still rewind.
-func (h *host) previewRewind(id, within string) (FileChanges, error) {
+func (h *host) previewRewind(id, within string) (agent.FileChanges, error) {
 	h.mu.Lock()
 	err := h.rewindableLocked(id)
 	h.mu.Unlock()
 	if err != nil {
-		return FileChanges{}, err
+		return agent.FileChanges{}, err
 	}
 	changes, err := h.rewindFiles(id, true)
-	if refused := (*filesRefusal)(nil); errors.As(err, &refused) {
-		return FileChanges{Files: []string{}, Reason: refused.Error()}, nil
-	}
-	if err == nil && within != "" {
+	if err == nil && changes.Reason == "" && within != "" {
 		if out := outside(changes.Files, within); out != "" {
 			changes.Reason = errOutside(out, within).Error()
 		}
@@ -1227,15 +929,43 @@ func (h *host) previewRewind(id, within string) (FileChanges, error) {
 	return changes, err
 }
 
-// rewind takes Claude's conversation back to before the user message id, logs a rewind event and returns the message's
-// text. With within set it first puts back the files Claude's turns edited since, once a dry run shows that every one
-// is inside within. While it runs the host takes no message, so the newest message it names to Claude stays the newest.
-// The rewind is logged only once Claude says the conversation rewound.
+// rewindFiles asks the agent to put back the files its turns edited since before the user message id, or with dryRun
+// only to say what that would change.
+func (h *host) rewindFiles(id string, dryRun bool) (agent.FileChanges, error) {
+	ctx, cancel := h.waitForReply()
+	defer cancel()
+	return h.conn.RewindFiles(ctx, id, dryRun)
+}
+
+// putFilesBack puts back the files the agent's turns edited since before the user message id, once a dry run shows that
+// every one is inside within.
+func (h *host) putFilesBack(id, within string) error {
+	changes, err := h.rewindFiles(id, true)
+	if err != nil {
+		return err
+	}
+	if changes.Reason != "" {
+		return errors.New(changes.Reason)
+	}
+	if out := outside(changes.Files, within); out != "" {
+		return errOutside(out, within)
+	}
+	changes, err = h.rewindFiles(id, false)
+	if err == nil && changes.Reason != "" {
+		err = errors.New(changes.Reason)
+	}
+	return err
+}
+
+// rewind takes the agent's conversation back to before the user message id, logs a rewind event and returns the message's
+// text. With within set it first puts back the files, all of which must be inside within. While it runs the host takes no
+// message, so the newest message it names to the agent stays the newest. The rewind is logged only once the agent says
+// the conversation rewound.
 //
-// A conversation rewind Claude does not answer in time keeps the host rewinding until Claude answers or exits, and is
-// logged when Claude says it rewound then.
+// A conversation rewind the agent does not answer in time keeps the host rewinding until the agent answers or exits, and
+// is logged when the agent says it rewound then.
 func (h *host) rewind(id, within string) (string, error) {
-	h.stdinMu.Lock()
+	h.inputMu.Lock()
 	h.mu.Lock()
 	err := h.rewindableLocked(id)
 	latest := ""
@@ -1243,52 +973,54 @@ func (h *host) rewind(id, within string) (string, error) {
 		h.rewinding, latest = true, h.prompts[len(h.prompts)-1]
 	}
 	h.mu.Unlock()
-	h.stdinMu.Unlock()
+	h.inputMu.Unlock()
 	if err != nil {
 		return "", err
 	}
-	waiting := false
-	defer func() {
-		if !waiting {
-			h.rewound()
-		}
-	}()
 	if within != "" {
-		changes, err := h.rewindFiles(id, true)
-		if err != nil {
-			return "", err
-		}
-		if out := outside(changes.Files, within); out != "" {
-			return "", errOutside(out, within)
-		}
-		if _, err := h.rewindFiles(id, false); errors.Is(err, errNoAnswer) {
-			return "", errFilesUnknown
-		} else if err != nil {
+		if err := h.putFilesBack(id, within); err != nil {
+			h.rewound()
 			return "", err
 		}
 	}
-	prefill, err := h.rewindConversation(id, latest, func(prefill string, err error) {
-		if err == nil {
-			h.logRewind(id)
+	type answer struct {
+		text string
+		err  error
+	}
+	got := make(chan answer, 1)
+	var a answer
+	a.err = h.conn.RewindConversation(agent.Rewind{Message: id, Latest: latest}, func(text string, err error) { got <- answer{text, err} })
+	if a.err == nil {
+		select {
+		case a = <-got:
+		case <-time.After(h.requestTimeout):
+			go func() {
+				defer h.rewound()
+				if a := <-got; a.err == nil {
+					h.logRewind(id)
+				}
+			}()
+			err := fmt.Errorf("%s has not answered yet; the chat updates when it does", h.agent.Label())
+			if within != "" {
+				err = fmt.Errorf("The files were put back. %w", err)
+			}
+			return "", err
 		}
-		h.rewound()
-	})
-	waiting = errors.Is(err, errAnswerLate)
+	}
+	defer h.rewound()
 	switch {
-	case err != nil && within != "" && waiting:
-		return "", fmt.Errorf("The files were put back. %w", err)
-	case err != nil && within != "":
-		return "", fmt.Errorf("The files were put back, but the conversation was not: %w", err)
-	case err != nil:
-		return "", err
+	case a.err != nil && within != "":
+		return "", fmt.Errorf("The files were put back, but the conversation was not: %w", a.err)
+	case a.err != nil:
+		return "", a.err
 	}
 	if err := h.logRewind(id); err != nil {
 		return "", err
 	}
-	return prefill, nil
+	return a.text, nil
 }
 
-// logRewind logs that Claude's conversation went back to before the user message id.
+// logRewind logs that the agent's conversation went back to before the user message id.
 func (h *host) logRewind(id string) error {
 	_, err := h.publish(chat.Event{Kind: chat.KindRewind, ID: id})
 	if err != nil {
@@ -1308,83 +1040,6 @@ func errOutside(file, dir string) error {
 	return fmt.Errorf("The rewind would change %s, which is outside %s, so no file was changed", file, dir)
 }
 
-// rewindFiles asks Claude to put back the files its turns edited since before the user message id, or with dryRun only
-// to say what that would change.
-func (h *host) rewindFiles(id string, dryRun bool) (FileChanges, error) {
-	r, err := h.ask(func(req string) []byte { return claude.RewindFiles(req, id, dryRun) }, nil)
-	if err != nil {
-		return FileChanges{}, err
-	}
-	var a struct {
-		CanRewind    bool     `json:"canRewind"`
-		Error        string   `json:"error"`
-		FilesChanged []string `json:"filesChanged"`
-		Insertions   int      `json:"insertions"`
-		Deletions    int      `json:"deletions"`
-	}
-	_ = json.Unmarshal(r.Input, &a)
-	if r.Error || !a.CanRewind {
-		return FileChanges{}, filesRefused(cmp.Or(r.Text, a.Error))
-	}
-	if a.FilesChanged == nil {
-		a.FilesChanged = []string{}
-	}
-	return FileChanges{Files: a.FilesChanged, Insertions: a.Insertions, Deletions: a.Deletions}, nil
-}
-
-// filesRefusal is Claude saying it cannot rewind the files, in words for the owner.
-type filesRefusal struct{ reason string }
-
-func (r *filesRefusal) Error() string { return r.reason }
-
-// filesRefused is why Claude did not rewind the files. Claude keeps no checkpoint for a thread started without them,
-// nor for a message sent before they were on.
-func filesRefused(reason string) error {
-	if strings.Contains(reason, "File rewinding is not enabled") || strings.Contains(reason, "No file checkpoint found") {
-		return &filesRefusal{errNoCheckpoints.Error()}
-	}
-	return &filesRefusal{cmp.Or(reason, "Claude did not rewind the files")}
-}
-
-// rewindConversation asks Claude to take its conversation back to before the user message id, naming latest as the
-// newest message the host knows of, and returns the message's text. When Claude does not answer in time it returns
-// errAnswerLate, and late gets what Claude answers later.
-func (h *host) rewindConversation(id, latest string, late func(prefill string, err error)) (string, error) {
-	r, err := h.ask(func(req string) []byte { return claude.RewindConversation(req, id, latest) }, func(r chat.Event) {
-		late(h.conversationRewound(r))
-	})
-	if err != nil {
-		return "", err
-	}
-	return h.conversationRewound(r)
-}
-
-// conversationRewound is the message's text when Claude's reply r says the conversation rewound, else why it did not.
-func (h *host) conversationRewound(r chat.Event) (string, error) {
-	if r.Error {
-		return "", errors.New(cmp.Or(r.Text, "Claude did not rewind the conversation"))
-	}
-	var a struct {
-		Rewound     bool   `json:"rewound"`
-		PrefillText string `json:"prefillText"`
-		Reason      string `json:"reason"`
-		Error       string `json:"error"`
-	}
-	_ = json.Unmarshal(r.Input, &a)
-	if a.Rewound {
-		return a.PrefillText, nil
-	}
-	switch a.Reason {
-	case "stale_target", "unseen_later_turn":
-		return "", errStaleRewind
-	case "turn_running":
-		return "", errEditDuringTurn
-	case "target_not_found":
-		return "", errNotInConversation
-	}
-	return "", errors.New(cmp.Or(a.Error, "Claude did not rewind the conversation"))
-}
-
 // outside is the first of files that is not inside dir, "" when every one is. A rewind may bring back a file that is
 // gone, so the check holds for paths that do not exist.
 func outside(files []string, dir string) string {
@@ -1396,25 +1051,8 @@ func outside(files []string, dir string) string {
 	return ""
 }
 
-// replied hands Claude's reply to the control request that waits on it; a reply nothing waits on is dropped.
-func (h *host) replied(e chat.Event) {
-	h.mu.Lock()
-	ch, ok := h.replies[e.ID]
-	delete(h.replies, e.ID)
-	h.mu.Unlock()
-	if ok {
-		ch <- e
-	}
-}
-
-func (h *host) dropReply(id string) {
-	h.mu.Lock()
-	delete(h.replies, id)
-	h.mu.Unlock()
-}
-
-// modeIs logs Claude's permission mode when it is not the one the log holds last. Claude reports the change the host
-// asked for as well as its own, so the one the host logs on Claude's reply is not logged twice.
+// modeIs logs the agent's permission mode when it is not the one the log holds last. The agent reports the change the host
+// asked for as well as its own, so the one the host logs on the agent's reply is not logged twice.
 func (h *host) modeIs(mode string) {
 	h.mu.Lock()
 	if mode == h.mode {
@@ -1438,12 +1076,12 @@ func (h *host) answer(id string, allow bool, message string, given json.RawMessa
 	if len(given) > 0 && !isObject(given) {
 		return errors.New("an answer's input must be a JSON object")
 	}
-	h.stdinMu.Lock()
-	defer h.stdinMu.Unlock()
+	h.inputMu.Lock()
+	defer h.inputMu.Unlock()
 	h.mu.Lock()
 	if h.exited {
 		h.mu.Unlock()
-		return errExited
+		return h.errExited()
 	}
 	if h.holding {
 		h.mu.Unlock()
@@ -1458,16 +1096,14 @@ func (h *host) answer(id string, allow bool, message string, given json.RawMessa
 	if len(given) > 0 {
 		input = given
 	}
-	// claude.Allow panics on input that is not JSON, and a panic here would end the thread's Claude.
+	// Connection.Allow takes only valid JSON, and a refusal after the log would leave the approval answered.
 	if allow && len(input) > 0 && !json.Valid(input) {
 		h.mu.Unlock()
 		return fmt.Errorf("approval %q has input that is not JSON", id)
 	}
 	answer := chat.Event{Kind: chat.KindAnswer, ID: id, Text: "deny"}
-	line := claude.Deny(id, message)
 	if allow {
 		answer.Text, answer.Input = "allow", given
-		line = claude.Allow(id, input)
 	}
 	e, err := h.appendLocked(answer)
 	if err != nil {
@@ -1476,7 +1112,10 @@ func (h *host) answer(id string, allow bool, message string, given json.RawMessa
 	}
 	h.mu.Unlock()
 	h.echoEvent(e)
-	return h.writeLocked(line)
+	if allow {
+		return h.conn.Allow(id, input)
+	}
+	return h.conn.Deny(id, message)
 }
 
 // approvalIndex must be called with h.mu held; it is -1 when no approval id waits.
@@ -1494,9 +1133,9 @@ func isObject(raw json.RawMessage) bool {
 	return json.Unmarshal(raw, &m) == nil && m != nil
 }
 
-// readImages reads each file as an image block's data, refusing one that is too big or not a picture Claude takes.
-func readImages(files []string) ([]claude.Image, error) {
-	images := make([]claude.Image, 0, len(files))
+// readImages reads each file as an image block's data, refusing one that is too big or not a picture an agent takes.
+func readImages(files []string) ([]agent.Image, error) {
+	images := make([]agent.Image, 0, len(files))
 	for _, path := range files {
 		data, err := readLimited(path, MaxImage)
 		if err != nil {
@@ -1506,7 +1145,7 @@ func readImages(files []string) ([]claude.Image, error) {
 		if !imageTypes[mime] {
 			return nil, fmt.Errorf("%s is not a PNG, JPEG, GIF or WebP image", path)
 		}
-		images = append(images, claude.Image{Mime: mime, Data: base64.StdEncoding.EncodeToString(data)})
+		images = append(images, agent.Image{Mime: mime, Data: base64.StdEncoding.EncodeToString(data)})
 	}
 	return images, nil
 }
@@ -1527,7 +1166,7 @@ func readLimited(path string, limit int64) ([]byte, error) {
 	return data, nil
 }
 
-// newMessageID is a random UUID v4, the uuid Claude echoes back when it takes the message in.
+// newMessageID is a random UUID v4, the uuid the agent echoes back when it takes the message in.
 func newMessageID() string {
 	var b [16]byte
 	rand.Read(b[:])
@@ -1605,10 +1244,10 @@ func writeReply(conn net.Conn, id string, err error) error {
 	return writeAnswer(conn, reply{ID: id}, err)
 }
 
-// writeAnswer writes rep, or in its place a refusal with err, which says so when Claude did not know a request.
+// writeAnswer writes rep, or in its place a refusal with err, which says so when the agent did not know a request.
 func writeAnswer(conn net.Conn, rep reply, err error) error {
 	if err != nil {
-		rep = reply{Error: err.Error(), Unsupported: errors.Is(err, errUnsupported) || errors.Is(err, errNoUsage), Approval: errors.Is(err, errApprovalWaits), Restarting: errors.Is(err, errRestarting)}
+		rep = reply{Error: err.Error(), Unsupported: errors.As(err, new(*agent.Unsupported)), Approval: errors.Is(err, errApprovalWaits), Restarting: errors.Is(err, errRestarting)}
 	}
 	rep.OK = err == nil
 	return writeJSON(conn, rep)
@@ -1683,7 +1322,8 @@ func removeStale(path string) error {
 	return os.Remove(path)
 }
 
-func echoLine(e chat.Event) string {
+// echoLine is e as the pane shows it, in the words of the agent name.
+func echoLine(name string, e chat.Event) string {
 	var s string
 	switch e.Kind {
 	case chat.KindInit:
@@ -1691,7 +1331,7 @@ func echoLine(e chat.Event) string {
 	case chat.KindUser:
 		s = "you: " + e.Text
 	case chat.KindMessage:
-		s = "claude: " + e.Text
+		s = name + ": " + e.Text
 	case chat.KindThought:
 		first, _, _ := strings.Cut(strings.TrimSpace(e.Text), "\n")
 		s = "thinking: " + first
@@ -1737,12 +1377,12 @@ func echoLine(e chat.Event) string {
 			s = "task failed: " + e.Text
 		}
 	case chat.KindExit:
-		s = "claude exited"
+		s = name + " exited"
 		switch {
 		case e.Stop == chat.StopRestart:
-			s = "claude stopped for a restart with access " + e.Text
+			s = name + " stopped for a restart with access " + e.Text
 		case e.Stop == chat.StopSettle:
-			s = "claude stopped: the thread settled"
+			s = name + " stopped: the thread settled"
 		case e.Text != "":
 			s += ": " + e.Text
 		}

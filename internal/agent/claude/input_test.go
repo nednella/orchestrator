@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"reflect"
 	"testing"
+
+	"github.com/nednella/orchestrator/internal/agent"
 )
 
 // assertLine checks that got is one JSON line equal to want, key order aside.
@@ -96,10 +98,10 @@ func TestUserMessageCarriesTheID(t *testing.T) {
 }
 
 func TestUserMessageWithImages(t *testing.T) {
-	got := UserMessageWith("abc", "look", []Image{{Mime: "image/png", Data: "QUJD"}})
+	got := UserMessageWith("abc", "look", []agent.Image{{Mime: "image/png", Data: "QUJD"}})
 	assertLine(t, got,
 		`{"type":"user","message":{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"QUJD"}},{"type":"text","text":"look"}]},"parent_tool_use_id":null,"session_id":"default","uuid":"abc"}`)
-	assertLine(t, UserMessageWith("abc", "", []Image{{Mime: "image/png", Data: "QUJD"}}),
+	assertLine(t, UserMessageWith("abc", "", []agent.Image{{Mime: "image/png", Data: "QUJD"}}),
 		`{"type":"user","message":{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"QUJD"}}]},"parent_tool_use_id":null,"session_id":"default","uuid":"abc"}`)
 }
 

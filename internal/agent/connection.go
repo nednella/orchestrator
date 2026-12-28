@@ -1,0 +1,121 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"time"
+
+	"github.com/nednella/orchestrator/internal/chat"
+	"github.com/nednella/orchestrator/internal/thread"
+)
+
+// Connector is what a thread's host needs of an agent.
+type Connector interface {
+	// Name is the agent's key in the registry and its name in the pane's echo, as claude.
+	Name() string
+	// Label is the agent's name in a sentence for the owner, as Claude.
+	Label() string
+	// OrchestratorTool is the name of the tool of the orchestrator server that the agent calls tool, "" for any other tool.
+	OrchestratorTool(tool string) string
+	// Connect starts the agent and returns without waiting on it. An agent that must be asked things before it takes a
+	// message is asked them meanwhile, and the connection holds each Send until then. The end of ctx stops the agent.
+	Connect(ctx context.Context, s Start, h Host) (Connection, error)
+}
+
+// Start is how a run of an agent starts. Echo is the thread's pane.
+type Start struct {
+	Dir       string
+	Argv, Env []string
+	Echo      io.Writer
+	// StopGrace is how long the agent has to exit after SIGTERM before it gets SIGKILL.
+	StopGrace time.Duration
+	// PlanOnly keeps the agent in plan mode: the connection refuses its asks to leave it.
+	PlanOnly bool
+}
+
+// Connection is one run of an agent. Its methods may be called from any goroutine, also while Wait runs.
+//
+// An operation never calls the Host, nor a done, on its caller's goroutine: the caller holds the lock that keeps the
+// chat log and the agent's input in one order.
+//
+// An operation that takes a done has written its request once it returns, and does not wait on the agent. It calls done
+// once: with the agent's reply, or with an error when the agent ends before it replies, also when the request itself was
+// written. When the operation returns an error, done is never called.
+//
+// An operation that takes a ctx waits on the agent's reply until ctx ends.
+//
+// An operation the agent cannot do, or this version of it, fails with an *Unsupported.
+type Connection interface {
+	// Wait reads what the agent writes until it exits and returns its exit error. The Host is called only while Wait runs.
+	Wait() error
+	// Answered reports whether the agent has begun to read its input. A message sent before, to an agent that then
+	// exits, never reached it.
+	Answered() bool
+	// Err is why the agent takes no more input, nil while it does.
+	Err() error
+	// Send gives the agent a message, also while a turn runs.
+	Send(m Message) error
+	// Interrupt stops the turn. queued are the messages the agent has not taken in yet: the Host is told which of them
+	// the agent dropped.
+	Interrupt(queued []string) error
+	// Allow lets the tool of the approval id run, with input, which is valid JSON or empty.
+	Allow(id string, input json.RawMessage) error
+	// Deny refuses the tool of the approval id, for reason.
+	Deny(id, reason string) error
+	// SetAccess changes what the agent may do without asking.
+	SetAccess(a thread.Access, done func(error)) error
+	// SetOptions changes settings such as the effort. The keys are the agent's own: its package makes them, and nothing
+	// else reads them.
+	SetOptions(ctx context.Context, settings map[string]any) error
+	// RewindFiles puts the files the agent's turns edited since before the user message id back, or with dryRun only
+	// says what that would change. Files that cannot be put back are the answer's Reason, not an error.
+	RewindFiles(ctx context.Context, id string, dryRun bool) (FileChanges, error)
+	// RewindConversation takes the conversation back; done gets the text of the message it went back to before.
+	RewindConversation(r Rewind, done func(text string, err error)) error
+	// Usage is the agent's own report of the plan's usage and limits.
+	Usage(ctx context.Context) (json.RawMessage, error)
+}
+
+// Host is what a Connection tells of its agent. The connection makes one call at a time, in the order of what the agent
+// did, also for what an operation causes.
+type Host interface {
+	// Event is an event for the chat: what the agent writes, asks for and runs, its mode, and its turns' ends.
+	Event(e chat.Event)
+	// Taken says that the agent took the message id in.
+	Taken(id string)
+	// Dropped names queued messages that the agent no longer holds after an interrupt.
+	Dropped(ids []string)
+	// Ended says that an agent that had answered writes no more: only its exit follows.
+	Ended()
+}
+
+// Message is a message for the agent. ID is a UUID.
+type Message struct {
+	ID, Text string
+	Images   []Image
+}
+
+// Image is one picture of a message: its media type and its base64 data.
+type Image struct{ Mime, Data string }
+
+// Rewind names the user message a conversation goes back to before, and the latest one the host knows of.
+type Rewind struct{ Message, Latest string }
+
+// FileChanges is what a rewind of the files would change: the files, by absolute path, and the lines it would add and
+// take out. Reason says why the agent cannot rewind them, "" when it can.
+type FileChanges struct {
+	Files      []string `json:"files"`
+	Insertions int      `json:"insertions"`
+	Deletions  int      `json:"deletions"`
+	Reason     string   `json:"reason,omitempty"`
+}
+
+// Unsupported is an agent, or a version of it, that does not know an operation, in words for the owner.
+type Unsupported struct{ Reason string }
+
+func (u *Unsupported) Error() string { return u.Reason }
+
+// ErrEditDuringTurn refuses a rewind while a turn runs.
+var ErrEditDuringTurn = errors.New("Edit when the turn ends")

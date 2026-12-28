@@ -169,7 +169,7 @@ func readAnswer(stdout io.Reader) answer {
 
 func replied(e chat.Event) answer {
 	switch {
-	case e.Error && host.UnknownRequest(e.Text):
+	case e.Error && claude.UnknownRequest(e.Text):
 		return answer{err: fmt.Errorf("the usage probe: %w", host.ErrNoUsage)}
 	case e.Error:
 		return answer{err: fmt.Errorf("the usage probe: %s", cmp.Or(e.Text, "Claude did not report its usage"))}

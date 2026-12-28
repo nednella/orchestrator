@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/prompts"
 )
 
@@ -91,11 +92,8 @@ func UserMessage(text string) []byte {
 	return UserMessageWith("", text, nil)
 }
 
-// Image is one picture of a user turn: its media type and its base64 data.
-type Image struct{ Mime, Data string }
-
 // UserMessageWith is a user turn that carries id, which claude echoes back, and images before the text.
-func UserMessageWith(id, text string, images []Image) []byte {
+func UserMessageWith(id, text string, images []agent.Image) []byte {
 	content := make([]any, 0, len(images)+1)
 	for _, im := range images {
 		content = append(content, imageBlock{Type: "image", Source: imageSource{Type: "base64", MediaType: im.Mime, Data: im.Data}})

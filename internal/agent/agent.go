@@ -31,7 +31,7 @@ type Launch struct {
 // Provider is one agent CLI as orchestrator runs it: the command and environment a thread starts with, and the way its
 // transcripts are read.
 type Provider interface {
-	Name() string
+	Connector
 	Command(l Launch) []string
 	// Env is what the agent needs in its environment besides what every thread gets.
 	Env(l Launch) []string

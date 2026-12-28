@@ -40,6 +40,8 @@ type Provider struct {
 
 func (c Provider) Name() string { return "claude" }
 
+func (c Provider) Label() string { return "Claude" }
+
 func (c Provider) OrchestratorTool(tool string) string {
 	name, ok := strings.CutPrefix(tool, toolPrefix)
 	if !ok {
