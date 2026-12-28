@@ -18,7 +18,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/internal/scoped"
 	"github.com/nednella/orchestrator/desktop/internal/warn"
 	"github.com/nednella/orchestrator/desktop/threads"
-	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/thread"
 	"github.com/nednella/orchestrator/internal/util"
@@ -254,7 +254,7 @@ func (i *Issues) parseIssues(data []byte, proj project.Project) ([]Issue, error)
 		}
 		at, section := proj.Section(labels)
 		action, _ := pickAction(section, "")
-		_, ignored := project.Pick(action, labels, agent.Claude{}.ValidModel)
+		_, ignored := project.Pick(action, labels, claude.Provider{}.ValidModel)
 		if ignored == nil {
 			ignored = []string{}
 		}

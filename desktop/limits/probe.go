@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/environ"
 	"github.com/nednella/orchestrator/internal/host"
@@ -58,7 +58,7 @@ func execIn(ctx context.Context, env []string, dir string, argv []string) (io.Wr
 	}
 	cmd := exec.CommandContext(ctx, program, argv[1:]...)
 	cmd.Dir = dir
-	cmd.Env = agent.ClaudeHeadless.Env(env)
+	cmd.Env = claude.Headless.Env(env)
 	if dir != "" {
 		cmd.Env = append(cmd.Env, "TMPDIR="+dir, "CLAUDE_CODE_TMPDIR="+dir)
 	}

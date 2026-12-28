@@ -26,7 +26,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/prompts"
 )
@@ -664,7 +664,7 @@ func TestSendReachesClaudeAndStreamsBack(t *testing.T) {
 
 func TestClaudeThatDoesNotKnowTheThinkingFlagStartsWithoutIt(t *testing.T) {
 	t.Parallel()
-	h := startHostWith(t, []string{agent.ThinkingDisplay, "summarized"}, "ORC_FAKE_REJECT="+agent.ThinkingDisplay, "ORC_FAKE_REJECT_NAMES="+agent.ThinkingDisplay)
+	h := startHostWith(t, []string{claude.ThinkingDisplay, "summarized"}, "ORC_FAKE_REJECT="+claude.ThinkingDisplay, "ORC_FAKE_REJECT_NAMES="+claude.ThinkingDisplay)
 	events := subscribe(t, h.socket, 0)
 	if err := Send(ctxT(t), h.socket, "hi"); err != nil {
 		t.Fatal(err)
@@ -685,21 +685,21 @@ func TestClaudeThatDoesNotKnowTheThinkingFlagStartsWithoutIt(t *testing.T) {
 			t.Errorf("logged the first start's exit: %+v", e)
 		}
 	}
-	if !slices.Equal(starts, []string{"", agent.ThinkingDisplay}) {
+	if !slices.Equal(starts, []string{"", claude.ThinkingDisplay}) {
 		t.Errorf("starts = %q, want the run's, then one that names the flag left out", starts)
 	}
 	data, _ := os.ReadFile(h.stdin)
 	if n := strings.Count(string(data), `"subtype":"initialize"`); n != 1 || strings.Count(string(data), `"type":"user"`) != 1 {
 		t.Errorf("claude read %d initialize requests and the message %d times:\n%s", n, strings.Count(string(data), `"type":"user"`), data)
 	}
-	if !strings.Contains(h.echo.String(), "claude does not know "+agent.ThinkingDisplay) {
+	if !strings.Contains(h.echo.String(), "claude does not know "+claude.ThinkingDisplay) {
 		t.Errorf("echo = %q", h.echo.String())
 	}
 }
 
 func TestALargeReplayDoesNotBlockClaudesOutput(t *testing.T) {
 	t.Parallel()
-	h := startHostWith(t, []string{agent.ThinkingDisplay, "summarized"}, "ORC_FAKE_REJECT="+agent.ThinkingDisplay, "ORC_FAKE_REJECT_NAMES="+agent.ThinkingDisplay, "ORC_FAKE_REJECT_AFTER=500ms")
+	h := startHostWith(t, []string{claude.ThinkingDisplay, "summarized"}, "ORC_FAKE_REJECT="+claude.ThinkingDisplay, "ORC_FAKE_REJECT_NAMES="+claude.ThinkingDisplay, "ORC_FAKE_REJECT_AFTER=500ms")
 	events := subscribe(t, h.socket, 0)
 	// The first claude reads none of it, so the host gives all of it to the second, which writes each message back
 	// as it reads it: far more than a pipe holds, both ways.
@@ -727,7 +727,7 @@ func TestALargeReplayDoesNotBlockClaudesOutput(t *testing.T) {
 
 func TestAMessageAFailedStartNeverReadIsNotSent(t *testing.T) {
 	t.Parallel()
-	h := startHostWith(t, []string{agent.ThinkingDisplay, "summarized"}, "ORC_FAKE_REJECT="+agent.ThinkingDisplay, "ORC_FAKE_REJECT_NAMES=--model", "ORC_FAKE_REJECT_AFTER=500ms")
+	h := startHostWith(t, []string{claude.ThinkingDisplay, "summarized"}, "ORC_FAKE_REJECT="+claude.ThinkingDisplay, "ORC_FAKE_REJECT_NAMES=--model", "ORC_FAKE_REJECT_AFTER=500ms")
 	if err := Send(ctxT(t), h.socket, "hi"); err != nil {
 		t.Fatal(err)
 	}
@@ -760,8 +760,8 @@ func TestClaudeThatFailsOnAnotherFlagIsNotStartedAgain(t *testing.T) {
 		Log:    filepath.Join(dir, "chat.jsonl"),
 		Socket: filepath.Join(socketDir(t), "h.sock"),
 		Dir:    dir,
-		Argv:   []string{os.Args[0], "-test.run=^TestHelperFakeClaude$", "--", agent.ThinkingDisplay, "summarized"},
-		Env:    append(os.Environ(), "ORC_FAKE_CLAUDE=1", "ORC_FAKE_REJECT="+agent.ThinkingDisplay, "ORC_FAKE_REJECT_NAMES=--model"),
+		Argv:   []string{os.Args[0], "-test.run=^TestHelperFakeClaude$", "--", claude.ThinkingDisplay, "summarized"},
+		Env:    append(os.Environ(), "ORC_FAKE_CLAUDE=1", "ORC_FAKE_REJECT="+claude.ThinkingDisplay, "ORC_FAKE_REJECT_NAMES=--model"),
 		Echo:   &syncBuffer{},
 	}
 	if err := Run(ctxT(t), c); err == nil {
@@ -2122,7 +2122,7 @@ func TestUnsentKeepsTheBody(t *testing.T) {
 
 func TestAMessageAFailedStartNeverReadKeepsItsBody(t *testing.T) {
 	t.Parallel()
-	h := startHostWith(t, []string{agent.ThinkingDisplay, "summarized"}, "ORC_FAKE_REJECT="+agent.ThinkingDisplay, "ORC_FAKE_REJECT_NAMES=--model", "ORC_FAKE_REJECT_AFTER=500ms")
+	h := startHostWith(t, []string{claude.ThinkingDisplay, "summarized"}, "ORC_FAKE_REJECT="+claude.ThinkingDisplay, "ORC_FAKE_REJECT_NAMES=--model", "ORC_FAKE_REJECT_AFTER=500ms")
 	if _, err := SendMessage(ctxT(t), h.socket, Message{Text: "APPLICATION_PROMPT: hi", From: "main/aaaaaaaa", Body: "hi"}); err != nil {
 		t.Fatal(err)
 	}

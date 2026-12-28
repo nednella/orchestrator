@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
-	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/bus"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/host"
@@ -87,7 +87,7 @@ func withConversation(t *testing.T, h *apptest.Harness, id string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	standIn := agent.Claude{ConfigDir: h.ClaudeConfigDir()}.Transcript(folder, "fake-session")
+	standIn := claude.Provider{ConfigDir: h.ClaudeConfigDir()}.Transcript(folder, "fake-session")
 	if err := os.MkdirAll(filepath.Dir(standIn), 0o700); err != nil {
 		t.Fatal(err)
 	}

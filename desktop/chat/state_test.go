@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 	chatlog "github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/thread"
 )
@@ -73,7 +73,7 @@ func recordedLog(t *testing.T) []logged {
 }
 
 func claudeTranscripts() *turn {
-	return newTurn(agent.Claude{ConfigDir: configDir}.Transcript)
+	return newTurn(claude.Provider{ConfigDir: configDir}.Transcript)
 }
 
 func TestStateFollowsTheStream(t *testing.T) {

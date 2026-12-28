@@ -4,14 +4,14 @@ package agents
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/environ"
 )
 
 // Headlesses are the agents the digest can run on, in the order it tries them.
-var Headlesses = []agent.Headless{agent.ClaudeHeadless}
+var Headlesses = []agent.Headless{claude.Headless}
 
 // Registry makes the provider each thread starts with. Dirs are the app's folders the agent may use. Env is the
 // environment the agent is found and told its settings by; the process's when nil.
@@ -22,7 +22,7 @@ type Registry struct {
 
 // Provider is claude.
 func (r Registry) Provider() agent.Provider {
-	return agent.Claude{ConfigDir: claudeConfigDir(r.environ()), Dirs: r.Dirs}
+	return claude.Provider{ConfigDir: claude.ConfigDir(r.environ()), Dirs: r.Dirs}
 }
 
 // CheckInstalled reports a provider whose command is not on the registry's PATH, naming the command.
@@ -39,16 +39,4 @@ func (r Registry) environ() []string {
 		return r.Env
 	}
 	return os.Environ()
-}
-
-// claudeConfigDir is where claude keeps the user's settings in the environment env, "" when there is no home.
-func claudeConfigDir(env []string) string {
-	if dir := environ.Get(env, "CLAUDE_CONFIG_DIR"); dir != "" {
-		return dir
-	}
-	home := environ.Get(env, "HOME")
-	if home == "" {
-		return ""
-	}
-	return filepath.Join(home, ".claude")
 }

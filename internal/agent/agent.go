@@ -59,9 +59,9 @@ type Model struct {
 // modelName keeps a value from being read as a flag when it reaches the agent's command line.
 var modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._\[\]-]*$`)
 
-// checkModel reports a model that models leave out, or an effort the model does not take; with no model, an effort
+// CheckModel reports a model that models leave out, or an effort the model does not take; with no model, an effort
 // that none of them takes, named in the order the models give them. An empty value passes.
-func checkModel(agent string, models []Model, model, effort string) error {
+func CheckModel(agent string, models []Model, model, effort string) error {
 	if model != "" && !modelName.MatchString(model) {
 		return fmt.Errorf("model %q is not a model name", model)
 	}
