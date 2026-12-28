@@ -114,6 +114,8 @@ func agentArgs(tool, input string) ([]string, map[string]string, error) {
 			Title        string `json:"title"`
 			Prompt       string `json:"prompt"`
 			Access       string `json:"access"`
+			Model        string `json:"model"`
+			Effort       string `json:"effort"`
 			Orchestrator bool   `json:"orchestrator"`
 		}
 		if err := decode(input, &in); err != nil {
@@ -123,7 +125,7 @@ func agentArgs(tool, input string) ([]string, map[string]string, error) {
 		if title == "" || prompt == "" {
 			return nil, nil, errors.New("The new thread needs a title and a prompt")
 		}
-		opts := map[string]string{"prompt": prompt, "access": in.Access}
+		opts := map[string]string{"prompt": prompt, "access": in.Access, "model": in.Model, "effort": in.Effort}
 		if in.Orchestrator {
 			opts["orchestrator"] = "1"
 		}
