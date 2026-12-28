@@ -21,25 +21,30 @@ func (m Model) over(base Model) Model {
 
 // Pick chooses the model and effort for a thread. From weakest to strongest: the action's, then the issue's
 // `model:<x>` and `effort:<y>` labels. A label value that valid rejects is skipped, and ignored says why, a sentence
-// per label. A thread for no issue passes an empty action and no labels.
+// per label. The efforts are those of the model picked, so an effort of the action's that it does not take goes. A
+// thread for no issue passes an empty action and no labels.
 func Pick(action Action, labels []string, valid func(model, effort string) error) (m Model, ignored []string) {
-	m = Model{Model: action.Model, Effort: action.Effort}
-	for _, l := range slices.Backward(labels) {
-		var override Model
-		switch {
-		case strings.HasPrefix(l, "model:"):
-			override.Model = strings.TrimPrefix(l, "model:")
-		case strings.HasPrefix(l, "effort:"):
-			override.Effort = strings.TrimPrefix(l, "effort:")
-		default:
+	model, badModels := pickLabel(labels, "model:", func(v string) error { return valid(v, "") })
+	picked := cmp.Or(model, action.Model)
+	effort, badEfforts := pickLabel(labels, "effort:", func(v string) error { return valid(picked, v) })
+	if valid(picked, action.Effort) != nil {
+		action.Effort = ""
+	}
+	return Model{Model: model, Effort: effort}.over(Model{Model: action.Model, Effort: action.Effort}), slices.Concat(badModels, badEfforts)
+}
+
+// pickLabel is the value of the first label with the prefix that valid takes, and why each one it rejects is skipped.
+func pickLabel(labels []string, prefix string, valid func(string) error) (value string, ignored []string) {
+	for _, l := range labels {
+		v, ok := strings.CutPrefix(l, prefix)
+		if !ok {
 			continue
 		}
-		if err := valid(override.Model, override.Effort); err != nil {
+		if err := valid(v); err != nil {
 			ignored = append(ignored, fmt.Sprintf("%s is ignored: %v", l, err))
 			continue
 		}
-		m = override.over(m)
+		value = cmp.Or(value, v)
 	}
-	slices.Reverse(ignored)
-	return m, ignored
+	return value, ignored
 }

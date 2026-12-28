@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nednella/orchestrator/internal/agent/claude"
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/prompts"
 	"github.com/nednella/orchestrator/internal/thread"
 )
@@ -129,7 +129,7 @@ func (a Action) Render(number int, title, branch string) string {
 	return strings.NewReplacer("{n}", strconv.Itoa(number), "{title}", title, "{branch}", branch).Replace(a.Command)
 }
 
-// validateQueue checks the queue settings. An action's model and effort are checked by claude.
+// validateQueue checks the queue settings. An action's model and effort are checked by the agent the model belongs to.
 func (p Project) validateQueue() error {
 	var sections []string
 	for i, s := range p.QueueSections {
@@ -155,7 +155,7 @@ func (p Project) validateQueue() error {
 				return fmt.Errorf("queue_sections.%s: two actions are named %q", s.Name, a.Name)
 			}
 			actions = append(actions, a.Name)
-			if err := (claude.Provider{}).ValidModel(a.Model, a.Effort); err != nil {
+			if err := agents.ValidModel(a.Model, a.Effort); err != nil {
 				return fmt.Errorf("queue_sections.%s.%s: %w", s.Name, a.Name, err)
 			}
 			// Refused rather than ignored: an old chat action would start with write access.

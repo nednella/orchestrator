@@ -37,7 +37,9 @@ type Provider interface {
 	Env(l Launch) []string
 	// Fill sets the model and effort l leaves empty to what the agent's own settings for dir choose.
 	Fill(dir string, l Launch) Launch
-	// Models are the models the agent takes, each with the efforts it takes for it; nil when the agent cannot say.
+	// Models are the models the agent takes, each with the efforts it takes for it; nil when the agent cannot say. Every
+	// agent but the default one starts its models' ids with its name and "/", since two agents may have a model of one
+	// name. ValidModel, Fill and Usage take and give the same ids.
 	Models() []Model
 	// ValidModel reports a model or effort the agent would not accept; an empty value is accepted.
 	ValidModel(model, effort string) error
@@ -57,7 +59,7 @@ type Model struct {
 }
 
 // modelName keeps a value from being read as a flag when it reaches the agent's command line.
-var modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._\[\]-]*$`)
+var modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/\[\]-]*$`)
 
 // CheckModel reports a model that models leave out, or an effort the model does not take; with no model, an effort
 // that none of them takes, named in the order the models give them. An empty value passes.

@@ -18,7 +18,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/internal/scoped"
 	"github.com/nednella/orchestrator/desktop/internal/warn"
 	"github.com/nednella/orchestrator/desktop/threads"
-	"github.com/nednella/orchestrator/internal/agent/claude"
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/thread"
 	"github.com/nednella/orchestrator/internal/util"
@@ -47,7 +47,7 @@ type Issue struct {
 	Author    string        `json:"author"`
 	Assignees []string      `json:"assignees"`
 	Labels    []string      `json:"labels"`
-	Ignored   []string      `json:"ignored"` // why each model: and effort: label claude rejects is skipped
+	Ignored   []string      `json:"ignored"` // why each model: and effort: label the agent rejects is skipped
 	CreatedAt int64         `json:"createdAt"`
 	UpdatedAt int64         `json:"updatedAt"`
 }
@@ -254,7 +254,7 @@ func (i *Issues) parseIssues(data []byte, proj project.Project) ([]Issue, error)
 		}
 		at, section := proj.Section(labels)
 		action, _ := pickAction(section, "")
-		_, ignored := project.Pick(action, labels, claude.Provider{}.ValidModel)
+		_, ignored := project.Pick(action, labels, agents.ValidModel)
 		if ignored == nil {
 			ignored = []string{}
 		}

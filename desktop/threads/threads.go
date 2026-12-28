@@ -2102,8 +2102,7 @@ func titleFromPrompt(prompt string) string {
 // CreateThread starts a thread in the current project as Create does, with the owner's first message sent through the
 // same path and the owner's model, effort and access. A blank title is the first line of the prompt.
 func (s *Threads) CreateThread(title string, o StartOptions) (Thread, error) {
-	p := s.Provider()
-	if err := p.ValidModel(o.Model.Model, o.Model.Effort); err != nil {
+	if err := s.agents.ValidModel(o.Model.Model, o.Model.Effort); err != nil {
 		return Thread{}, err
 	}
 	access, err := thread.ParseAccess(string(o.Access))
@@ -2127,7 +2126,7 @@ var (
 // new_thread_place says: a Read thread briefed to plan the owner's task, delegate it to children with up to the
 // access o.Grant names and review their results. It starts pinned at pin, an order key the front end makes.
 func (s *Threads) CreateOrchestrator(o StartOptions, pin string) (Thread, error) {
-	if err := s.Provider().ValidModel(o.Model.Model, o.Model.Effort); err != nil {
+	if err := s.agents.ValidModel(o.Model.Model, o.Model.Effort); err != nil {
 		return Thread{}, err
 	}
 	if !validPinOrder(pin) {
@@ -2180,12 +2179,14 @@ const (
 // and the owner's model and effort win over the labels' and the action's; a thread that is live or woken keeps its
 // own, and its access.
 func (s *Threads) CreateIssue(proj project.Project, title, text string, issue int, action project.Action, labels []string, handover string, o StartOptions) (view Thread, did IssueStart, err error) {
-	p := s.Provider()
-	if err := p.ValidModel(o.Model.Model, o.Model.Effort); err != nil {
+	picked, _ := project.Pick(action, labels, s.agents.ValidModel)
+	model := project.Model{Model: cmp.Or(o.Model.Model, picked.Model), Effort: o.Model.Effort, Fast: o.Model.Fast}
+	if err := s.agents.ValidModel(model.Model, model.Effort); err != nil {
 		return Thread{}, Kept, err
 	}
-	model, _ := project.Pick(action, labels, p.ValidModel)
-	model = project.Model{Model: cmp.Or(o.Model.Model, model.Model), Effort: cmp.Or(o.Model.Effort, model.Effort), Fast: o.Model.Fast}
+	if model.Effort == "" && s.agents.ValidModel(model.Model, picked.Effort) == nil {
+		model.Effort = picked.Effort
+	}
 	text = FromApp(text)
 	if extra := strings.TrimSpace(o.Prompt); extra != "" {
 		text = strings.TrimSpace(text + " " + extra)
@@ -2399,9 +2400,8 @@ func (s *Threads) CreateChild(ctx context.Context, o ChildOptions) (Thread, erro
 // and its parent's title. It holds childMu, so two delegations at once cannot both pass the limits, and the parent's
 // access cannot change between the check and the start.
 func (s *Threads) startChild(ctx context.Context, o ChildOptions) (Thread, string, error) {
-	p := s.Provider()
 	var err error
-	if err := p.ValidModel(o.Model.Model, o.Model.Effort); err != nil {
+	if err := s.agents.ValidModel(o.Model.Model, o.Model.Effort); err != nil {
 		return Thread{}, "", err
 	}
 	if o.Access == "" {
@@ -2649,7 +2649,7 @@ func (s *Threads) titleOf(id string) string {
 }
 
 // Provider is the provider every thread starts with.
-func (s *Threads) Provider() agent.Provider { return s.agents.Provider() }
+func (s *Threads) Provider() agent.Provider { return s.agents.Default() }
 
 // createForIssue starts a thread for the issue, in place or where placeFor says, unless the project has a live one for
 // it, which it names, or a settled one, which it wakes with the handover and gives text to, and names.

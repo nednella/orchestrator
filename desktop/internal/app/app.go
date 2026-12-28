@@ -246,8 +246,8 @@ func (a *App) lookUpRepos(ctx context.Context) {
 	a.threads.Touch()
 }
 
-// followConfig picks up hand edits to the config file while the app runs, and warns while no thread can start: claude
-// is not installed.
+// followConfig picks up hand edits to the config file while the app runs, and warns while the default agent is not
+// installed, so a thread for which nothing picks another cannot start.
 func (a *App) followConfig(ctx context.Context) {
 	tick := time.NewTicker(a.configTick)
 	defer tick.Stop()
@@ -257,7 +257,7 @@ func (a *App) followConfig(ctx context.Context) {
 			return
 		case <-tick.C:
 		}
-		if err := a.agents.CheckInstalled(a.threads.Provider()); err != nil {
+		if err := a.agents.CheckInstalled(a.agents.Default()); err != nil {
 			a.warn.Report("agent", err.Error())
 		} else {
 			a.warn.Clear("agent")
