@@ -43,11 +43,17 @@ type Provider interface {
 	Models() []Model
 	// ValidModel reports a model or effort the agent would not accept; an empty value is accepted.
 	ValidModel(model, effort string) error
+	// FastSettings and EffortSettings are what Connection.SetOptions gives a running agent to turn its faster mode on or
+	// off and to change its effort.
+	FastSettings(on bool) map[string]any
+	EffortSettings(effort string) map[string]any
 	// Prepare makes what the agent needs before it starts and its command line cannot carry; nothing for most.
 	Prepare(l Launch) error
 	// Transcript is the file the agent writes the conversation to, for an agent started in the folder origin; "" when
 	// it cannot say.
 	Transcript(origin, conversation string) string
+	// TranscriptEffort is what the agent's transcripts call the effort of a thread that runs at effort.
+	TranscriptEffort(effort string) string
 	// Usage reads what the agent's transcripts say it used after the mark's time, from the mark's offsets.
 	Usage(from usage.Mark) usage.Reader
 }

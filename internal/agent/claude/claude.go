@@ -59,15 +59,6 @@ var headless = []string{"-p", "--input-format", "stream-json", "--output-format"
 // not list it in its help, so a claude that does not know it is started again without it.
 const ThinkingDisplay = "--thinking-display"
 
-// WithoutFlag is argv without flag and the value that follows it.
-func WithoutFlag(argv []string, flag string) []string {
-	i := slices.Index(argv, flag)
-	if i < 0 {
-		return argv
-	}
-	return slices.Concat(argv[:i], argv[min(i+2, len(argv)):])
-}
-
 // Ultracode is the effort that runs claude at xhigh with its multi-agent workflow on. claude takes it as a setting, not
 // as an effort, so everywhere else it is an effort like the others.
 const Ultracode = "ultracode"
@@ -80,19 +71,20 @@ func effortArg(effort string) string {
 	return effort
 }
 
-// FastSettings is what a running claude is told to turn its fast mode on or off. Claude takes the setting out to turn
-// it off.
-func FastSettings(on bool) map[string]any {
+// FastSettings takes the setting out to turn fast mode off, as claude asks.
+func (c Provider) FastSettings(on bool) map[string]any {
 	if on {
 		return map[string]any{"fastMode": true}
 	}
 	return map[string]any{"fastMode": nil}
 }
 
-// EffortSettings is what a running claude is told to run at effort.
-func EffortSettings(effort string) map[string]any {
+func (c Provider) EffortSettings(effort string) map[string]any {
 	return map[string]any{"effortLevel": effortArg(effort), "ultracode": effort == Ultracode}
 }
+
+// TranscriptEffort is xhigh for ultracode, which runs at it.
+func (c Provider) TranscriptEffort(effort string) string { return effortArg(effort) }
 
 // Command is claude's command line, run headless for orchestrator host.
 func (c Provider) Command(l agent.Launch) []string {

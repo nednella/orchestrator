@@ -33,7 +33,6 @@ import (
 	"github.com/nednella/orchestrator/desktop/internal/warn"
 	"github.com/nednella/orchestrator/internal/activity"
 	"github.com/nednella/orchestrator/internal/agent"
-	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/atomicfile"
 	"github.com/nednella/orchestrator/internal/bus"
@@ -4216,7 +4215,7 @@ func (s *Threads) withoutRefused(argv []string) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for flag := range s.refused {
-		argv = claude.WithoutFlag(argv, flag)
+		argv = agent.WithoutFlag(argv, flag)
 	}
 	return argv
 }

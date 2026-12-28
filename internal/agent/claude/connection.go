@@ -120,7 +120,7 @@ func (c *connection) refused(flag string) bool {
 func (c *connection) startAgain(flag string) error {
 	c.logf("claude does not know %s; starting it without", flag)
 	c.host.Event(chat.Event{Kind: chat.KindStart, Text: flag})
-	c.start.Argv = WithoutFlag(c.start.Argv, flag)
+	c.start.Argv = agent.WithoutFlag(c.start.Argv, flag)
 	process, err := agent.StartProcess(c.ctx, c.start)
 	if err != nil {
 		return err

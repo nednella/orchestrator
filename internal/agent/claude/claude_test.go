@@ -66,27 +66,16 @@ func TestLiveSettings(t *testing.T) {
 		got  map[string]any
 		want string
 	}{
-		{"fast on", FastSettings(true), `{"fastMode":true}`},
-		{"fast off takes the setting out", FastSettings(false), `{"fastMode":null}`},
-		{"ultracode", EffortSettings(Ultracode), `{"effortLevel":"xhigh","ultracode":true}`},
-		{"an effort turns ultracode off", EffortSettings("high"), `{"effortLevel":"high","ultracode":false}`},
+		{"fast on", Provider{}.FastSettings(true), `{"fastMode":true}`},
+		{"fast off takes the setting out", Provider{}.FastSettings(false), `{"fastMode":null}`},
+		{"ultracode", Provider{}.EffortSettings(Ultracode), `{"effortLevel":"xhigh","ultracode":true}`},
+		{"an effort turns ultracode off", Provider{}.EffortSettings("high"), `{"effortLevel":"high","ultracode":false}`},
 	}
 	for _, tt := range tests {
 		got, _ := json.Marshal(tt.got)
 		if string(got) != tt.want {
 			t.Errorf("%s: %s, want %s", tt.name, got, tt.want)
 		}
-	}
-}
-
-func TestWithoutFlagDropsItsValue(t *testing.T) {
-	argv := Provider{}.Command(agent.Launch{})
-	got := WithoutFlag(argv, ThinkingDisplay)
-	if slices.Contains(got, ThinkingDisplay) || slices.Contains(got, "summarized") || len(got) != len(argv)-2 {
-		t.Errorf("WithoutFlag = %q", got)
-	}
-	if got := WithoutFlag([]string{"claude", "-p"}, ThinkingDisplay); !slices.Equal(got, []string{"claude", "-p"}) {
-		t.Errorf("without the flag, argv = %q", got)
 	}
 }
 
