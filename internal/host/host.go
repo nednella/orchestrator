@@ -492,10 +492,11 @@ func (h *host) handleLine(line []byte) {
 // thread that writes may run, it runs once Claude reports a mode other than plan, so a Read thread asks the owner for
 // them. Only the tools orchestrator serves are answered so, never another tool of a server that is also named orchestrator.
 func (h *host) allowsOrchestratorTool(tool string) bool {
-	if slices.Contains(mcp.ReadNames(), tool) {
+	name := claude.Provider{}.OrchestratorTool(tool)
+	if slices.Contains(mcp.ReadNames(), name) {
 		return true
 	}
-	if !slices.Contains(mcp.ClaudeNames(), tool) {
+	if !slices.Contains(mcp.Names(), name) {
 		return false
 	}
 	h.mu.Lock()

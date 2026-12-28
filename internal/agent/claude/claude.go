@@ -28,6 +28,9 @@ const browserTool = "Bash(agent-browser:*)"
 // may take.
 const toolTimeout = "3700000"
 
+// toolPrefix starts the name claude gives each tool of the orchestrator server.
+const toolPrefix = "mcp__" + mcp.Server + "__"
+
 // Provider runs Claude Code. ConfigDir holds the user's own settings.json and the transcripts. Dirs are the app's own
 // folders, which the agent may use without asking, so a fresh claude install does not prompt for them.
 type Provider struct {
@@ -36,6 +39,14 @@ type Provider struct {
 }
 
 func (c Provider) Name() string { return "claude" }
+
+func (c Provider) OrchestratorTool(tool string) string {
+	name, ok := strings.CutPrefix(tool, toolPrefix)
+	if !ok {
+		return ""
+	}
+	return name
+}
 
 // headless makes claude read user messages as stream-json on stdin and write its turns as stream-json on stdout,
 // partial messages too, echo each user message back when claude takes it in, and ask for each permission with a control request on stdout.
@@ -109,11 +120,14 @@ func (c Provider) Command(l agent.Launch) []string {
 	}
 	if l.MCPConfig != "" {
 		argv = append(argv, "--mcp-config", l.MCPConfig)
-		orchestrator := mcp.ClaudeNames()
+		orchestrator := mcp.Names()
 		if l.Access == thread.Read {
 			orchestrator = mcp.ReadNames()
 		}
-		allowed = append(slices.Clip(allowed), orchestrator...)
+		allowed = slices.Clone(allowed)
+		for _, name := range orchestrator {
+			allowed = append(allowed, toolPrefix+name)
+		}
 	}
 	argv = append(argv, "--permission-mode", PermissionMode(l.Access), "--allowedTools", strings.Join(allowed, ","))
 	if l.Prompt != "" {

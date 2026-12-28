@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/mcp"
 	"github.com/nednella/orchestrator/internal/prompts"
 	"github.com/nednella/orchestrator/internal/thread"
 )
@@ -232,6 +233,23 @@ func TestMCPConfigFlag(t *testing.T) {
 	argv := Provider{}.Command(agent.Launch{})
 	if slices.Contains(argv, "--mcp-config") || strings.Contains(strings.Join(argv, " "), "mcp__orchestrator__") {
 		t.Errorf("without a config: argv = %q", argv)
+	}
+}
+
+func TestOrchestratorToolIsNamedForTheServer(t *testing.T) {
+	names := mcp.Names()
+	if len(names) == 0 {
+		t.Fatal("no tool names")
+	}
+	for _, name := range names {
+		if got := (Provider{}).OrchestratorTool("mcp__orchestrator__" + name); got != name {
+			t.Errorf("OrchestratorTool(mcp__orchestrator__%s) = %q", name, got)
+		}
+	}
+	for _, tool := range []string{"Bash", "show", "mcp__other__show"} {
+		if got := (Provider{}).OrchestratorTool(tool); got != "" {
+			t.Errorf("OrchestratorTool(%q) = %q, want none", tool, got)
+		}
 	}
 }
 
