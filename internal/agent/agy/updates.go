@@ -1,0 +1,130 @@
+package agy
+
+import (
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/nednella/orchestrator/internal/chat"
+)
+
+// update is a session/update: a piece of a reply, a tool call or its progress, or news of the session.
+type update struct {
+	Kind      string `json:"sessionUpdate"`
+	MessageID string `json:"messageId"`
+	Commands  []struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		Input       struct {
+			Hint string `json:"hint"`
+		} `json:"input"`
+	} `json:"availableCommands"`
+	toolCall
+}
+
+func (c *connection) update(params json.RawMessage) {
+	var p struct {
+		Update update `json:"update"`
+	}
+	if err := json.Unmarshal(params, &p); err != nil {
+		c.logf("agy sent an update that cannot be read: %v", err)
+		return
+	}
+	switch u := p.Update; u.Kind {
+	case "agent_message_chunk":
+		c.chunk(chat.KindMessage, u)
+	case "agent_thought_chunk":
+		c.chunk(chat.KindThought, u)
+	case "tool_call", "tool_call_update":
+		c.progress(u.toolCall)
+	case "usage_update":
+		c.closeText()
+		c.rest(true)
+		return
+	case "available_commands_update":
+		c.tellCommands(u)
+		return
+	default:
+		return
+	}
+	c.worked = true
+	c.rest(false)
+	c.flush()
+}
+
+// text is a block of a reply or of thinking that agy still writes. It is shown once it holds more than white space.
+type text struct {
+	kind  chat.Kind
+	id    string
+	body  strings.Builder
+	shown bool
+}
+
+func (c *connection) chunk(kind chat.Kind, u update) {
+	var content struct {
+		Text string `json:"text"`
+	}
+	_ = json.Unmarshal(u.Content, &content)
+	if c.text == nil || c.text.kind != kind || c.text.id != u.MessageID {
+		c.closeText()
+		c.text = &text{kind: kind, id: u.MessageID}
+	}
+	t, piece := c.text, content.Text
+	t.body.WriteString(piece)
+	if !t.shown {
+		piece = strings.TrimLeft(t.body.String(), "\n")
+		if strings.TrimSpace(piece) == "" {
+			return
+		}
+		t.shown = true
+	}
+	live := chat.KindDelta
+	if kind == chat.KindThought {
+		live = chat.KindThinking
+	}
+	c.emit(chat.Event{Kind: live, ID: t.id, Text: piece})
+}
+
+// closeText ends the block agy wrote last, since agy does not say where one ends.
+func (c *connection) closeText() {
+	t := c.text
+	c.text = nil
+	if t == nil || !t.shown {
+		return
+	}
+	e := chat.Event{Kind: t.kind, ID: t.id, Text: strings.Trim(t.body.String(), "\n")}
+	if t.kind == chat.KindMessage {
+		e.UUID = stepUUID(t.id)
+	}
+	c.emit(e)
+}
+
+// stepUUID is the uuid of agy's message step-<n>: its last 12 digits are n in hexadecimal. It is "" for any other id.
+func stepUUID(id string) string {
+	step, ok := strings.CutPrefix(id, "step-")
+	n, err := strconv.ParseUint(step, 10, 48)
+	if !ok || err != nil {
+		return ""
+	}
+	return fmt.Sprintf("00000000-0000-4000-8000-%012x", n)
+}
+
+// tellCommands tells of agy's slash commands, which it lists again unchanged.
+func (c *connection) tellCommands(u update) {
+	type command struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		Hint        string `json:"argumentHint"`
+	}
+	commands := []command{}
+	for _, a := range u.Commands {
+		commands = append(commands, command{a.Name, a.Description, a.Input.Hint})
+	}
+	list := encode(commands)
+	if string(list) == c.commands {
+		return
+	}
+	c.commands = string(list)
+	c.host.Event(chat.Event{Kind: chat.KindCommands, Input: list})
+}

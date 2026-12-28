@@ -62,13 +62,26 @@ func TestTheDefaultAgent(t *testing.T) {
 }
 
 func TestConnector(t *testing.T) {
-	for _, name := range []string{"", "claude"} {
-		if c, err := Connector(name); err != nil || c.Name() != "claude" {
-			t.Errorf("Connector(%q) = %v, %v, want claude", name, c, err)
+	for name, want := range map[string]string{"": "claude", "claude": "claude", "agy": "agy"} {
+		if c, err := Connector(name); err != nil || c.Name() != want {
+			t.Errorf("Connector(%q) = %v, %v, want %s", name, c, err, want)
 		}
 	}
 	if c, err := Connector("other"); err == nil {
 		t.Errorf("Connector(other) = %v, want an error", c)
+	}
+}
+
+func TestTheAppDoesNotOfferAgy(t *testing.T) {
+	r := New(nil, nil)
+	if p, err := r.Named("agy"); err == nil {
+		t.Errorf("Named(agy) = %v, want an error", p)
+	}
+	if err := r.ValidModel("agy/gemini-4-neon", ""); err == nil {
+		t.Error("ValidModel takes a model of agy")
+	}
+	if got := r.Programs(); !slices.Equal(got, []string{"claude"}) {
+		t.Errorf("Programs() = %q, want claude alone", got)
 	}
 }
 

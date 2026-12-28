@@ -33,6 +33,7 @@ func TestPromptsKeepTheirText(t *testing.T) {
 		{"pr update", PRUpdate(12, "{url}", PRNews{Comments: 2, Head: "{head}", FailedChecks: []string{"{names}"}, Conflict: true}), "8c26dfb224660d6d9e12bbf3c723c0736eff89a1182081ded68fff5467e1d72b"},
 		{"pr update of one comment", PRUpdate(12, "{url}", PRNews{Comments: 1}), "c7f9fd33499507b0f78726089179edfc11cd91308880c5fc56ce9d650ac964ae"},
 		{"denied without reason", DeniedWithoutReason(), "589c34db5ffac761f6d79cf17be4d888c8857cd2ebaff301343a4b4c863f132e"},
+		{"read refused", ReadRefused(), "96c659ea8a81fb33f460b9132577ca74176d43a24d659ab6eba69c2e568cde56"},
 		{"child done", ChildDone("{title}", "{id}", "{outcome}", "{result}", "", false), "ffb409488534b8efa4f2ff1cc348fe9b1f2931242082a4f95e37ad445865429a"},
 		{"child later", ChildDone("{title}", "{id}", "{outcome}", "{result}", "", true), "15bd641bbdaa4ae24ad04deb33cbcbaa0936ca7725666162af5c019af5793711"},
 		{"media notes", MediaNotes("{id}", []Shown{{"image", "{caption}", "{file}"}, {"text", "", ""}}), "49a2a710e1f613a96c98d313cd3cececb20eb20ab0843b54f1e9e554344944d7"},

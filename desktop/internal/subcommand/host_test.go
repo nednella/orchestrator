@@ -92,3 +92,19 @@ func TestHostRefusesAnAgentItDoesNotKnow(t *testing.T) {
 		t.Error("the host logged a run of an agent it does not know")
 	}
 }
+
+func TestHostGivesTheAgentItsLaunchFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	launch, config := filepath.Join(dir, "launch.json"), filepath.Join(dir, "gone.json")
+	if err := os.WriteFile(launch, []byte(`{"mcpConfig":"`+config+`"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := newRootCmd(nil)
+	root.SetArgs([]string{"host", "--log", filepath.Join(dir, "chat.jsonl"), "--socket", filepath.Join(dir, "s"), "--provider", "agy", "--launch", launch, "--", "true"})
+	if err := root.Execute(); err == nil || !strings.Contains(err.Error(), config) {
+		t.Errorf("host --launch = %v, want the agent's refusal of the config the file names", err)
+	}
+}

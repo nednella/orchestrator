@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/agy"
 	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/environ"
 )
@@ -14,8 +15,14 @@ import (
 // Headlesses are the agents the digest can run on, in the order it tries them.
 var Headlesses = []agent.Headless{claude.Headless}
 
-// Connector is the agent named name, for a thread's host.
-func Connector(name string) (agent.Connector, error) { return New(nil, nil).Named(name) }
+// Connector is the agent named name, for a thread's host. The host can run agy, which the Registry leaves out: it has no
+// agent.Provider yet, so the app offers none of its models and starts no thread on it.
+func Connector(name string) (agent.Connector, error) {
+	if connector := (agy.Provider{}); name == connector.Name() {
+		return connector, nil
+	}
+	return New(nil, nil).Named(name)
+}
 
 // ValidModel reports a model that no agent takes, or an effort its agent does not take.
 func ValidModel(model, effort string) error { return New(nil, nil).ValidModel(model, effort) }
