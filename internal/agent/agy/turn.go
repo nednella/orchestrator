@@ -10,6 +10,7 @@ import (
 
 	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/chat"
+	"github.com/nednella/orchestrator/internal/prompts"
 )
 
 const (
@@ -23,10 +24,12 @@ const (
 	busyTries = 50
 )
 
+const whyCancelled = "Antigravity cancelled the turn"
+
 var errImages = errors.New("Antigravity takes at most 30 MB of images in one message")
 
-// turn is what the connection knows of agy's turn. agy answers a prompt when it ends its work or when a newer prompt
-// joins it, so the turn ends with the answer to the newest prompt.
+// turn is what the connection knows of agy's turn. agy answers a prompt when it ends its work or when another prompt
+// joins it, so the turn ends with the answer that leaves no prompt open.
 type turn struct {
 	// prompts are the ones agy has not answered, oldest first.
 	prompts []*prompt
@@ -45,6 +48,8 @@ type turn struct {
 	// own is set while agy works with no prompt open, as when a daemon of its own ended.
 	own         bool
 	interrupted bool
+	// overtaken is the message that was joining when the turn was stopped, which has the next turn. agy may cancel it too.
+	overtaken *prompt
 	// timer ends a turn that agy does not end itself.
 	timer *time.Timer
 }
@@ -101,9 +106,10 @@ func (c *connection) openOwnTurn() {
 	}
 }
 
-// canPrompt reports whether agy takes a prompt now. It refuses one while an approval waits.
+// canPrompt reports whether agy takes a prompt now. It refuses one while an approval waits, and takes several that join
+// at once in any order, so one joins at a time.
 func (c *connection) canPrompt() bool {
-	return c.ready && !c.busy && !c.interrupted && len(c.asks) == 0 && (len(c.prompts) == 0 || c.worked)
+	return c.ready && !c.busy && !c.interrupted && len(c.asks) == 0 && (len(c.prompts) == 0 || len(c.prompts) == 1 && c.worked)
 }
 
 // flush sends what waits: the reasons of denials first, which wait for the answer to an open prompt that a denial ends.
@@ -126,20 +132,20 @@ func (c *connection) prompt(p *prompt) {
 	c.prompts = append(c.prompts, p)
 	if len(c.prompts) == 1 {
 		c.worked, c.own = false, false
-		c.taken()
+		c.taken(p)
 	}
 	c.call("session/prompt", map[string]any{"sessionId": c.session, "prompt": p.blocks}, func(r result, err error) { c.responded(p, r, err) })
 	c.rest(false)
 }
 
-// taken tells the host that agy has the oldest open prompt.
-func (c *connection) taken() {
-	if id := c.prompts[0].id; id != "" {
-		c.host.Taken(id)
+// taken tells the host that agy has p.
+func (c *connection) taken(p *prompt) {
+	if p.id != "" {
+		c.host.Taken(p.id)
 	}
 }
 
-// responded handles agy's answer to p. The answer to any but the newest prompt says that agy took the next one in.
+// responded handles agy's answer to p. While another prompt is open, it says that agy took that one in.
 func (c *connection) responded(p *prompt, r result, err error) {
 	at := slices.Index(c.prompts, p)
 	if at < 0 || c.ended || c.ctx.Err() != nil {
@@ -149,38 +155,50 @@ func (c *connection) responded(p *prompt, r result, err error) {
 		c.again(p, at)
 		return
 	}
-	newest := at == len(c.prompts)-1
-	if newest && err != nil && at > 0 {
+	refused := err != nil && at > 0
+	c.prompts = slices.Delete(c.prompts, at, at+1)
+	if refused {
 		c.logf("agy refused a message: %v", err)
-		c.prompts = c.prompts[:at]
 		c.host.Dropped([]string{p.id})
+		c.flush()
 		return
 	}
 	c.closeText()
-	for range at {
-		c.prompts = c.prompts[1:]
-		c.taken()
+	why, failed := outcome(r, err)
+	if p == c.overtaken && why == whyCancelled {
+		// agy keeps the message in the conversation, so it is not sent again.
+		p.blocks = []block{{Type: "text", Text: prompts.StoppedOver()}}
+		c.overtaken = nil
+		c.openOwnTurn()
+		c.held = slices.Insert(c.held, 0, p)
+		c.flush()
+		return
 	}
-	c.prompts = c.prompts[1:]
-	if !newest {
+	c.taken(p)
+	if len(c.prompts) > 0 {
 		if err != nil {
 			c.logf("agy answered an earlier message: %v", err)
 		}
-		c.taken()
+		if c.prompts[0] == c.overtaken {
+			c.endTurn("", true)
+		}
+		c.taken(c.prompts[0])
 		c.rest(false)
+		c.flush()
 		return
 	}
-	why, failed := outcome(r, err)
 	if c.interrupted {
 		why, failed = "", true
 	}
 	c.over(why, failed)
 }
 
-// busy reports whether agy refused a prompt because it waits on an answer, also on one it was just given.
+// busy reports whether agy refused a prompt because it waits on an answer, also on one it was just given, or because it
+// is still stopping.
 func busy(err error) bool {
 	var refused *rpcError
-	return errors.As(err, &refused) && refused.Code == codeBusy && strings.Contains(refused.Message, "waiting for a permission or question answer")
+	return errors.As(err, &refused) && refused.Code == codeBusy &&
+		(strings.Contains(refused.Message, "waiting for a permission or question answer") || strings.Contains(refused.Message, "is being cancelled"))
 }
 
 // again sends p, which is open at at, a little later.
@@ -212,7 +230,7 @@ func outcome(r result, err error) (why string, failed bool) {
 	case "end_turn":
 		return "", false
 	case "cancelled":
-		return "Antigravity cancelled the turn", true
+		return whyCancelled, true
 	case "refusal":
 		return "Antigravity refused to go on. The plan's limit may be used up: `agy usage` shows it", true
 	case "max_tokens":
@@ -256,8 +274,8 @@ func (c *connection) endTurn(why string, failed bool) {
 	c.withdraw(func(*ask) bool { return true })
 	c.endAgents(failed)
 	c.leaveBehind(c.interrupted)
-	c.prompts, c.reasons = nil, nil
-	c.own, c.interrupted, c.halted, c.refusals = false, false, false, 0
+	c.reasons = nil
+	c.worked, c.own, c.interrupted, c.halted, c.refusals = false, false, false, false, 0
 	c.host.Event(chat.Event{Kind: chat.KindTurnEnd, Error: failed, Text: why})
 	c.flush()
 }
@@ -279,6 +297,10 @@ func (c *connection) Interrupt(queued []string) error {
 		}
 		if !c.turnOpen() {
 			return
+		}
+		c.overtaken = nil
+		if len(c.prompts) > 1 && c.prompts[1].id != "" {
+			c.overtaken = c.prompts[1]
 		}
 		c.cancel()
 		if len(c.prompts) == 0 {
@@ -372,8 +394,8 @@ func (c *connection) rested() {
 
 // takeAll takes every open prompt as answered.
 func (c *connection) takeAll() {
-	for range c.prompts {
-		c.taken()
-		c.prompts = c.prompts[1:]
+	for _, p := range c.prompts {
+		c.taken(p)
 	}
+	c.prompts = nil
 }

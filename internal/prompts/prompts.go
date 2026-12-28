@@ -50,6 +50,8 @@ var (
 	orchestrator string
 	//go:embed plan-only.md
 	planOnly string
+	//go:embed stopped-over.md
+	stoppedOver string
 	//go:embed read-refused.md
 	readRefused string
 	//go:embed delegated.md
@@ -168,6 +170,9 @@ func PlanOnly() string { return body(planOnly) }
 
 // ReadRefused is why a Read thread's edit is refused, for an agent whose own plan mode does not refuse it.
 func ReadRefused() string { return body(readRefused) }
+
+// StoppedOver asks the agent to take up the message that it had just been given when a stop ended its turn.
+func StoppedOver() string { return body(stoppedOver) }
 
 // Delegated is the first message of a child thread: the task that the thread called parent gave it.
 func Delegated(parent, task string) string {
