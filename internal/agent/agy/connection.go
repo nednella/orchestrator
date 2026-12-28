@@ -49,6 +49,7 @@ type connection struct {
 	home    string
 	session string
 	model   string
+	effort  string
 	access  thread.Access
 	// changing is the change of the access that waits on agy's answer, nil for none.
 	changing *accessChange

@@ -621,21 +621,18 @@ func keptFrom(id thread.Identity, rec thread.Record) thread.Identity {
 	return id
 }
 
-// forkAtOf is the reply the fork's chat was cut at, from the thread's record. It needs mu.
-func (s *Threads) forkAtOf(id string) string {
+// recordOf is the record of the thread, live or settled. It needs mu.
+func (s *Threads) recordOf(id string) thread.Record {
 	if e, ok := s.ended[id]; ok {
-		return e.rec.ForkAt
+		return e.rec
 	}
-	return s.records[id].ForkAt
+	return s.records[id]
 }
 
 // startsOf are when the thread first started and when it last started, its first start or its latest wake, as its
 // state file holds them, else when its tmux session started. It needs mu.
 func (s *Threads) startsOf(id string, in term.Info) (created, woke time.Time) {
-	rec := s.records[id]
-	if e, ok := s.ended[id]; ok {
-		rec = e.rec
-	}
+	rec := s.recordOf(id)
 	created, woke = in.Created, in.Created
 	if rec.Created > 0 {
 		created = time.UnixMilli(rec.Created)
@@ -1859,11 +1856,12 @@ func (s *Threads) list() []Thread {
 		id := ss.Name.String()
 		issue, _ := strconv.Atoi(in.Issue)
 		created, _ := s.startsOf(id, in)
+		rec := s.recordOf(id)
 		view := Thread{
 			ID: id, Project: ss.Name.Project, N: ss.N, Title: cmp.Or(in.Title, defaultTitle), Agent: s.agentOf(in.Provider),
 			State: ss.State, Detail: ss.Detail, StartQueue: []string{}, FirstFiles: []string{},
-			CreatedAt: created.UnixMilli(), Issue: issue, Access: in.Access, Action: in.Action, ForkOf: in.Fork, Side: in.Side, Grant: in.Grant, Parent: in.Parent, Model: in.Model, Effort: in.Effort, Fast: in.Fast, Evidence: s.evidence.Count(id), Browser: s.browsers.Has(id),
-			ForkAt: s.forkAtOf(id),
+			CreatedAt: created.UnixMilli(), Issue: issue, Access: in.Access, Action: in.Action, ForkOf: in.Fork, Side: in.Side, Grant: in.Grant, Parent: in.Parent, Model: in.Model, Effort: cmp.Or(in.Effort, rec.AgentEffort), Fast: in.Fast, Evidence: s.evidence.Count(id), Browser: s.browsers.Has(id),
+			ForkAt: rec.ForkAt,
 		}
 		if !ss.At.IsZero() {
 			view.LastEventAt = ss.At.UnixMilli()
@@ -3008,14 +3006,16 @@ func modelOf(in term.Info) project.Model {
 	return project.Model{Model: in.Model, Effort: in.Effort, Fast: in.Fast}
 }
 
-// fill sets what model leaves unset from the agent's own settings, skipping a value the agent would not accept.
+// fill sets what model leaves unset from the agent's own settings, skipping a value the agent would not accept. An
+// effort the model does not take is left out, as one picked before the agent's models changed.
 func fill(p agent.Provider, dir string, model project.Model) project.Model {
 	l := p.Fill(dir, agent.Launch{Model: model.Model, Effort: model.Effort})
 	if p.ValidModel(l.Model, "") == nil {
 		model.Model = l.Model
 	}
-	if validEffort(p, model.Model, l.Effort) == nil {
-		model.Effort = l.Effort
+	model.Effort = l.Effort
+	if validEffort(p, model.Model, l.Effort) != nil {
+		model.Effort = ""
 	}
 	return model
 }

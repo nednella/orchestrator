@@ -17,6 +17,7 @@ type Event struct {
 	Conversation     string    // the agent's id for its conversation
 	Transcript       string    // the file the agent writes its conversation to
 	Model            string    // the model the agent says it runs, for an agent whose transcript names none
+	Effort           string    // the effort the agent says it runs at, "" when it does not say
 	Asks             bool      // a Stop whose reply ends in a question to the owner
 	At               time.Time // when it happened; zero for now
 	Seq              int64     // the seq of the chat log entry it comes from, 0 for none
@@ -58,10 +59,10 @@ func Apply(name string, prev Record, ev Event, now time.Time) Record {
 	if ev.Name == Init {
 		prev.At, prev.Cwd = now, cmp.Or(ev.Cwd, prev.Cwd)
 		prev.Conversation, prev.Transcript = cmp.Or(ev.Conversation, prev.Conversation), cmp.Or(ev.Transcript, prev.Transcript)
-		prev.AgentModel, prev.Observed = cmp.Or(ev.Model, prev.AgentModel), max(prev.Observed, ev.Seq)
+		prev.AgentModel, prev.AgentEffort, prev.Observed = cmp.Or(ev.Model, prev.AgentModel), ev.Effort, max(prev.Observed, ev.Seq)
 		return prev
 	}
-	rec := Record{Thread: name, State: Next(prev.State, ev), Event: ev.Name, At: now, Detail: ev.Detail, Notify: ev.NotificationType, Cwd: cmp.Or(ev.Cwd, prev.Cwd), Conversation: cmp.Or(ev.Conversation, prev.Conversation), Transcript: cmp.Or(ev.Transcript, prev.Transcript), AgentModel: cmp.Or(ev.Model, prev.AgentModel), Changes: prev.Changes, Identity: prev.Identity, Observed: max(prev.Observed, ev.Seq)}
+	rec := Record{Thread: name, State: Next(prev.State, ev), Event: ev.Name, At: now, Detail: ev.Detail, Notify: ev.NotificationType, Cwd: cmp.Or(ev.Cwd, prev.Cwd), Conversation: cmp.Or(ev.Conversation, prev.Conversation), Transcript: cmp.Or(ev.Transcript, prev.Transcript), AgentModel: cmp.Or(ev.Model, prev.AgentModel), AgentEffort: prev.AgentEffort, Changes: prev.Changes, Identity: prev.Identity, Observed: max(prev.Observed, ev.Seq)}
 	// A record with no changes, the first or one saved before records kept them, starts its timeline here.
 	if rec.State != prev.State || len(prev.Changes) == 0 {
 		rec.Changes = AddChange(prev.Changes, Change{State: rec.State, At: now.UnixMilli()})
