@@ -92,6 +92,11 @@ func TestOrchestratorKeepsItsRoleAtAWakeAndARestart(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	o := orchestrator(t, h)
+	// The stand-in names a conversation of its own once it takes the first message, and would replace the one below.
+	eventually(t, "the stand-in's own conversation", func() bool {
+		rec, _ := bus.ReadState(h.State, o.ID)
+		return rec.Conversation == "fake-session"
+	})
 	withConversation(t, h, o.ID)
 
 	fresh := h.Restart(t)
