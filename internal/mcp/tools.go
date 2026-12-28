@@ -8,6 +8,8 @@ import (
 
 const (
 	threadField = `{"type":"string","description":"The thread's id."}`
+	modelField  = `{"type":"string","description":"The model's id: opus, or for a model of another agent the agent's name first, as agy/gemini-4-neon. Give ? to start nothing and get an error that lists every id. Default: the owner's default model, not yours."}`
+	effortField = `{"type":"string","description":"The model's level of effort, as low or high. Each model has its own levels, and a wrong one gives an error that lists them. Default: the owner's setting, else the model's own."}`
 	noExtra     = `"additionalProperties":false`
 )
 
@@ -38,8 +40,8 @@ func specs() []spec {
 			"task":{"type":"string","description":"What the child must do."},
 			"title":{"type":"string","description":"The child's title."},
 			"access":{"type":"string","enum":["read","supervised","full"],"description":"The child's access; never more than yours. Default: yours."},
-			"model":{"type":"string","description":"The child's model."},
-			"effort":{"type":"string","description":"The child's effort."},
+			"model":` + modelField + `,
+			"effort":` + effortField + `,
 			"project":{"type":"string","description":"A project's name or key. Default: yours. In another project, folder is its folder and worktree starts from its default branch."},
 			"where":{"type":"string","enum":["folder","worktree","issue"],"description":"Where the child works. Default: folder for a read child, worktree for the others."},
 			"issue":{"type":"integer","description":"The issue number; needed with where issue."}
@@ -76,6 +78,8 @@ func specs() []spec {
 			"title":{"type":"string","description":"A short title."},
 			"prompt":{"type":"string","description":"The new thread's first message, at most 6 KB."},
 			"access":{"type":"string","enum":["read","supervised","full"],"description":"The new thread's access; never more than yours. Default: yours."},
+			"model":` + modelField + `,
+			"effort":` + effortField + `,
 			"orchestrator":{"type":"boolean","description":"Start an orchestrator, which runs Read; access is then the most its children get, supervised or full. Default false."}
 		},"required":["title","prompt"],` + noExtra + `}`, readOnly: true},
 		{name: "show", schema: `{"type":"object","properties":{

@@ -2161,6 +2161,35 @@ func (s *Threads) checkModel(m project.Model) error {
 	return err
 }
 
+// ValidModel reports a model that no agent takes, or an effort its agent does not take.
+func (s *Threads) ValidModel(model, effort string) error { return s.agents.ValidModel(model, effort) }
+
+// checkNamed is checkModel for a model an agent asks for. It has the model's agent list its models first, and for a model
+// that none has the error names those there are.
+func (s *Threads) checkNamed(ctx context.Context, m project.Model) error {
+	if p, err := s.agents.Of(m.Model); err == nil && m.Model != "" {
+		_, _ = s.Models(ctx, p.Name())
+	}
+	err := s.checkModel(m)
+	if err == nil || s.agents.ValidModel(m.Model, "") == nil {
+		return err
+	}
+	var lists []string
+	for _, a := range s.Agents() {
+		models, failed := s.Models(ctx, a.Provider)
+		if failed != nil {
+			lists = append(lists, failed.Error())
+			continue
+		}
+		ids := make([]string, len(models))
+		for i, m := range models {
+			ids[i] = m.ID
+		}
+		lists = append(lists, a.Label+" has "+strings.Join(ids, ", "))
+	}
+	return fmt.Errorf("%w. %s", err, strings.Join(lists, "; "))
+}
+
 // CreateThread starts a thread in the current project as Create does, with the owner's first message sent through the
 // same path and the owner's model, effort and access. A blank title is the first line of the prompt.
 func (s *Threads) CreateThread(title string, o StartOptions) (Thread, error) {
@@ -2510,7 +2539,7 @@ func (s *Threads) CreateChild(ctx context.Context, o ChildOptions) (Thread, erro
 // access cannot change between the check and the start.
 func (s *Threads) startChild(ctx context.Context, o ChildOptions) (Thread, string, error) {
 	var err error
-	if err := s.checkModel(o.Model); err != nil {
+	if err := s.checkNamed(ctx, o.Model); err != nil {
 		return Thread{}, "", err
 	}
 	if o.Access == "" {

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	ctl "github.com/nednella/orchestrator/internal/control"
+	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/prompts"
 	"github.com/nednella/orchestrator/internal/thread"
 )
@@ -21,8 +22,9 @@ func started(s Thread) string { return fmt.Sprintf("started thread %d: %s", s.N,
 // New starts a thread with the access option, Supervised unless set, titled with the words given, and gives it the
 // prompt, sent unless the project says manual. A prompt from a thread is framed as that thread's handover, so the new
 // one does not take it for the owner's. With the orchestrator option it starts an orchestrator, whose grant is the access
-// option. A thread that is not Full access cannot start one that is, or that has a Full grant.
-func (c *Commands) New(_ context.Context, req ctl.Request) (string, error) {
+// option. The model and effort options pick those of the new thread. A thread that is not Full access cannot start one that
+// is, or that has a Full grant.
+func (c *Commands) New(ctx context.Context, req ctl.Request) (string, error) {
 	access, err := thread.ParseAccess(req.Opts["access"])
 	if err != nil {
 		return "", err
@@ -31,6 +33,10 @@ func (c *Commands) New(_ context.Context, req ctl.Request) (string, error) {
 		return "", errors.New("no calling thread")
 	}
 	if err := c.s.mayGive(req.Thread, access); err != nil {
+		return "", err
+	}
+	model := project.Model{Model: req.Opts["model"], Effort: req.Opts["effort"]}
+	if err := c.s.checkNamed(ctx, model); err != nil {
 		return "", err
 	}
 	prompt := req.Opts["prompt"]
@@ -44,9 +50,9 @@ func (c *Commands) New(_ context.Context, req ctl.Request) (string, error) {
 	title := strings.Join(req.Args, " ")
 	var s Thread
 	if req.Opts["orchestrator"] != "" {
-		s, err = c.s.createOrchestratorIn(proj, title, prompt, StartOptions{Grant: access})
+		s, err = c.s.createOrchestratorIn(proj, title, prompt, StartOptions{Model: model, Grant: access})
 	} else {
-		s, err = c.s.Create(proj, title, prompt, 0, access)
+		s, err = c.s.createIn(proj, title, prompt, 0, "", "", "", forkStart{}, StartOptions{Model: model, Access: access, Place: placeFor(c.s.placeSetting(), 0, "")})
 	}
 	if err != nil {
 		return "", err

@@ -51,6 +51,33 @@ func TestAnAntigravityChildWorksForAClaudeThread(t *testing.T) {
 	}
 }
 
+func TestAnAgentFindsTheModelsByAWrongOne(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	parent := newThread(t, h, "Plan the release").ID
+	const all = "Claude has fable, opus, claude-opus-5-5, sonnet, claude-sonnet-5-5, haiku; Antigravity has agy/gemini-4-neon, agy/claude-opus-5-5"
+	for pick, want := range map[string]string{
+		`"model":"?"`:                           `model "?" is not a model name. ` + all,
+		`"model":"gemini-4-neon"`:               `claude has no model "gemini-4-neon". ` + all,
+		`"model":"agy/gemini-9"`:                `Antigravity has no model "agy/gemini-9". ` + all,
+		`"model":"other/x"`:                     `model "other/x" is for the agent "other", which orchestrator does not run. ` + all,
+		`"model":"` + neon + `","effort":"max"`: neon + ` takes an effort of low, high, not "max"`,
+	} {
+		if _, err := delegateAs(t, h, parent, `{"task":"x",`+pick+`}`); err != want {
+			t.Errorf("delegate with %s = %q, want %q", pick, err, want)
+		}
+		if err := useTool(t, h, parent, "new_thread", `{"title":"x","prompt":"x",`+pick+`}`, nil); err != want {
+			t.Errorf("new_thread with %s = %q, want %q", pick, err, want)
+		}
+	}
+	if err := useTool(t, h, parent, "new_thread", `{"title":"Count","prompt":"Count the files","model":"`+neon+`","effort":"low"}`, nil); err != "" {
+		t.Fatal(err)
+	}
+	if got, _ := threadTitled(h, "Count"); got.Provider != "agy" || got.Model != neon || got.Effort != "low" {
+		t.Errorf("the new thread = %+v", got)
+	}
+}
+
 func TestAClaudeChildWorksForAnAntigravityThread(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
