@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -67,7 +66,7 @@ type App struct {
 	awake    *awake.Awake
 	digests  *digest.Manager
 	updates  *update.Updater
-	limits   *limits.Tracker
+	limits   *limits.Trackers
 	router   *control.Router
 	tools    *orchestration.Commands
 	// configTick is how often the config file is read again; a field so a test can shorten it.
@@ -112,7 +111,7 @@ func New(c Config, h Host, runner run.Runner, claude run.EnvRunner) *App {
 		GitHub: hub, Awake: stayAwake, KeepAwake: c.Registry.KeepsAwake, EditorApp: c.Registry.EditorApp, ThreadPlace: c.Registry.ThreadPlace,
 	})
 	chats := chat.New(sess, c.LocalDir, c.Agents.Default().Name(), h.Emit)
-	a.limits = limits.NewTracker(c.Agents.Default(), sess, host.Usage, filepath.Join(c.StateDir, "usage-probe"), h.Emit)
+	a.limits = limits.New(c.Agents, sess, host.Usage, c.StateDir, h.Emit)
 	chats.OnRateLimit(a.limits.Seen)
 	iss := issues.New(runner, sess, c.Agents, h.Emit)
 	sess.Hook(iss.CachedRepo, iss.Emit, iss)

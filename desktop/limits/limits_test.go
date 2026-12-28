@@ -114,7 +114,7 @@ func tracker(t *testing.T, p agent.Provider, th Threads, ask Asker) (*Tracker, *
 	t.Helper()
 	var mu sync.Mutex
 	var emitted []Limits
-	tr := NewTracker(p, th, ask, filepath.Join(t.TempDir(), "usage-probe"), func(name string, payload any) {
+	tr := newTracker(p, th, ask, filepath.Join(t.TempDir(), "usage-probe"), func(name string, payload any) {
 		if name != "limits" {
 			t.Errorf("emitted %q", name)
 		}
@@ -156,7 +156,7 @@ func TestRateLimitEventUpdatesAWindow(t *testing.T) {
 			}
 			read, before := tr.Limits(), len(emitted())
 			c.add(time.Minute)
-			tr.Seen("claude", chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(tt.info)})
+			tr.Seen(chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(tt.info)})
 			got := tr.Limits()
 			if tt.want == nil {
 				if !reflect.DeepEqual(got, read) || len(emitted()) != before {
@@ -274,7 +274,7 @@ func TestAReadThatFailsKeepsTheWindows(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			a := &asker{answer: tt.answer, err: tt.err}
 			tr, _, _ := tracker(t, &plan{}, oneLive, a.ask)
-			tr.Seen("claude", chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(`{"rateLimitType":"seven_day","utilization":0.5,"resetsAt":1796079600}`)})
+			tr.Seen(chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(`{"rateLimitType":"seven_day","utilization":0.5,"resetsAt":1796079600}`)})
 			got, err := tr.Refresh(context.Background())
 			if err != nil {
 				t.Fatal(err)
@@ -294,21 +294,12 @@ func TestAnotherAgentsThreadTellsNothingOfTheLimits(t *testing.T) {
 	t.Parallel()
 	other := threads.Chat{ID: "main/otherone", Socket: "/tmp/other.sock", Live: true, Agent: threads.Agent{Provider: "other"}}
 	a := &asker{answer: weekly96}
-	tr, _, emitted := tracker(t, &plan{}, fakeThreads{other, oneLive[0]}, a.ask)
-	event := chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(`{"rateLimitType":"five_hour","utilization":0.5,"resetsAt":1796079600}`)}
-	tr.Seen("other", event)
-	if got := emitted(); len(got) != 0 {
-		t.Errorf("emitted %+v for another agent's event", got)
-	}
+	tr, _, _ := tracker(t, &plan{}, fakeThreads{other, oneLive[0]}, a.ask)
 	if _, err := tr.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(a.asked, []string{oneLive[0].Socket}) {
 		t.Errorf("asked %q, want only Claude's thread", a.asked)
-	}
-	tr.Seen("", event)
-	if got := tr.Limits().Windows; len(got) != 2 {
-		t.Errorf("windows = %+v, want the one of a run whose start names no agent too", got)
 	}
 
 	p := &plan{windows: weekly}
@@ -364,7 +355,7 @@ func TestANullAnswerKeepsTheStreamsWindows(t *testing.T) {
 	t.Parallel()
 	a := &asker{answer: `{"rate_limits":{"five_hour":null,"seven_day":null,"model_scoped":[],"extra_usage":{"is_enabled":false}}}`}
 	tr, _, _ := tracker(t, &plan{}, oneLive, a.ask)
-	tr.Seen("claude", chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(`{"rateLimitType":"seven_day","utilization":0.5,"resetsAt":1796079600}`)})
+	tr.Seen(chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(`{"rateLimitType":"seven_day","utilization":0.5,"resetsAt":1796079600}`)})
 	got, err := tr.Refresh(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -419,7 +410,7 @@ func TestLimitsEventsComeInOrder(t *testing.T) {
 	for i := range 50 {
 		wg.Go(func() {
 			info := fmt.Sprintf(`{"rateLimitType":"five_hour","utilization":%v,"resetsAt":1796079600}`, float64(i)/100)
-			tr.Seen("claude", chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(info)})
+			tr.Seen(chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(info)})
 		})
 	}
 	wg.Wait()
