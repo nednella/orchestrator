@@ -21,4 +21,5 @@ Start the real app in a browser with the isolation env from `docs/testing.md`: `
 - [Claude sign-in](claude-sign-in.md): `/login` and `/logout` in a thread's composer, the Sign in to Claude window, the Sign in notice under a signed-out reply and the note under a command Claude runs only in its terminal.
 - [Panel dividers](panel-dividers.md): the hairlines that resize the sidebar and the right panel, and their grip, which leaves the chat's scrollbar free.
 - [Thread browser](thread-browser.md): a thread's window in the project's Chrome for Testing, which the `browser` tool opens, and which a child keeps when the app puts it to sleep after its result.
+- [Usage window](usage-window.md): the plan limits of each agent, their groups and failures, and today's tokens and cost.
 - [Antigravity threads](antigravity.md): threads on Google's `agy`, how to start one from Home, what to check and what agy never asks for.
