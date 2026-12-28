@@ -410,7 +410,7 @@ func TestWokenChildKeepsItsAccess(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
 	parent := threadWith(t, h, "Lead", thread.Full)
-	c := mustDelegate(t, h, parent.ID, `{"task":"write the tests","access":"supervised","where":"folder"}`)
+	c := mustDelegate(t, h, parent.ID, `{"task":"keep working","access":"supervised","where":"folder"}`)
 	if got := permissionMode(t, h, c.ID); got != "default" {
 		t.Fatalf("the child starts with --permission-mode %s, want default", got)
 	}
