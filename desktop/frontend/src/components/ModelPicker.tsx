@@ -17,6 +17,7 @@ import { ModelReasoning } from './ModelReasoning'
 // accessOff is why the access cannot change now, '' when it can. grants makes access an orchestrator's grant, the most
 // access its children get.
 type ModelPickerProps = {
+  agentLabel: string
   model: string
   effort: string
   fast: boolean
@@ -32,7 +33,7 @@ type ModelPickerProps = {
 
 const FIXED = 'A running thread keeps the model it started with'
 
-export function ModelPicker({ model, effort, fast, defaults, access, accessOff, grants, onModel, onEffort, onFast, onAccess }: ModelPickerProps) {
+export function ModelPicker({ agentLabel, model, effort, fast, defaults, access, accessOff, grants, onModel, onEffort, onFast, onAccess }: ModelPickerProps) {
   const [favorites, toggleFavorite] = useFavoriteModels()
   const [tab, setTab] = useState<ModelTab>(() => firstTab(favorites))
   const [query, setQuery] = useState('')
@@ -93,6 +94,7 @@ export function ModelPicker({ model, effort, fast, defaults, access, accessOff, 
         <ModelReasoning model={shownModel} effort={shownEffort} defaultEffort={defaults.effort} disabled={!onEffort} onPick={(id) => onEffort?.(effortPick(id, defaults.effort))} onBack={() => search.current?.focus()} />
       </div>
       <ModelFooter
+        agentLabel={agentLabel}
         model={shownModel}
         effort={shownEffort}
         fast={fast}

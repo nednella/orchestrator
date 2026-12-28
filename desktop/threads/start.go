@@ -151,6 +151,11 @@ func (s *Threads) startNow(st *starting) (Thread, error) {
 	return s.viewOf(st.name.String())
 }
 
+// startingAgent is the step in which the thread's agent starts.
+func (s *Threads) startingAgent(st *starting) string {
+	return "Starting " + s.agentOf(st.provider).Label
+}
+
 // startLater lists the thread at once and starts it on a goroutine: the row says it starts, and shows the first
 // message as sent. It returns the row.
 func (s *Threads) startLater(st *starting) (Thread, error) {
@@ -161,7 +166,7 @@ func (s *Threads) startLater(st *starting) (Thread, error) {
 	}
 	st.info = st.placeholder()
 	st.status, st.running = Starting, true
-	st.step = "Starting Claude"
+	st.step = s.startingAgent(st)
 	if st.o.Place == InWorktree {
 		st.step = "Setting up the worktree"
 	}
@@ -307,7 +312,7 @@ func (s *Threads) execute(ctx context.Context, st *starting) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		s.setStep(st, "Starting Claude")
+		s.setStep(st, s.startingAgent(st))
 		if err := s.boot(ctx, st); err != nil {
 			if !st.o.Later {
 				s.unplace(st)

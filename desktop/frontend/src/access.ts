@@ -25,17 +25,23 @@ export function showsAccessIcon(access: Access, defaultAccess: Access | ''): boo
   return access !== newThreadAccess(defaultAccess)
 }
 
-export const ACCESS_HINT: Record<Access, string> = {
-  read: 'It reads the project and plans; Claude asks before it changes anything',
-  supervised: 'Your Claude allow rules apply; other tools ask in the chat',
-  full: 'Every tool runs without asking',
+// accessHint says what an agent may do with the access, in a sentence without its full stop.
+export function accessHint(access: Access, agentLabel: string): string {
+  switch (access) {
+    case 'read':
+      return `It reads the project and plans; ${agentLabel} asks before it changes anything`
+    case 'supervised':
+      return `Your ${agentLabel} allow rules apply; other tools ask in the chat`
+    case 'full':
+      return 'Every tool runs without asking'
+  }
 }
 
 // ORCHESTRATOR_ACCESS is why an orchestrator's access never changes.
 export const ORCHESTRATOR_ACCESS = 'An orchestrator stays Read, and its children’s access is set when it starts'
 
 // accessDisabled is why a thread's access cannot change now, "" when it can: a turn keeps the access it started with,
-// and a change restarts Claude, which would stop the subagents that run.
+// and a change may restart the agent, which would stop the subagents that run.
 export function accessDisabled(turnOpen: boolean, pending: boolean, agentsRunning = false): string {
   if (turnOpen || pending) return 'Change access when the turn ends'
   return agentsRunning ? 'Change access when the subagents end' : ''

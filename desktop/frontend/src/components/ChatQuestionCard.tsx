@@ -7,12 +7,12 @@ import { OpenQuestions } from './OpenQuestions'
 
 // id is the question's tool call; request is '' until Claude asks for the approval that answers the questions; answers
 // is what they were answered with.
-type ChatQuestionCardProps = { thread: string; id: string; request: string; input: unknown; answer: 'allow' | 'deny' | undefined; answers: Record<string, string> | null; expired: boolean; result: string | null }
+type ChatQuestionCardProps = { thread: string; agentLabel: string; id: string; request: string; input: unknown; answer: 'allow' | 'deny' | undefined; answers: Record<string, string> | null; expired: boolean; result: string | null }
 
-export const ChatQuestionCard = memo(function ChatQuestionCard({ thread, id, request, input, answer, answers, expired, result }: ChatQuestionCardProps) {
+export const ChatQuestionCard = memo(function ChatQuestionCard({ thread, agentLabel, id, request, input, answer, answers, expired, result }: ChatQuestionCardProps) {
   const [open, setOpen] = useState(() => isOpened(thread, id))
   const questions = questionsOf(input)
-  if (!answer && !expired && result === null) return <OpenQuestions thread={thread} id={id} request={request} input={input} questions={questions} />
+  if (!answer && !expired && result === null) return <OpenQuestions thread={thread} agentLabel={agentLabel} id={id} request={request} input={input} questions={questions} />
   const toggle = () => {
     setOpened(thread, id, !open)
     setOpen(!open)

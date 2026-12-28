@@ -15,6 +15,9 @@ export const CLAUDE_MODELS: Record<string, { name: string; short: string; id: st
   haiku: { name: 'Claude Haiku 5.5', short: 'Haiku 5.5', id: 'claude-haiku-5-5', fast: false, ultracode: true },
 }
 
+// MODELS_AGENT is the name, in a sentence, of the agent whose models these are, for a thread that has not started.
+export const MODELS_AGENT = 'Claude'
+
 export const EFFORTS: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra High', max: 'Max', ultracode: 'Ultracode' }
 
 // What an effort means, for the ones whose name does not say.

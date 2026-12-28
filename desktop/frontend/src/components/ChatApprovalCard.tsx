@@ -7,16 +7,16 @@ import { ChatNotice } from './ChatNotice'
 import { ChatToolInput } from './ChatToolInput'
 import { ToolIcon } from './ToolIcon'
 
-type ChatApprovalCardProps = { thread: string; request: string; tool: string; input: unknown; expired: boolean; folder: string }
+type ChatApprovalCardProps = { thread: string; agentLabel: string; request: string; tool: string; input: unknown; expired: boolean; folder: string }
 
-export const ChatApprovalCard = memo(function ChatApprovalCard({ thread, request, tool, input, expired, folder }: ChatApprovalCardProps) {
+export const ChatApprovalCard = memo(function ChatApprovalCard({ thread, agentLabel, request, tool, input, expired, folder }: ChatApprovalCardProps) {
   if (expired) return <ChatNotice text={`The approval to use ${tool} expired`} error={false} />
-  return <WaitingApproval thread={thread} request={request} tool={tool} input={input} folder={folder} />
+  return <WaitingApproval thread={thread} agentLabel={agentLabel} request={request} tool={tool} input={input} folder={folder} />
 })
 
-type WaitingApprovalProps = { thread: string; request: string; tool: string; input: unknown; folder: string }
+type WaitingApprovalProps = { thread: string; agentLabel: string; request: string; tool: string; input: unknown; folder: string }
 
-function WaitingApproval({ thread, request, tool, input, folder }: WaitingApprovalProps) {
+function WaitingApproval({ thread, agentLabel, request, tool, input, folder }: WaitingApprovalProps) {
   const { answer } = useOrchestrator('answer')
   const { busy, send } = useAnswering()
   const { icon, title, detail } = toolSummary(tool, input, folder)
@@ -36,7 +36,7 @@ function WaitingApproval({ thread, request, tool, input, folder }: WaitingApprov
       <ChatAllowDeny
         allow="Allow"
         deny="Deny"
-        reasonHint="Tell Claude why (optional)"
+        reasonHint={`Tell ${agentLabel} why (optional)`}
         busy={busy}
         onAllow={() => send(() => answer(thread, request, true))}
         onDeny={(reason) => send(() => answer(thread, request, false, reason))}

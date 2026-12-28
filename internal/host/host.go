@@ -157,7 +157,7 @@ func Run(ctx context.Context, c Config) error {
 		return err
 	}
 	// The run's start is logged before anyone can connect, so a reader that reached the socket finds it in the log.
-	if _, err := log.Append(chat.Event{Kind: chat.KindStart, Provider: c.Agent.Name()}); err != nil {
+	if _, err := log.Append(chat.Event{Kind: chat.KindStart, Provider: c.Agent.Name(), ProviderLabel: c.Agent.Label()}); err != nil {
 		log.Close()
 		return err
 	}
@@ -311,7 +311,7 @@ func (h *host) Event(e chat.Event) {
 		h.modeIs(e.Text)
 		return
 	case e.Kind == chat.KindStart:
-		e.Provider = h.agent.Name()
+		e.Provider, e.ProviderLabel = h.agent.Name(), h.agent.Label()
 	case e.Kind == chat.KindApproval && h.allowsOrchestratorTool(e.Tool):
 		h.allowOrchestratorTool(e)
 		return

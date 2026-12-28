@@ -9,6 +9,7 @@ import { EMPTY_DRAFT } from '../composerMarkdown'
 import { doubledSpace, pickCursor, pickListKey } from '../composerPick'
 import type { ComposerDraft } from '../composerMarkdown'
 import type { ComposerMode } from '../OrchestratorContext'
+import { MODELS_AGENT } from '../model'
 import { homeComposer } from '../pendingImagesStore'
 import type { Issue } from '../types'
 import { useFocusRequest } from '../useFocusRequest'
@@ -222,6 +223,7 @@ export function HomeComposer() {
           !note &&
           !live && (
             <ComposerModelChip
+              agentLabel={MODELS_AGENT}
               model={model}
               effort={effort}
               fast={fast}

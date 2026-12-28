@@ -513,8 +513,10 @@ export type ChatEvent = {
   // and result marks a child's result.
   body?: string
   result?: boolean
-  // provider is a start's: the agent of the run it begins, missing in an older log, where it is claude.
+  // provider and providerLabel are a start's: the agent of the run it begins and its name in a sentence, missing in an
+  // older log, where it is Claude.
   provider?: string
+  providerLabel?: string
   // cwd, origin and model are an init's: the folder Claude works in, the folder it started in and the model it runs.
   cwd?: string
   origin?: string

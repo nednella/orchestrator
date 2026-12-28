@@ -126,8 +126,9 @@ type Event struct {
 	Origin string `json:"origin,omitempty"`
 	Model  string `json:"model,omitempty"`
 	// Provider is a start's: the agent of the run it begins, "" in a log from before orchestrator kept it, which is
-	// claude's.
-	Provider string `json:"provider,omitempty"`
+	// claude's. ProviderLabel is that agent's name for the owner, so the chat can name an earlier run's agent.
+	Provider      string `json:"provider,omitempty"`
+	ProviderLabel string `json:"providerLabel,omitempty"`
 	// Cut is set on a tool_use or tool_result that the app sent to the window with its text cut short; the log keeps the
 	// whole of it, and it is never written there.
 	Cut bool `json:"cut,omitempty"`

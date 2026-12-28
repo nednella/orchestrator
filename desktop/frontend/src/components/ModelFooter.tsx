@@ -6,6 +6,7 @@ import { PermissionsMenu } from './PermissionsMenu'
 import { SegmentedControl } from './SegmentedControl'
 
 type ModelFooterProps = {
+  agentLabel: string
   model: string
   effort: string
   fast: boolean
@@ -24,7 +25,7 @@ const SPEEDS = [
   { value: 'fast', label: 'Fast', icon: <Zap size={12} aria-hidden="true" className="flex-none" /> },
 ]
 
-export function ModelFooter({ model, effort, fast, defaultEffort, access, accessOff, grants, hasUltracode, onEffort, onFast, onAccess }: ModelFooterProps) {
+export function ModelFooter({ agentLabel, model, effort, fast, defaultEffort, access, accessOff, grants, hasUltracode, onEffort, onFast, onAccess }: ModelFooterProps) {
   const ultracode = effort === 'ultracode'
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-line bg-[var(--bg-segment)] px-3 py-2">
@@ -44,7 +45,7 @@ export function ModelFooter({ model, effort, fast, defaultEffort, access, access
           </button>
         </div>
       )}
-      <PermissionsMenu access={access} accessOff={accessOff} grants={grants} onAccess={onAccess} />
+      <PermissionsMenu agentLabel={agentLabel} access={access} accessOff={accessOff} grants={grants} onAccess={onAccess} />
     </div>
   )
 }
