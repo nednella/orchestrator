@@ -23,6 +23,8 @@ func TestPromptsKeepTheirText(t *testing.T) {
 		{"read", Read(), "2585aa2b08aed1e04cdc23b85176eb3fb2404c68976f5eaf6b392eb6f8ba3901"},
 		{"write", Write(), "365407ce10e7cabecacc60ab90fe2618d4613eafe381f0f406b689c16534f2dd"},
 		{"access change", AccessChange("{note}", "{text}"), "088dd3fcc91874a1aaa0160b3521171aad9b93c6643a71407757e3f1d4e3be39"},
+		{"earlier chat", EarlierChat("{token}", "{history}", 0, "{text}"), "f4723e485f82e43cde9cd7e95924cad3fd55dadd37379a90addba2fdb6ce6b0d"},
+		{"cut earlier chat", EarlierChat("{token}", "{history}", 3, "{text}"), "f03bca2ad18f26da2e85c10404d828695c45ca1b5d90b6e15ba8feac4d64a615"},
 		{"issue", Issue(42), "ea4ddd27e79814f2443addb311b319ff80b014a5f03b48b480ce3424190c32ba"},
 		{"fork", Fork("{title}"), "a71c570ca134236eb223adace70649cdfc97d0d7a8d752550a39181cf58bf1a5"},
 		{"child", Child("{parent}"), "705f01d3635b846cd580a395b4673a7405832ff8b1f2b7d74c93873b9ae52a0b"},

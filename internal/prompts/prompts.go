@@ -40,6 +40,10 @@ var (
 	write string
 	//go:embed access-change.md
 	accessChange string
+	//go:embed earlier-chat.md
+	earlierChat string
+	//go:embed earlier-chat-cut.md
+	earlierChatCut string
 	//go:embed issue.md
 	issue string
 	//go:embed fork.md
@@ -154,6 +158,16 @@ func Write() string { return body(write) }
 // thread's access: the thread's system prompt cannot change, so the note says what is different now.
 func AccessChange(note, text string) string {
 	return strings.NewReplacer("{note}", note, "{text}", text).Replace(body(accessChange))
+}
+
+// EarlierChat is the first message, text, that the new agent of a thread gets after the owner changed its agent, with
+// history, the thread's chat until then, before it. token, a new random one each time, is in the lines around the history,
+// so none of its own lines can pass for their end. left is how many of the oldest entries the history leaves out.
+func EarlierChat(token, history string, left int, text string) string {
+	if left > 0 {
+		history = strings.Replace(body(earlierChatCut), "{count}", strconv.Itoa(left), 1) + "\n\n" + history
+	}
+	return strings.NewReplacer("{token}", token, "{history}", history, "{text}", text).Replace(body(earlierChat))
 }
 
 // Issue follows Base in the system prompt of a thread that works on the GitHub issue number.

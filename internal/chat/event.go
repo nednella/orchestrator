@@ -71,7 +71,7 @@ const (
 // The ways the host stops Claude itself, which an exit's Stop names.
 const (
 	StopSettle  = "settle"  // the thread settled; the exit's Text is ByOwner when the owner put it to sleep
-	StopRestart = "restart" // the thread starts again with a new access, which the exit's Text names
+	StopRestart = "restart" // the thread starts again with a new access, which the exit's Text names, or, with no Text, with a new model
 )
 
 // ByOwner is the Text of a settle's exit when the owner put the thread to sleep, not the app.
@@ -118,7 +118,7 @@ type Event struct {
 	// app.
 	From string `json:"from,omitempty"`
 	// Body is the bare words of a user or queued message that Text frames for Claude, one from a thread or one that
-	// carries side chats, and Result marks one that is a child's result.
+	// carries side chats, or the reason of an answer that denies, and Result marks one that is a child's result.
 	Body   string `json:"body,omitempty"`
 	Result bool   `json:"result,omitempty"`
 	// APIError is set on a message that is Claude's report of a failed API call, not a reply: the reason it gives, as
@@ -128,12 +128,18 @@ type Event struct {
 	// transcript's folder, the model it runs, and its effort when the agent's stream says. Its Text is the reason Claude gives for running without fast mode.
 	Cwd    string `json:"cwd,omitempty"`
 	Origin string `json:"origin,omitempty"`
+	// A start's Model is the one the owner changed the thread to with that run.
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
 	// Provider is a start's: the agent of the run it begins, "" in a log from before orchestrator kept it, which is
 	// claude's. ProviderLabel is that agent's name for the owner, so the chat can name an earlier run's agent.
 	Provider      string `json:"provider,omitempty"`
 	ProviderLabel string `json:"providerLabel,omitempty"`
+	// Fresh is set on a start whose run begins a new conversation in a thread that changed its agent: the agent gets the
+	// chat before it as text, with its first message.
+	Fresh bool `json:"fresh,omitempty"`
+	// Copied is set on a start that a fork's log has from its source's: the fork's own host did not run it.
+	Copied bool `json:"copied,omitempty"`
 	// Conversation is a rewind's: the id of the new conversation the agent goes on under, "" when it keeps its own.
 	Conversation string `json:"conversation,omitempty"`
 	// Cut is set on a tool_use or tool_result that the app sent to the window with its text cut short; the log keeps the
@@ -171,6 +177,11 @@ type Conversation struct {
 	Prompts    []Prompt
 	reply      string
 	unanswered int
+}
+
+// Holds says whether the conversation holds the user's message id.
+func (c *Conversation) Holds(id string) bool {
+	return slices.ContainsFunc(c.Prompts, func(p Prompt) bool { return p.ID == id })
 }
 
 func (c *Conversation) See(e Event) {

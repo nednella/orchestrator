@@ -47,6 +47,10 @@ type Config struct {
 	PlanOnly bool
 	// Launch is agent.Start's.
 	Launch agent.Launch
+	// Fresh says the run begins a new conversation in a thread that changed its agent, and Model is the model the owner
+	// changed the thread to with this run, "" for none. The run's start logs both.
+	Fresh bool
+	Model string
 }
 
 const (
@@ -141,8 +145,14 @@ type host struct {
 	// plannedStop is why the app said it stops the host, chat.StopSettle or chat.StopRestart, "" until it says so; the
 	// exit is then logged as that stop, with stopText as its Text, and not as an error.
 	plannedStop, stopText string
-	// conversation is what the agent's conversation holds, as the log says.
-	conversation chat.Conversation
+	// conversation is what the agent's conversation holds, as the log says, and before what the conversations of the
+	// thread's agents before a change held.
+	conversation, before chat.Conversation
+	// history is the thread's chat before the agent's conversation began, "" for an agent that was there from the
+	// start, and historyLeft how many entries it leaves out. The first message of the conversation carries it, which is
+	// not logged.
+	history     string
+	historyLeft int
 	// rewinding is set while a rewind runs: the host then takes no message and no mode change.
 	rewinding bool
 	// planOnly keeps the agent in plan mode: Config.PlanOnly.
@@ -159,18 +169,27 @@ func Run(ctx context.Context, c Config) error {
 		return err
 	}
 	// The run's start is logged before anyone can connect, so a reader that reached the socket finds it in the log.
-	if _, err := log.Append(chat.Event{Kind: chat.KindStart, Provider: c.Agent.Name(), ProviderLabel: c.Agent.Label()}); err != nil {
+	if _, err := log.Append(chat.Event{Kind: chat.KindStart, Provider: c.Agent.Name(), ProviderLabel: c.Agent.Label(), Fresh: c.Fresh, Model: c.Model}); err != nil {
 		log.Close()
 		return err
 	}
-	logged, err := chat.ReadLog(c.Log, 0, chat.ConversationKinds...)
+	logged, err := chat.ReadLog(c.Log, 0, append([]chat.Kind{chat.KindStart}, chat.ConversationKinds...)...)
 	if err != nil {
 		log.Close()
 		return err
 	}
-	var conversation chat.Conversation
-	for _, e := range logged {
+	began := chat.Began(logged, c.Agent.Name())
+	var conversation, before chat.Conversation
+	for _, e := range logged[:began] {
+		before.See(e)
+	}
+	for _, e := range logged[began:] {
 		conversation.See(e)
+	}
+	history, left, err := historyBefore(c.Log, logged[began])
+	if err != nil {
+		log.Close()
+		return err
 	}
 	ln, err := listen(c.Socket)
 	if err != nil {
@@ -191,6 +210,9 @@ func Run(ctx context.Context, c Config) error {
 		conns:          map[net.Conn]struct{}{},
 		queued:         map[string]message{},
 		conversation:   conversation,
+		before:         before,
+		history:        history,
+		historyLeft:    left,
 		planOnly:       c.PlanOnly,
 
 		subagentCalls: map[string]string{},
@@ -221,6 +243,20 @@ func Run(ctx context.Context, c Config) error {
 	h.mu.Unlock()
 	h.publishExit(err)
 	return err
+}
+
+// historyBefore is the chat in the log at path before the start began, for an agent that was not there: "" when that is no
+// change of the agent.
+func historyBefore(path string, began chat.Event) (text string, left int, err error) {
+	if !began.Fresh {
+		return "", 0, nil
+	}
+	events, err := chat.ReadLog(path, 0, chat.HistoryKinds...)
+	if err != nil {
+		return "", 0, err
+	}
+	text, left = chat.History(slices.DeleteFunc(events, func(e chat.Event) bool { return e.Seq >= began.Seq }), chat.HistoryMost)
+	return text, left, nil
 }
 
 // notReached tells that the messages sent before the agent answered did not reach it: it has ended without an answer.
@@ -661,6 +697,9 @@ func (h *host) sendLocked(id string, m message, images []agent.Image) (writes []
 		text = prompts.AccessChange(h.accessNote, text)
 		h.accessNote = ""
 	}
+	if h.history != "" && len(h.conversation.Prompts) == 0 && len(h.queued) == 0 {
+		text = prompts.EarlierChat(rand.Text(), h.history, h.historyLeft, text)
+	}
 	write := func() error { return h.conn.Send(agent.Message{ID: id, Text: text, Images: images}) }
 	if h.turnOpen || len(h.queued) > 0 {
 		if err := log(m.event(chat.KindQueued, id)); err != nil {
@@ -775,7 +814,7 @@ func (h *host) hold() (idle bool) {
 }
 
 // planStop records that the app is about to stop the host for reason, with the text its exit logs: chat.ByOwner or
-// none for a settle, the access a restart starts with.
+// none for a settle, the access a restart starts with or none for one with another model.
 func (h *host) planStop(reason, text string) error {
 	switch {
 	case reason != chat.StopSettle && reason != chat.StopRestart:
@@ -880,17 +919,17 @@ func (h *host) noteUntold(mode string) {
 	h.mu.Lock()
 	h.accessNote = ""
 	h.mu.Unlock()
-	if told := toldMode(h.logPath); told != "" {
+	if told := toldMode(h.logPath, h.agent.Name()); told != "" {
 		h.noteAccess(told, mode)
 	}
 }
 
-// toldMode is the mode the agent of the log at path knows of, "" when none is logged: the one the user's latest message
+// toldMode is the mode that the conversation of the agent provider in the log at path knows of, "" when none is logged: the one the user's latest message
 // found, which told it of every change before, or with no message the one the conversation's system prompt told. That is
 // the one the first run began in or, after a rewind to before the first message, the one the run of that rewind did. A
 // message sent before a run has its session comes before the run's mode in the log, and told that mode; a run that never
 // got its session logs none and told nothing.
-func toldMode(path string) string {
+func toldMode(path, provider string) string {
 	events, err := chat.ReadLog(path, 0, chat.KindStart, chat.KindMode, chat.KindUser, chat.KindRewind)
 	if err != nil {
 		return ""
@@ -899,7 +938,7 @@ func toldMode(path string) string {
 	untold := func(m message) bool { return m.mode == "" }
 	var messages []message
 	prompt, began, mode := "", "", ""
-	for _, e := range events {
+	for _, e := range events[chat.Began(events, provider):] {
 		switch e.Kind {
 		case chat.KindStart:
 			began, mode = "", ""
@@ -974,7 +1013,9 @@ func (h *host) rewindableLocked(id string) error {
 		return errRewinding
 	case h.busyLocked():
 		return agent.ErrEditDuringTurn
-	case !slices.ContainsFunc(h.conversation.Prompts, func(p chat.Prompt) bool { return p.ID == id }):
+	case h.before.Holds(id):
+		return fmt.Errorf("This message is from before the thread changed to %s, so the chat cannot go back to it", h.agent.Label())
+	case !h.conversation.Holds(id):
 		return fmt.Errorf("%s's conversation no longer holds this message", h.agent.Label())
 	}
 	return nil
@@ -1184,9 +1225,9 @@ func (h *host) answer(id string, allow bool, message string, given json.RawMessa
 		h.mu.Unlock()
 		return fmt.Errorf("approval %q has input that is not JSON", id)
 	}
-	answer := chat.Event{Kind: chat.KindAnswer, ID: id, Text: "deny"}
+	answer := chat.Event{Kind: chat.KindAnswer, ID: id, Text: "deny", Body: message}
 	if allow {
-		answer.Text, answer.Input = "allow", given
+		answer.Text, answer.Body, answer.Input = "allow", "", given
 	}
 	e, err := h.appendLocked(answer)
 	if err != nil {
@@ -1462,6 +1503,8 @@ func echoLine(name string, e chat.Event) string {
 	case chat.KindExit:
 		s = name + " exited"
 		switch {
+		case e.Stop == chat.StopRestart && e.Text == "":
+			s = name + " stopped for a restart with another model"
 		case e.Stop == chat.StopRestart:
 			s = name + " stopped for a restart with access " + e.Text
 		case e.Stop == chat.StopSettle:

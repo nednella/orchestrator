@@ -19,6 +19,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -1211,8 +1212,8 @@ func TestDenyEndsTheTurnWithAnError(t *testing.T) {
 	if err := Answer(ctxT(t), h.socket, "r1", false, "not now"); err != nil {
 		t.Fatal(err)
 	}
-	if e := waitKind(t, events, chat.KindAnswer); e.Text != "deny" {
-		t.Fatalf("answer = %q, want deny", e.Text)
+	if e := waitKind(t, events, chat.KindAnswer); e.Text != "deny" || e.Body != "not now" {
+		t.Fatalf("answer = %q for %q, want deny for the reason given", e.Text, e.Body)
 	}
 	if e := waitKind(t, events, chat.KindTurnEnd); !e.Error {
 		t.Fatal("turn ended without an error after deny")
@@ -3513,6 +3514,8 @@ func TestToldModeIsTheOneTheAgentHeardOf(t *testing.T) {
 		{"a message taken back", []chat.Event{start, mode("plan"), user, mode("default"), second, rewind("u2")}, "plan"},
 		{"a message before the session taken back", []chat.Event{start, mode("plan"), user, start, second, mode("default"), rewind("u2")}, "plan"},
 		{"every message taken back in a later run", []chat.Event{start, mode("plan"), user, start, mode("default"), rewind("u"), mode("plan")}, "default"},
+		{"a new agent that heard of none", []chat.Event{start, mode("plan"), user, {Kind: chat.KindStart, Provider: "new", Fresh: true}}, ""},
+		{"a new agent", []chat.Event{start, mode("plan"), user, {Kind: chat.KindStart, Provider: "new", Fresh: true}, mode("default"), second}, "default"},
 		{"a rewind to a message the log does not hold", []chat.Event{start, mode("plan"), user, mode("default"), second, rewind("u9")}, "default"},
 	} {
 		path := filepath.Join(t.TempDir(), "log.jsonl")
@@ -3526,8 +3529,105 @@ func TestToldModeIsTheOneTheAgentHeardOf(t *testing.T) {
 			}
 		}
 		log.Close()
-		if got := toldMode(path); got != tt.want {
+		if got := toldMode(path, "new"); got != tt.want {
 			t.Errorf("%s: toldMode = %q, want %q", tt.name, got, tt.want)
 		}
+	}
+}
+
+// changedLog is the chat log of a thread that another agent ran, and the id of the owner's message in it.
+func changedLog(t *testing.T) (path, message string) {
+	t.Helper()
+	path = filepath.Join(t.TempDir(), "chat.jsonl")
+	log, err := chat.OpenLog(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	for _, e := range []chat.Event{
+		{Kind: chat.KindStart, Provider: "other"},
+		{Kind: chat.KindMode, Text: "plan"},
+		{Kind: chat.KindUser, ID: "old", Text: "The word is plum"},
+		{Kind: chat.KindMessage, ID: "m", UUID: "r", Text: "Plum it is"},
+		{Kind: chat.KindTurnEnd},
+		{Kind: chat.KindExit, Stop: chat.StopRestart},
+	} {
+		if _, err := log.Append(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return path, "old"
+}
+
+// earlierToken is the token in the line that ends the earlier chat in the message.
+func earlierToken(t *testing.T, message string) string {
+	t.Helper()
+	m := regexp.MustCompile(`(?m)^--- end of the earlier chat (\S{20,}) ---$`).FindStringSubmatch(message)
+	if m == nil {
+		t.Fatalf("no line with a token ends the earlier chat in %q", message)
+	}
+	return m[1]
+}
+
+const changedHistory = "[user]\nThe word is plum\n\n[agent]\nPlum it is"
+
+func TestANewAgentGetsTheChatWithItsFirstMessage(t *testing.T) {
+	t.Parallel()
+	log, old := changedLog(t)
+	h := startHostTuned(t, log, nil, func(c *Config) { c.Fresh, c.Model = true, "haiku" })
+	events := subscribe(t, h.socket, 0)
+	starts := logged(t, h.log, chat.KindStart)
+	if got := starts[1]; !got.Fresh || got.Model != "haiku" || got.Provider != "claude" {
+		t.Errorf("start = %+v, want a fresh one on haiku", got)
+	}
+	waitKind(t, events, chat.KindTurnEnd)
+	first := sendMessage(t, h.socket, "What is the word?")
+	waitKind(t, events, chat.KindTurnEnd)
+	sendMessage(t, h.socket, "And now?")
+	waitKind(t, events, chat.KindTurnEnd)
+	if _, err := Rewind(ctxT(t), h.socket, first, ""); err != nil {
+		t.Fatal(err)
+	}
+	sendMessage(t, h.socket, "Once more")
+	waitKind(t, events, chat.KindTurnEnd)
+	got := userTexts(t, h.stdin)
+	if len(got) != 3 {
+		t.Fatalf("claude was told %q, want 3 messages", got)
+	}
+	one, two := earlierToken(t, got[0]), earlierToken(t, got[2])
+	if one == two {
+		t.Errorf("two sends have the token %s, want a new one for each", one)
+	}
+	want := []string{prompts.EarlierChat(one, changedHistory, 0, "What is the word?"), "And now?", prompts.EarlierChat(two, changedHistory, 0, "Once more")}
+	if !slices.Equal(got, want) {
+		t.Errorf("claude was told %q, want %q", got, want)
+	}
+	if users := logged(t, h.log, chat.KindUser); users[1].Text != "What is the word?" || users[1].Body != "" {
+		t.Errorf("the log holds %+v, want the message as typed", users[1])
+	}
+	if _, err := Rewind(ctxT(t), h.socket, old, ""); refusal(err) != "This message is from before the thread changed to Claude, so the chat cannot go back to it" {
+		t.Errorf("Rewind to before the change = %v", err)
+	}
+}
+
+func TestALaterRunGivesTheChatWhenNoMessageWent(t *testing.T) {
+	t.Parallel()
+	log, _ := changedLog(t)
+	first := startHostTuned(t, log, nil, func(c *Config) { c.Fresh = true })
+	first.cancel()
+	first.done <- <-first.done
+	for i, text := range []string{"one", "two"} {
+		h := startHostOn(t, log)
+		sendMessage(t, h.socket, text)
+		eventually(t, "the turn's end", func() bool { return len(logged(t, log, chat.KindTurnEnd)) == i+2 })
+		got, want := userTexts(t, h.stdin), text
+		if i == 0 {
+			want = prompts.EarlierChat(earlierToken(t, got[0]), changedHistory, 0, text)
+		}
+		if !slices.Equal(got, []string{want}) {
+			t.Errorf("run %d was told %q, want %q", i, got, want)
+		}
+		h.cancel()
+		h.done <- <-h.done
 	}
 }
