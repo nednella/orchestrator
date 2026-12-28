@@ -72,13 +72,15 @@ func (s *Threads) setFlags(id, what string, settings map[string]any, change func
 		return errNotThread
 	}
 	s.mu.Lock()
-	deleted := s.deleted[id]
+	deleted, changing := s.deleted[id], s.changing[id] != nil
 	_, settled := s.ended[id]
 	live := slices.ContainsFunc(s.info, func(i term.Info) bool { return i.Name == name })
 	s.mu.Unlock()
 	switch {
 	case deleted:
 		return fmt.Errorf("Thread %s was deleted", id)
+	case changing:
+		return errModelChanging
 	case settled:
 		return s.settledFlags(id, what, change)
 	case !live:

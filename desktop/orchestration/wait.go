@@ -217,6 +217,7 @@ func (c *Commands) wait(ctx context.Context, caller string, req ctl.Request) (st
 	if err := c.reachable(in.Thread); err != nil {
 		return "", err
 	}
+	c.threads.AwaitChange(ctx, in.Thread)
 	ch, err := c.threads.ChatOf(in.Thread)
 	if err != nil {
 		return "", err
@@ -293,6 +294,7 @@ func (c *Commands) waitFor(ctx context.Context, ch threads.Chat) waited {
 		_, err := c.chats.AwaitTurn(ctx, ch.ID, t.newest)
 		switch {
 		case errors.Is(err, chat.ErrThreadGone):
+			c.threads.AwaitChange(ctx, ch.ID)
 			t, runs, err := c.stillRuns(ch.ID)
 			switch {
 			case err != nil:

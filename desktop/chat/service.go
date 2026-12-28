@@ -189,7 +189,7 @@ func (v *Service) sideChatsText(id string, ids []string) (string, error) {
 // sideChatTurns are the questions asked in a side chat and its answers: what came after its host first started, since
 // the chat it was forked with is its parent's. An answer is the side chat's own replies to the question, joined.
 func sideChatTurns(events []chatlog.Event) []prompts.SideChatTurn {
-	started := slices.IndexFunc(events, func(e chatlog.Event) bool { return e.Kind == chatlog.KindStart })
+	started := chatlog.OwnStart(events)
 	if started < 0 {
 		return nil
 	}
@@ -431,9 +431,10 @@ func (v *Service) live(id string) (threads.Chat, error) {
 	return ch, nil
 }
 
-// awake is the chat of a thread that runs, woken first when it has settled. When another wake started it first, it is
+// awake is the chat of a thread that runs, woken first when it has settled, once a change of its agent has ended. When another wake started it first, it is
 // that wake's chat, once its host listens.
 func (v *Service) awake(id string) (threads.Chat, error) {
+	v.c.threads.AwaitChange(v.ctx(), id)
 	ch, err := v.c.threads.ChatOf(id)
 	if err == nil && ch.Starting {
 		return threads.Chat{}, fmt.Errorf("Thread %s is still starting", id)

@@ -128,6 +128,10 @@ func (v *Service) SetAccess(id, access string) error {
 	return v.s.SetAccess(id, a)
 }
 
+// SetModel gives the thread the model between turns. A model of another agent starts that agent in a conversation of its
+// own, which gets the chat so far with its first message; one that does not start leaves the thread as it was.
+func (v *Service) SetModel(id, model string) error { return v.s.SetModel(id, model) }
+
 // SetFast turns fast mode on or off for the thread: a settled thread wakes with it, and a live one runs its next turn
 // with it.
 func (v *Service) SetFast(id string, on bool) error { return v.s.SetFast(id, on) }

@@ -32,10 +32,23 @@ type Record struct {
 	AgentModel   string    `json:"agentModel,omitempty"`   // the model the agent says it runs, when its stream says; prices a transcript that names none
 	AgentEffort  string    `json:"agentEffort,omitempty"`  // the effort the agent says it runs at, "" when it does not say; the row shows it when no effort is picked
 	Changes      []Change  `json:"changes,omitempty"`      // the latest state changes, oldest first, so the timeline outlives the app
+	Before       *Run      `json:"before,omitempty"`       // what the agent ran as before a change of agent or model that has not ended yet, to go back to
 	Observed     int64     `json:"observed,omitempty"`     // the latest seq of the chat log whose event the state holds, so a restart folds in each only once
 
 	Identity
 	SettledAt int64 `json:"settledAt,omitempty"` // unix ms, set by the desktop app when it sees the thread end
+}
+
+// Run is what a thread's agent runs as, and the conversation it holds.
+type Run struct {
+	Provider     string `json:"provider,omitempty"`
+	Model        string `json:"model,omitempty"`
+	Effort       string `json:"effort,omitempty"`
+	Fast         bool   `json:"fast,omitempty"`
+	Conversation string `json:"conversation,omitempty"`
+	Transcript   string `json:"transcript,omitempty"`
+	AgentModel   string `json:"agentModel,omitempty"`
+	AgentEffort  string `json:"agentEffort,omitempty"`
 }
 
 // Identity is what the desktop app started a thread as. The app writes it when the thread starts and wakes, so a

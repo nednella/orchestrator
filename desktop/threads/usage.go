@@ -38,6 +38,13 @@ func (r *reader) read(p agent.Provider, from usage.Mark) {
 	}
 }
 
+// forgetCurrent drops the model and effort the reader read last, which a thread that changes its model no longer has.
+func (r *reader) forgetCurrent() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.agent = ""
+}
+
 // countUsage adds what the thread's agent used since the last count to the thread's total, and shows on the row
 // what it used last. rec names the transcript, the model the agent reports, for a transcript that names none, and the
 // effort it reports, for a thread with none picked. With record, it also records all that is not in the event log yet, one event for each model. The first count of a run of the
