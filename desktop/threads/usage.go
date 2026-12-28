@@ -13,25 +13,37 @@ import (
 	"time"
 
 	"github.com/nednella/orchestrator/internal/activity"
+	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/atomicfile"
 	"github.com/nednella/orchestrator/internal/term"
 	"github.com/nednella/orchestrator/internal/thread"
 	"github.com/nednella/orchestrator/internal/usage"
 )
 
-// reader reads one thread's transcripts, one read at a time.
+// reader reads what the agent of one thread used, one read at a time.
 type reader struct {
 	mu      sync.Mutex
+	agent   string       // the agent cursor is of: each agent has a way of its own to tell
 	cursor  usage.Reader // nil until the event log told what was counted before
+	log     bool         // whether cursor reads the thread's chat log, for an agent that keeps no transcript
 	pending []usage.Part // read and in the thread's total, but not in the event log yet
 }
 
+// read has r read, from the mark on, what the agent p uses.
+func (r *reader) read(p agent.Provider, from usage.Mark) {
+	r.agent, r.cursor = p.Name(), p.Usage(from)
+	r.log = r.cursor == nil
+	if r.log {
+		r.cursor = usage.NewLogCursor(from)
+	}
+}
+
 // countUsage adds what the thread's agent used since the last count to the thread's total, and shows on the row
-// what it used last. model is the one the agent reports, for a transcript that names none. With record, it also
-// records all that is not in the event log yet, one event for each model. The first count of a run of the app starts
-// after the latest usage the event log holds for the thread, so a restart reads again what was not recorded, and
-// counts nothing twice. A woken thread's count goes on under its one id from its first start.
-func (s *Threads) countUsage(id, transcript, model string, record bool) {
+// what it used last. rec names the transcript, the model the agent reports, for a transcript that names none, and the
+// effort it reports, for a thread with none picked. With record, it also records all that is not in the event log yet, one event for each model. The first count of a run of the
+// app starts after the latest usage the event log holds for the thread, so a restart reads again what was not recorded,
+// and counts nothing twice. A woken thread's count goes on under its one id from its first start.
+func (s *Threads) countUsage(id string, rec thread.Record, record bool) {
 	s.usageReads.Add(1)
 	s.mu.Lock()
 	in, ok := s.infoOf(id)
@@ -57,7 +69,10 @@ func (s *Threads) countUsage(id, transcript, model string, record bool) {
 	}
 	var before usage.Tokens
 	name, nameErr := thread.ParseName(id)
-	if r.cursor == nil {
+	var mark usage.Mark
+	if r.cursor != nil {
+		mark = r.cursor.Mark()
+	} else {
 		after := created
 		s.activity.Since(thread.ProjectKey(id), created.In(time.Local).Format(time.DateOnly), func(e activity.Event) {
 			if e.Thread == id && e.Kind == activity.Usage {
@@ -67,13 +82,19 @@ func (s *Threads) countUsage(id, transcript, model string, record bool) {
 				}
 			}
 		})
-		mark := usage.Mark{After: after}
+		mark = usage.Mark{After: after}
 		if nameErr == nil {
 			mark = s.loadUsageMark(name, after)
 		}
-		r.cursor = p.Usage(mark)
 	}
-	parts, cur, err := r.cursor.Read(transcript, model)
+	if r.cursor == nil || r.agent != p.Name() {
+		r.read(p, mark)
+	}
+	path := rec.Transcript
+	if r.log {
+		path = s.chatLogPath(name)
+	}
+	parts, cur, err := r.cursor.Read(path, rec.AgentModel)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "orchestrator: reading the usage of %s: %v\n", id, err)
 	}
@@ -100,7 +121,7 @@ func (s *Threads) countUsage(id, transcript, model string, record bool) {
 	}
 	if record {
 		for _, p := range r.pending {
-			e := activity.Event{At: r.cursor.After().UnixMilli(), Kind: activity.Usage, Issue: issue, Model: p.Model, Effort: in.Effort, Title: cmp.Or(in.Title, defaultTitle), Tokens: p.Tokens}
+			e := activity.Event{At: r.cursor.After().UnixMilli(), Kind: activity.Usage, Issue: issue, Model: p.Model, Effort: cmp.Or(in.Effort, rec.AgentEffort), Title: cmp.Or(in.Title, defaultTitle), Tokens: p.Tokens}
 			if p.Subagent {
 				e.Label = activity.Subagent
 			}

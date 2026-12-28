@@ -100,8 +100,7 @@ func (p Provider) Transcript(string, string) string { return "" }
 
 func (p Provider) TranscriptEffort(effort string) string { return effort }
 
-// Usage reads nothing, since there is no transcript to read.
-func (p Provider) Usage(from usage.Mark) usage.Reader { return usage.NewCursor(from) }
+func (p Provider) Usage(usage.Mark) usage.Reader { return nil }
 
 // Connect starts agy. Its session is made while Wait runs, and a message sent before it is ready waits for it.
 func (p Provider) Connect(ctx context.Context, s agent.Start, h agent.Host) (agent.Connection, error) {

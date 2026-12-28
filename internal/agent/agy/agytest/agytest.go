@@ -75,7 +75,7 @@ func read(script string) (steps []step) {
 // Run is agy in a process that has FAKE_AGY_RECORD set, the file it keeps the client's lines in, and nothing in any
 // other. It follows the steps in the file FAKE_AGY_SCRIPT. With none, it answers each message in its own way: one that
 // names a recorded session with that session, "keep working" with a turn that lasts until it is cancelled, and any other
-// with "You said: " and its text. It does not return.
+// with "You said: " and its text, for 100 tokens in and 10 out. It does not return.
 func Run() {
 	if os.Getenv("FAKE_AGY_RECORD") == "" {
 		return
@@ -130,9 +130,9 @@ func (f *fakeAgy) converse() {
 		switch {
 		case err == nil:
 		case strings.HasSuffix(text, "keep working"):
-			steps = []string{prompted, said(turn, "Working"), `{"dir":"out","msg":{"method":"session/cancel"}}`, answered("cancelled")}
+			steps = []string{prompted, said(turn, "Working"), used(10, 1), `{"dir":"out","msg":{"method":"session/cancel"}}`, answered("cancelled")}
 		default:
-			steps = []string{prompted, said(turn, "You said: "+text), updated(`{"sessionUpdate":"usage_update","used":1,"size":2}`), answered("end_turn")}
+			steps = []string{prompted, said(turn, "You said: "+text), used(100, 10), answered("end_turn")}
 		}
 		play := read(strings.Join(steps, "\n"))
 		f.ids[string(play[0].Msg["id"])] = m["id"]
@@ -150,6 +150,11 @@ func answered(stop string) string {
 
 func updated(update string) string {
 	return `{"dir":"in","msg":{"method":"session/update","params":{"update":` + update + `}}}`
+}
+
+// used is what agy says after a model call of a prompt that has used input and output tokens.
+func used(input, output int) string {
+	return updated(fmt.Sprintf(`{"sessionUpdate":"usage_update","used":%d,"size":1048576,"_meta":{"antigravity":{"turnUsage":{"inputTokens":%d,"outputTokens":%d,"totalTokens":%[1]d}}}}`, input+output, input, output))
 }
 
 func said(step int, text string) string {
