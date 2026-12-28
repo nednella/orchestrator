@@ -3,7 +3,7 @@ import type { ConfirmRequest } from './confirmQueue'
 import type { FilesRewind } from './types'
 
 // editBlocked says why Edit from here is off for the owner's message with uuid, its uuid in Claude's conversation, ''
-// when the owner may edit from it. off is why Edit from here is off for the app's run, '' while it works.
+// when the owner may edit from it. off is why Edit from here is off for the thread, '' while it works.
 export function editBlocked(uuid: string, off: string, { turnOpen, pending, queued }: Pick<Timeline, 'turnOpen' | 'pending' | 'queued'>): string {
   if (off) return off
   if (uuid === '') return "Claude's conversation does not hold this message as sent"

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/thread"
 )
 
@@ -11,7 +12,7 @@ import (
 // for it: the parent cannot lose access between the check and a child that has the old one.
 func TestSetAccessWaitsForADelegation(t *testing.T) {
 	t.Parallel()
-	s := newThreads(Options{})
+	s := newThreads(Options{Agents: agents.New(nil, nil)})
 	s.childMu.Lock()
 	done := make(chan error, 1)
 	go func() { done <- s.SetAccess("main/abcdefgh", thread.Read) }()

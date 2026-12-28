@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/project"
 )
 
@@ -64,7 +65,7 @@ type listFixture struct {
 func newListFixture(t *testing.T) *listFixture {
 	t.Helper()
 	f := &listFixture{gh: &listGH{}, proj: project.Project{Name: "p", Dir: t.TempDir()}, at: time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)}
-	f.l = newLifecycle(f.gh.run, t.TempDir(), t.TempDir(), newThreads(Options{LocalDir: t.TempDir(), Projects: noProjects{}}), noActivity{}, func(string, any) {})
+	f.l = newLifecycle(f.gh.run, t.TempDir(), t.TempDir(), newThreads(Options{Agents: agents.New(nil, nil), LocalDir: t.TempDir(), Projects: noProjects{}}), noActivity{}, func(string, any) {})
 	f.l.repos = fixedRepo{}
 	f.l.now = func() time.Time { return f.at }
 	return f

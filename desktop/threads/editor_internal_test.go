@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/term"
 	"github.com/nednella/orchestrator/internal/thread"
@@ -35,7 +36,7 @@ func (o *opened) run(_ context.Context, _, name string, args ...string) ([]byte,
 func editorThreads(t *testing.T, o *opened, app func() string, projectDir string) (*Threads, thread.Name) {
 	t.Helper()
 	proj := project.Project{Name: "shop", Dir: projectDir}
-	s := New(Options{LocalDir: t.TempDir(), StateDir: t.TempDir(), Run: o.run, Projects: fixedProjects{proj}, Current: proj, EditorApp: app, Emit: func(string, any) {}})
+	s := New(Options{Agents: agents.New(nil, nil), LocalDir: t.TempDir(), StateDir: t.TempDir(), Run: o.run, Projects: fixedProjects{proj}, Current: proj, EditorApp: app, Emit: func(string, any) {}})
 	return s, thread.Name{Project: proj.Key(), Token: "aaaaaaaa"}
 }
 
@@ -91,7 +92,7 @@ func TestOpenInEditorOpensTheFolderOfAThreadOfAnotherProject(t *testing.T) {
 	currentDir, otherDir := t.TempDir(), t.TempDir()
 	o := &opened{}
 	current, other := project.Project{Name: "shop", Dir: currentDir}, project.Project{Name: "blog", Dir: otherDir}
-	s := New(Options{LocalDir: t.TempDir(), StateDir: t.TempDir(), Run: o.run, Projects: fixedProjects{current, other}, Current: current, Emit: func(string, any) {}})
+	s := New(Options{Agents: agents.New(nil, nil), LocalDir: t.TempDir(), StateDir: t.TempDir(), Run: o.run, Projects: fixedProjects{current, other}, Current: current, Emit: func(string, any) {}})
 	name := thread.Name{Project: other.Key(), Token: "bbbbbbbb"}
 	s.info = []term.Info{{Name: name}}
 	if err := s.OpenInEditor(name.String(), ""); err != nil {

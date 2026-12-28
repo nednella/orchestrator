@@ -69,10 +69,11 @@ var (
 
 // Thread is one agent as the front end sees it.
 type Thread struct {
-	ID          string        `json:"id"`
-	Project     string        `json:"project"` // the key of the project the thread belongs to
-	N           int           `json:"n"`
-	Title       string        `json:"title"`
+	ID      string `json:"id"`
+	Project string `json:"project"` // the key of the project the thread belongs to
+	N       int    `json:"n"`
+	Title   string `json:"title"`
+	Agent
 	State       thread.State  `json:"state"`
 	Detail      string        `json:"detail"`
 	LastEventAt int64         `json:"lastEventAt"`
@@ -118,6 +119,23 @@ type Thread struct {
 	SetupProblem string     `json:"setupProblem"` // why a set-up command that could not start did not
 	SetupShell   string     `json:"setupShell"`   // the terminal the set-up command runs in, which stays open for a failed one
 	StartQueue   []string   `json:"startQueue"`   // what the owner sent while it started, which the agent gets after the first message; [] when none
+}
+
+// Agent is what the front end knows of the agent a thread runs: its name, its name in a sentence for the owner, and the
+// features it has.
+type Agent struct {
+	Provider     string             `json:"provider"`
+	Label        string             `json:"providerLabel"`
+	Capabilities agent.Capabilities `json:"capabilities"`
+}
+
+// agentOf is the agent of the name a thread keeps. One this build does not know has no features.
+func (s *Threads) agentOf(name string) Agent {
+	p, err := s.agents.Named(name)
+	if err != nil {
+		return Agent{Provider: name, Label: name}
+	}
+	return Agent{Provider: p.Name(), Label: p.Label(), Capabilities: p.Capabilities()}
 }
 
 // Project is a project as the front end sees it.
@@ -1809,7 +1827,7 @@ func (s *Threads) list() []Thread {
 		issue, _ := strconv.Atoi(in.Issue)
 		created, _ := s.startsOf(id, in)
 		view := Thread{
-			ID: id, Project: ss.Name.Project, N: ss.N, Title: cmp.Or(in.Title, defaultTitle),
+			ID: id, Project: ss.Name.Project, N: ss.N, Title: cmp.Or(in.Title, defaultTitle), Agent: s.agentOf(in.Provider),
 			State: ss.State, Detail: ss.Detail, StartQueue: []string{}, FirstFiles: []string{},
 			CreatedAt: created.UnixMilli(), Issue: issue, Access: in.Access, Action: in.Action, ForkOf: in.Fork, Side: in.Side, Grant: in.Grant, Parent: in.Parent, Model: in.Model, Effort: in.Effort, Fast: in.Fast, Evidence: s.evidence.Count(id), Browser: s.browsers.Has(id),
 			ForkAt: s.forkAtOf(id),
@@ -2100,10 +2118,22 @@ func titleFromPrompt(prompt string) string {
 	return strings.TrimSpace(string(title))
 }
 
+// checkModel reports a model that no agent takes, or an effort or fast mode its agent does not take.
+func (s *Threads) checkModel(m project.Model) error {
+	if err := s.agents.ValidModel(m.Model, m.Effort); err != nil {
+		return err
+	}
+	p, err := s.agents.Of(m.Model)
+	if err == nil && m.Fast {
+		err = hasFastMode(p)
+	}
+	return err
+}
+
 // CreateThread starts a thread in the current project as Create does, with the owner's first message sent through the
 // same path and the owner's model, effort and access. A blank title is the first line of the prompt.
 func (s *Threads) CreateThread(title string, o StartOptions) (Thread, error) {
-	if err := s.agents.ValidModel(o.Model.Model, o.Model.Effort); err != nil {
+	if err := s.checkModel(o.Model); err != nil {
 		return Thread{}, err
 	}
 	access, err := thread.ParseAccess(string(o.Access))
@@ -2127,7 +2157,7 @@ var (
 // new_thread_place says: a Read thread briefed to plan the owner's task, delegate it to children with up to the
 // access o.Grant names and review their results. It starts pinned at pin, an order key the front end makes.
 func (s *Threads) CreateOrchestrator(o StartOptions, pin string) (Thread, error) {
-	if err := s.agents.ValidModel(o.Model.Model, o.Model.Effort); err != nil {
+	if err := s.checkModel(o.Model); err != nil {
 		return Thread{}, err
 	}
 	if !validPinOrder(pin) {
@@ -2182,7 +2212,7 @@ const (
 func (s *Threads) CreateIssue(proj project.Project, title, text string, issue int, action project.Action, labels []string, handover string, o StartOptions) (view Thread, did IssueStart, err error) {
 	picked, _ := project.Pick(action, labels, s.agents.ValidModel)
 	model := project.Model{Model: cmp.Or(o.Model.Model, picked.Model), Effort: o.Model.Effort, Fast: o.Model.Fast}
-	if err := s.agents.ValidModel(model.Model, model.Effort); err != nil {
+	if err := s.checkModel(model); err != nil {
 		return Thread{}, Kept, err
 	}
 	if model.Effort == "" && s.agents.ValidModel(model.Model, picked.Effort) == nil {
@@ -2405,7 +2435,7 @@ func (s *Threads) CreateChild(ctx context.Context, o ChildOptions) (Thread, erro
 // access cannot change between the check and the start.
 func (s *Threads) startChild(ctx context.Context, o ChildOptions) (Thread, string, error) {
 	var err error
-	if err := s.agents.ValidModel(o.Model.Model, o.Model.Effort); err != nil {
+	if err := s.checkModel(o.Model); err != nil {
 		return Thread{}, "", err
 	}
 	if o.Access == "" {
@@ -2789,6 +2819,9 @@ func (s *Threads) Fork(id, at string) (Thread, error) {
 	p, err := s.agents.Named(in.Provider)
 	if err != nil {
 		return Thread{}, err
+	}
+	if !p.Capabilities().Fork {
+		return Thread{}, fmt.Errorf("%s cannot fork a conversation", p.Label())
 	}
 	events, err := chat.ReadLog(s.chatLogPath(in.Name), 0)
 	if err != nil {
@@ -4105,7 +4138,7 @@ func (s *Threads) checkAccess(name thread.Name, access thread.Access) (accessCha
 		return accessDone, fmt.Errorf("No thread %s", id)
 	case in.Access == access:
 		return accessDone, nil
-	case in.Access != thread.Full && access != thread.Full:
+	case in.Access != thread.Full && access != thread.Full, !s.agentOf(in.Provider).Capabilities.FullNeedsRestart:
 		return accessLive, nil
 	}
 	// A host that answers idle is held: it takes no message from here until Settle stops it.
@@ -4663,6 +4696,7 @@ type Chat struct {
 	ID, Project, Log, Socket, Media, Dir string
 	Tmp                                  string // the thread's own temp folder
 	N                                    int    // the number the thread shows
+	Agent                                Agent  // the agent it runs, or ran last
 	Live                                 bool   // the thread runs; an ended one has only its log
 	Deleting                             bool   // a delete of the thread runs
 	Starting                             bool   // the thread's host has not started: it has no chat yet
@@ -4709,7 +4743,7 @@ func (s *Threads) chatOf(in term.Info, live bool) Chat {
 	dir := cmp.Or(s.life.fields(name.String()).worktree, in.Path)
 	starting := s.starting[name.String()]
 	unhosted := starting != nil && !starting.launched
-	return Chat{ID: name.String(), Project: name.Project, Log: s.chatLogPath(name), Socket: s.hostSocket(name), Media: s.chatMediaDir(name), Tmp: s.tmpDir(name), Dir: dir, N: s.nums[name.String()], Live: live && !unhosted, Deleting: s.deleting[name.String()], Starting: unhosted}
+	return Chat{ID: name.String(), Project: name.Project, Log: s.chatLogPath(name), Socket: s.hostSocket(name), Media: s.chatMediaDir(name), Tmp: s.tmpDir(name), Dir: dir, N: s.nums[name.String()], Agent: s.agentOf(in.Provider), Live: live && !unhosted, Deleting: s.deleting[name.String()], Starting: unhosted}
 }
 
 // AfterList sets what Refresh runs once it has listed tmux and before it applies the list; a test settles a thread there.
@@ -4927,6 +4961,9 @@ func (s *Threads) FilesRewind(id string) (dir string, inProject bool, reason str
 	}
 	if samePath(in.Path, proj.Dir) {
 		return "", true, ""
+	}
+	if a := s.agentOf(in.Provider); !a.Capabilities.RewindFiles {
+		return "", false, a.Label + " cannot rewind files"
 	}
 	ctx := s.context()
 	w, made := s.made.Of(proj.Key(), id)

@@ -9,7 +9,7 @@ const log = (...drafts: Draft[]): ChatEvent[] => drafts.map((d, i) => ({ at: (i 
 const user = (id: string, text = 'ask'): Draft => ({ kind: 'user', id, text })
 const reply = (uuid: string, agent?: string): Draft => ({ kind: 'message', id: `msg-${uuid}`, uuid, text: 'answer', ...(agent ? { agent } : {}) })
 const end: Draft = { kind: 'turn_end' }
-const thread = (over: Partial<Thread> = {}) => ({ id: 'shop/abcd2345', parent: '', side: false, ...over }) as Thread
+const thread = (over: Partial<Thread> = {}) => ({ id: 'shop/abcd2345', parent: '', side: false, providerLabel: 'Claude', capabilities: { fork: true }, ...over }) as Thread
 
 test('/side and /btw take the rest of the message as the question', () => {
   assert.equal(sideChatQuestion('/side why is the cart slow?'), 'why is the cart slow?')
@@ -34,6 +34,8 @@ test('a side chat starts from a finished reply of the thread', () => {
   assert.equal(sideChatReason(undefined), 'Available from a thread.')
   assert.equal(sideChatReason(thread({ side: true })), 'Side chats cannot start side chats.')
   assert.equal(sideChatReason(thread({ parent: 'shop/lead2345' })), 'Subagent threads cannot start side chats.')
+  const cannotFork = { rewindFiles: true, rewindConversation: true, fork: false, fastMode: true, signIn: true }
+  assert.equal(sideChatReason(thread({ providerLabel: 'Other', capabilities: cannotFork })), 'Other cannot start side chats.')
   assert.equal(sideChatReason(thread()), '', 'a chat not loaded yet is left to the threads service')
   assert.equal(sideChatReason(thread(), log({ kind: 'start' }, user('u1'))), 'Side chats start after the first message.')
   assert.equal(sideChatReason(thread(), log(user('u1'), reply('r1'))), 'Side chats start after the first message.', 'a reply that still streams')

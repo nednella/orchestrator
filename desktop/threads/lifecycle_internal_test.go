@@ -15,6 +15,7 @@ import (
 
 	"github.com/nednella/orchestrator/desktop/github"
 	"github.com/nednella/orchestrator/internal/activity"
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/term"
 	"github.com/nednella/orchestrator/internal/thread"
@@ -339,7 +340,7 @@ func asleepAndKept(t *testing.T) (*Threads, thread.Name) {
 	noCommands := func(context.Context, string, string, ...string) ([]byte, error) {
 		return nil, errors.New("this test runs no commands")
 	}
-	s := New(Options{LocalDir: t.TempDir(), StateDir: t.TempDir(), Run: noCommands, Projects: fixedProjects{proj}, Current: proj, Activity: noActivity{}, Browsers: fakeBrowsers{}, Evidence: noEvidence{}, GitHub: noGitHub{}, Emit: func(string, any) {}})
+	s := New(Options{Agents: agents.New(nil, nil), LocalDir: t.TempDir(), StateDir: t.TempDir(), Run: noCommands, Projects: fixedProjects{proj}, Current: proj, Activity: noActivity{}, Browsers: fakeBrowsers{}, Evidence: noEvidence{}, GitHub: noGitHub{}, Emit: func(string, any) {}})
 	name := thread.Name{Project: "p", Token: "abcdefgh"}
 	id := name.String()
 	s.nums[id] = 3
@@ -564,7 +565,7 @@ func TestAPullRequestShowsWithoutChecksTheTokenCannotRead(t *testing.T) {
 		}
 		return []byte(`[{"number":12,"url":"u","state":"OPEN"}]`), nil
 	}
-	l := newLifecycle(gh, t.TempDir(), t.TempDir(), newThreads(Options{LocalDir: t.TempDir(), Projects: noProjects{}}), noActivity{}, func(string, any) {})
+	l := newLifecycle(gh, t.TempDir(), t.TempDir(), newThreads(Options{Agents: agents.New(nil, nil), LocalDir: t.TempDir(), Projects: noProjects{}}), noActivity{}, func(string, any) {})
 	pr, err := l.findPR(t.Context(), t.TempDir(), "b")
 	if err != nil || pr == nil || pr.Number != 12 || pr.Checks != "none" || len(fields) != 2 {
 		t.Errorf("findPR = %+v, %v after %q", pr, err, fields)

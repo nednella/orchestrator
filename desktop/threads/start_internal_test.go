@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/folder"
 	"github.com/nednella/orchestrator/internal/host"
@@ -31,7 +32,7 @@ func startedAt(t *testing.T, listen ...bool) (*Threads, *starting) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	s := newThreads(Options{StateDir: dir, LocalDir: dir, Projects: noProjects{}, Emit: func(string, any) {}})
+	s := newThreads(Options{Agents: agents.New(nil, nil), StateDir: dir, LocalDir: dir, Projects: noProjects{}, Emit: func(string, any) {}})
 	name := thread.Name{Project: "p", Token: "aaaaaaaa"}
 	socket := s.hostSocket(name)
 	if err := os.MkdirAll(filepath.Dir(socket), 0o700); err != nil {

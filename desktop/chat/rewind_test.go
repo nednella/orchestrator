@@ -207,7 +207,7 @@ func TestEditIsOffForTheRunWhenClaudeCannotRewind(t *testing.T) {
 	if _, err := h.RewindTo(id, ids[0], false); err == nil || err.Error() != off {
 		t.Fatalf("RewindTo = %v", err)
 	}
-	if got := h.RewindOff(); got != off {
+	if got := h.RewindOff(id); got != off {
 		t.Errorf("RewindOff = %q, want %q", got, off)
 	}
 	h.RewindAs(t, id, "")
@@ -221,7 +221,7 @@ func TestEditIsOffForTheRunWhenClaudeCannotRewind(t *testing.T) {
 	if got := len(rewinds(t, h, id)); got != before {
 		t.Errorf("%d more requests went to Claude, want none", got-before)
 	}
-	if got := h.Restart(t).RewindOff(); got != "" {
+	if got := h.Restart(t).RewindOff(id); got != "" {
 		t.Errorf("RewindOff in the next run = %q, want it on again", got)
 	}
 }

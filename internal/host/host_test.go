@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/prompts"
@@ -2707,6 +2708,34 @@ func TestModeTakesOnlyPlanOrDefault(t *testing.T) {
 	}
 	if got := modeRequests(t, h.stdin); len(got) != 0 {
 		t.Errorf("stdin = %q, want no mode request", got)
+	}
+}
+
+// decidesPerRequest is claude as an agent that changes to Full as it runs.
+type decidesPerRequest struct{ claude.Provider }
+
+func (decidesPerRequest) Capabilities() agent.Capabilities { return agent.Capabilities{} }
+
+func TestModeTakesFullForAnAgentThatNeedsNoRestart(t *testing.T) {
+	t.Parallel()
+	h := startHostTuned(t, "", nil, func(c *Config) { c.Agent = decidesPerRequest{} }, "ORC_FAKE_MODE=default")
+	events := subscribe(t, h.socket, 0)
+	waitKind(t, events, chat.KindInit)
+	waitKind(t, events, chat.KindMode)
+
+	if err := SetMode(ctxT(t), h.socket, "bypassPermissions"); err != nil {
+		t.Fatal(err)
+	}
+	if e := waitKind(t, events, chat.KindMode); e.Text != "bypassPermissions" {
+		t.Errorf("mode = %q, want bypassPermissions", e.Text)
+	}
+	sendMessage(t, h.socket, "hi")
+	waitKind(t, events, chat.KindTurnEnd)
+	if got := userTexts(t, h.stdin); !slices.Equal(got, []string{"hi"}) {
+		t.Errorf("user messages = %q, want no note of plan mode, which was off", got)
+	}
+	if err := SetMode(ctxT(t), h.socket, "acceptEdits"); err == nil {
+		t.Error("the host took acceptEdits")
 	}
 }
 

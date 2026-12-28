@@ -19,9 +19,22 @@ type Connector interface {
 	Label() string
 	// OrchestratorTool is the name of the tool of the orchestrator server that the agent calls tool, "" for any other tool.
 	OrchestratorTool(tool string) string
+	Capabilities() Capabilities
 	// Connect starts the agent and returns without waiting on it. An agent that must be asked things before it takes a
 	// message is asked them meanwhile, and the connection holds each Send until then. The end of ctx stops the agent.
 	Connect(ctx context.Context, s Start, h Host) (Connection, error)
+}
+
+// Capabilities are the features orchestrator has that not every agent can do. The app refuses one its thread's agent
+// lacks, and hides it.
+type Capabilities struct {
+	RewindFiles        bool `json:"rewindFiles"`        // Connection.PreviewRewind and RewindFiles
+	RewindConversation bool `json:"rewindConversation"` // Connection.RewindConversation
+	Fork               bool `json:"fork"`               // Launch.ForkAt, which side chats need too
+	FastMode           bool `json:"fastMode"`           // Launch.Fast and Provider.FastSettings
+	SignIn             bool `json:"signIn"`             // the app signs the owner in and out of it, since a headless run cannot
+	// FullNeedsRestart says that a running agent cannot change to or from Full access, so the thread starts again for it.
+	FullNeedsRestart bool `json:"-"`
 }
 
 // Start is how a run of an agent starts. Echo is the thread's pane.

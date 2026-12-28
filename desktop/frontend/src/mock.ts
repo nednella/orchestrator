@@ -191,6 +191,9 @@ export function createMock(params: URLSearchParams) {
       project: s.project,
       n: s.n,
       title: s.title,
+      provider: s.provider,
+      providerLabel: s.providerLabel,
+      capabilities: s.capabilities,
       state: s.state,
       detail: s.detail,
       lastEventAt: s.lastEventAt,
@@ -361,6 +364,9 @@ export function createMock(params: URLSearchParams) {
       id: `${owner.name}/${Math.random().toString(36).slice(2, 10)}`,
       n: nextN++,
       title,
+      provider: 'claude',
+      providerLabel: 'Claude',
+      capabilities: { rewindFiles: true, rewindConversation: true, fork: true, fastMode: true, signIn: true },
       state: initial,
       detail: pick(details[initial]),
       lastEventAt,
@@ -670,7 +676,7 @@ export function createMock(params: URLSearchParams) {
     s.start = 'starting'
     s.state = 'working'
     s.workingSince = s.createdAt
-    s.detail = s.worktree ? 'Setting up the worktree' : 'Starting Claude'
+    s.detail = s.worktree ? 'Setting up the worktree' : `Starting ${s.providerLabel}`
     s.firstMessage = prompt
     s.firstFiles = chats.saveImages(s.id, images)
     const attempt = () => {
@@ -702,7 +708,7 @@ export function createMock(params: URLSearchParams) {
     }
     retries.set(s.id, () => {
       if (where) Object.assign(s, where)
-      Object.assign(s, { start: 'starting', startError: '', state: 'working', workingSince: Date.now(), detail: s.worktree ? 'Setting up the worktree' : 'Starting Claude' })
+      Object.assign(s, { start: 'starting', startError: '', state: 'working', workingSince: Date.now(), detail: s.worktree ? 'Setting up the worktree' : `Starting ${s.providerLabel}` })
       attempt()
       publish()
     })

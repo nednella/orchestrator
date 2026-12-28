@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/nednella/orchestrator/desktop/internal/run"
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/folder"
 	"github.com/nednella/orchestrator/internal/gittest"
 )
@@ -40,7 +41,7 @@ func madeRepo(t *testing.T) (l *Lifecycle, dir, local string) {
 		}
 		return run.ExecEnv(ctx, dir, append(os.Environ(), isolatedGit...), name, args...)
 	}
-	s := newThreads(Options{LocalDir: local})
+	s := newThreads(Options{Agents: agents.New(nil, nil), LocalDir: local})
 	return newLifecycle(runner, local, t.TempDir(), s, noActivity{}, func(string, any) {}), dir, local
 }
 

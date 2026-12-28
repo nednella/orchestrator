@@ -9,7 +9,7 @@ import (
 	"log"
 	"slices"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -31,8 +31,9 @@ type Service struct {
 	files      *files
 	projectDir func(project string) string
 	ctx        func() context.Context
-	// noRewind is why Edit from here is off for this run of the app, once Claude Code did not know a rewind request.
-	noRewind atomic.Pointer[string]
+	// noRewind is why Edit from here is off for the threads of an agent, by its name, for this run of the app, once the
+	// agent did not know a rewind request.
+	noRewind sync.Map
 }
 
 // NewService binds the chats; runner runs git, projectDir gives a project's folder, "" for none, and ctx gives the
@@ -319,7 +320,7 @@ func (v *Service) RewindFilesOffer(id string) FilesRewind {
 // RewindPreview is what a rewind of the thread's files to before its user message would change, from Claude's dry run,
 // with nothing changed. A settled thread is woken for it, as a message would wake it.
 func (v *Service) RewindPreview(id, message string) (FilesRewind, error) {
-	if off := v.RewindOff(); off != "" {
+	if off := v.RewindOff(id); off != "" {
 		return FilesRewind{}, errors.New(off)
 	}
 	preview := v.RewindFilesOffer(id)
@@ -337,7 +338,7 @@ func (v *Service) RewindPreview(id, message string) (FilesRewind, error) {
 	}
 	changes, err := host.PreviewRewind(v.ctx(), ch.Socket, message, dir)
 	if err != nil {
-		return FilesRewind{}, v.rewindFailed(id, "the rewind's dry run", err)
+		return FilesRewind{}, v.rewindFailed(ch, "the rewind's dry run", err)
 	}
 	preview.Reason, preview.Insertions, preview.Deletions = changes.Reason, changes.Insertions, changes.Deletions
 	if changes.Files != nil {
@@ -352,7 +353,7 @@ func (v *Service) RewindPreview(id, message string) (FilesRewind, error) {
 // it. When anything fails, the chat log and the files are left as they were, unless the files were put back and the
 // conversation then was not, which the error says.
 func (v *Service) RewindTo(id, message string, files bool) (string, error) {
-	if off := v.RewindOff(); off != "" {
+	if off := v.RewindOff(id); off != "" {
 		return "", errors.New(off)
 	}
 	if _, inProject, _ := v.c.threads.FilesRewind(id); files && inProject {
@@ -371,26 +372,34 @@ func (v *Service) RewindTo(id, message string, files bool) (string, error) {
 		within = dir
 	}
 	prefill, err := host.Rewind(v.ctx(), ch.Socket, message, within)
-	return prefill, v.rewindFailed(id, "the rewind", err)
+	return prefill, v.rewindFailed(ch, "the rewind", err)
 }
 
-// RewindOff is why Edit from here is off for this run of the app, "" while it works.
-func (v *Service) RewindOff() string {
-	if off := v.noRewind.Load(); off != nil {
-		return *off
+// RewindOff is why Edit from here is off for the thread: its agent cannot rewind, or did not know a rewind request in
+// this run of the app; "" while it works.
+func (v *Service) RewindOff(id string) string {
+	ch, err := v.c.threads.ChatOf(id)
+	if err != nil {
+		return ""
 	}
-	return ""
+	if !ch.Agent.Capabilities.RewindConversation {
+		return ch.Agent.Label + " cannot rewind a conversation"
+	}
+	off, _ := v.noRewind.Load(ch.Agent.Provider)
+	reason, _ := off.(string)
+	return reason
 }
 
-// rewindFailed is failed for a rewind op. When Claude Code does not know a rewind request, Edit from here is off for
-// the rest of the app's run; a host from before the rewind ops cannot rewind until the thread starts again.
-func (v *Service) rewindFailed(id, what string, err error) error {
+// rewindFailed is failed for a rewind op. When the agent does not know a rewind request, Edit from here is off for its
+// threads for the rest of the app's run; a host from before the rewind ops cannot rewind until the thread starts again.
+func (v *Service) rewindFailed(ch threads.Chat, what string, err error) error {
+	id := ch.ID
 	refused := (*host.Refused)(nil)
 	switch {
 	case !errors.As(err, &refused):
 	case refused.Unsupported:
 		off := sentence(refused.Reason)
-		v.noRewind.CompareAndSwap(nil, &off)
+		v.noRewind.LoadOrStore(ch.Agent.Provider, off)
 		log.Printf("orchestrator: thread %s did not take %s: %v", id, what, err)
 		return errors.New(off)
 	case strings.HasPrefix(refused.Reason, "unknown op"):

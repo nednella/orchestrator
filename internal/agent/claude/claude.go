@@ -43,6 +43,11 @@ func (c Provider) Name() string { return "claude" }
 
 func (c Provider) Label() string { return "Claude" }
 
+// Capabilities: Claude takes bypassPermissions only from its start.
+func (c Provider) Capabilities() agent.Capabilities {
+	return agent.Capabilities{RewindFiles: true, RewindConversation: true, Fork: true, FastMode: true, SignIn: true, FullNeedsRestart: true}
+}
+
 func (c Provider) OrchestratorTool(tool string) string {
 	name, ok := strings.CutPrefix(tool, toolPrefix)
 	if !ok {

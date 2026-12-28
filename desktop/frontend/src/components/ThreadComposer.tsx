@@ -61,7 +61,7 @@ const SEND_LABEL: Record<ComposerAction, string> = { send: 'Send', queue: 'Queue
 
 export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thread, timeline, events, embedded = false, stopping, onStop, onSendNow, onEscape }: ThreadComposerProps) {
   const { threadDraft, setThreadDraft, setDraftsSeen, setAccess, report, pushToast, sideChats, select } = useOrchestrator('threadDraft', 'setThreadDraft', 'setDraftsSeen', 'setAccess', 'report', 'pushToast', 'sideChats', 'select')
-  const { id } = thread
+  const { id, capabilities } = thread
   const sideChat = useSideChat()
   const sideReason = embedded ? '' : sideChatReason(thread, events)
   const attachedIds = useAttached(id)
@@ -80,7 +80,7 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
     input,
     caret,
     off: dismissed,
-    commands: [...(embedded ? [] : sideChatCommands(sideReason)), ...fastCommands(), ...authCommands(), ...timeline.commands.filter((c) => c.name !== 'fast' && c.name !== 'login' && c.name !== 'logout')],
+    commands: [...(embedded || !capabilities.fork ? [] : sideChatCommands(sideReason)), ...(capabilities.fastMode ? fastCommands() : []), ...(capabilities.signIn ? authCommands() : []), ...timeline.commands.filter((c) => c.name !== 'fast' && !(capabilities.signIn && authCommand(`/${c.name}`)))],
     noCommands: 'Commands load when the thread starts',
     listFiles,
     onPicked: () => setCursor(-1),
@@ -137,7 +137,8 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
   const action = composerAction(timeline, empty, asking !== undefined)
   // A message typed while a descendant's question waits goes to that descendant, and the composer names it.
   const to = asking !== undefined && timeline.pending === null ? asking : null
-  const fastNote = fastModeNote(events, thread.fast && supportsFast(thread.model))
+  const hasFast = capabilities.fastMode && supportsFast(thread.model)
+  const fastNote = fastModeNote(events, thread.fast && hasFast)
 
   // fast is the mode as the app sets it, so /fast reads it from the row.
   const setFast = (on: boolean) => report(() => api.setFast(id, on))
@@ -145,7 +146,7 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
   // /fast sets fast mode through the app and goes to no one else: Claude refuses to turn it on for a host like this one.
   const sendFast = (on: boolean) => {
     update({ ...latest.current, draft: EMPTY_DRAFT })
-    if (on && !supportsFast(thread.model)) {
+    if (on && !hasFast) {
       pushToast({ tone: 'warning', text: 'Fast mode not turned on', detail: `${modelName(thread.model) || 'This model'} has no fast mode.` })
       return
     }
@@ -155,7 +156,7 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
     })
   }
 
-  // /login and /logout are the app's: a thread's Claude runs headless and refuses both.
+  // /login and /logout are the app's for an agent it signs in to, whose headless run refuses both.
   const sendAuth = (to: 'login' | 'logout') => {
     update({ ...latest.current, draft: EMPTY_DRAFT })
     if (to === 'login') openSignIn()
@@ -176,7 +177,7 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
       sendFast(fastTo)
       return
     }
-    const authTo = images.length === 0 ? authCommand(typed) : null
+    const authTo = capabilities.signIn && images.length === 0 ? authCommand(typed) : null
     if (authTo !== null) {
       sendAuth(authTo)
       return
@@ -304,7 +305,7 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
           accessOff={thread.grant ? ORCHESTRATOR_ACCESS : accessDisabled(timeline.turnOpen, timeline.pending !== null, timeline.agentsRunning)}
           grants={thread.grant !== ''}
           onEffort={(effort) => report(() => api.setEffort(id, effort))}
-          onFast={setFast}
+          onFast={capabilities.fastMode ? setFast : undefined}
           onAccess={(next) => report(() => setAccess(id, next))}
         />
       }
