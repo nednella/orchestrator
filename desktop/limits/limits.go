@@ -27,8 +27,8 @@ const (
 	checkEvery = time.Minute
 )
 
-// Limits are one provider's plan limits as last read: Provider is its id and ProviderLabel its name for the owner. At is when a value last came, in unix milliseconds, 0 before any.
-// Unsupported says that this version of the agent does not tell its limits, so the windows are only what turns told of;
+// Limits are one provider's plan limits as last read: Provider is its id and ProviderLabel its name for the owner. At is
+// when a value last came, in unix milliseconds, 0 before any. Unsupported says that this version of the agent does not tell its limits, so the windows are only what turns told of;
 // Error is why the latest read failed, "" when it did not.
 type Limits struct {
 	Provider      string         `json:"provider"`
@@ -72,9 +72,9 @@ type Tracker struct {
 // window names one window of a plan.
 type window struct{ group, name string }
 
-// NewTracker tracks the limits of the agent p: it asks a live thread's host with ask when p's threads tell them, and else
+// newTracker tracks the limits of the agent p: it asks a live thread's host with ask when p's threads tell them, and else
 // p itself, which gets dir.
-func NewTracker(p agent.Provider, threads Threads, ask Asker, dir string, emit func(string, any)) *Tracker {
+func newTracker(p agent.Provider, threads Threads, ask Asker, dir string, emit func(string, any)) *Tracker {
 	return &Tracker{agent: p, threads: threads, ask: ask, dir: dir, emit: emit, now: time.Now, reading: make(chan struct{}, 1), windows: map[window]agent.Window{}}
 }
 
@@ -211,11 +211,10 @@ func (t *Tracker) change(fn func(now time.Time) bool) {
 	}
 }
 
-// Seen takes a rate_limit event that a turn of the agent provider streamed and updates the windows it names. An event of
-// another agent than the tracked one is of another plan. No provider is Claude, as in a start event.
-func (t *Tracker) Seen(provider string, e chat.Event) {
+// Seen takes a rate_limit event that a turn of the agent streamed and updates the windows it names.
+func (t *Tracker) Seen(e chat.Event) {
 	teller, ok := t.agent.(agent.LimitsTeller)
-	if !ok || cmp.Or(provider, t.agent.Name()) != t.agent.Name() {
+	if !ok {
 		return
 	}
 	windows := teller.ReadRateLimit(e.Input)

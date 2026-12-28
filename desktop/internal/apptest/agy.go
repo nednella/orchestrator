@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// agyOnPath puts the stand-in agy beside the stand-in claude, so no test runs the real one. It lists two models, and
-// under a host it answers messages as agytest.Run says. AgyAs changes it.
+// agyOnPath puts the stand-in agy beside the stand-in claude, so no test runs the real one. It lists two models, tells one
+// limit of its plan, and under a host it answers messages as agytest.Run says. AgyAs changes it.
 func (h *Harness) agyOnPath(t *testing.T) {
 	t.Helper()
 	self, err := os.Executable()
@@ -20,6 +20,10 @@ func (h *Harness) agyOnPath(t *testing.T) {
 [ -f %[1]q ] && . %[1]q
 if [ "$1" = models ]; then
 	printf 'gemini-4-neon-high\tGemini Neon (High)\ngemini-4-neon-low\tGemini Neon (Low)\nclaude-opus-5-5-low\tClaude Opus 5.5 (Low)\n'
+	exit
+fi
+if [ "$1" = usage ]; then
+	echo '{"command":{"data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-5h","window":"5h","remaining_fraction":0.5}]}]}}}'
 	exit
 fi
 f=%[2]q/"$(echo "$ORCHESTRATOR_THREAD" | tr / _)"

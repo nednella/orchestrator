@@ -1550,7 +1550,9 @@ func (h *Harness) RewindOff(id string) string { return h.chat.RewindOff(id) }
 func (h *Harness) GitHubStatus() github.Status { return h.github.GitHubStatus() }
 func (h *Harness) ConnectGitHub()              { h.github.ConnectGitHub() }
 
-func (h *Harness) Limits() limits.Limits { return h.limits.Limits()[0] }
+// Limits and RefreshLimits are Claude's limits, and OtherLimits those of the agents beside it as last read.
+func (h *Harness) Limits() limits.Limits        { return h.limits.Limits()[0] }
+func (h *Harness) OtherLimits() []limits.Limits { return h.limits.Limits()[1:] }
 func (h *Harness) RefreshLimits() (limits.Limits, error) {
 	all, err := h.limits.RefreshLimits()
 	return all[0], err

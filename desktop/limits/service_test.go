@@ -58,8 +58,8 @@ func TestRefreshAsksALiveThread(t *testing.T) {
 	if asks, user := usageRequests(h.Stdin(t, s.ID)); asks != 1 || user {
 		t.Errorf("the thread's claude read %d get_usage requests, a user message: %v; want one request and no message", asks, user)
 	}
-	if sent := h.Rec.All("limits"); len(sent) == 0 || !reflect.DeepEqual(sent[len(sent)-1], got) {
-		t.Errorf("limits events = %+v, want the last to be the limits read", sent)
+	if sent := h.Rec.All("limits"); !slices.ContainsFunc(sent, func(e any) bool { return reflect.DeepEqual(e, got) }) {
+		t.Errorf("limits events = %+v, want the limits read", sent)
 	}
 }
 
@@ -95,6 +95,10 @@ func TestRefreshWithNoThreadProbes(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got.Windows, standInWindows) || got.Error != "" {
 		t.Errorf("limits = %+v, want the stand-in's windows", got)
+	}
+	antigravity := []agent.Window{{Group: "Gemini models", Name: "five_hour", Label: "Session", Left: 50}}
+	if others := h.OtherLimits(); len(others) != 1 || others[0].ProviderLabel != "Antigravity" || !reflect.DeepEqual(others[0].Windows, antigravity) {
+		t.Errorf("the other agents' limits = %+v, want Antigravity's", others)
 	}
 	// The probe's claude runs with no thread, so its files have no thread id in their names.
 	want := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--tools", "", "--setting-sources", "project,local"}

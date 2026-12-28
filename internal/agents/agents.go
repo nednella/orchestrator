@@ -83,4 +83,15 @@ func (r Registry) CheckInstalled(p agent.Provider) error {
 	return nil
 }
 
+// Installed are the agents a thread can run on: the default, and each other one whose command is installed.
+func (r Registry) Installed() []agent.Provider {
+	list := []agent.Provider{r.Default()}
+	for _, p := range r.Providers[1:] {
+		if r.CheckInstalled(p) == nil {
+			list = append(list, p)
+		}
+	}
+	return list
+}
+
 func program(p agent.Provider) string { return p.Command(agent.Launch{})[0] }
