@@ -21,7 +21,9 @@ type fakeThreads []threads.Chat
 
 func (t fakeThreads) Chats() []threads.Chat { return t }
 
-var oneLive = fakeThreads{{ID: "main/abcdefgh", Socket: "/tmp/h.sock", Live: true}}
+var runsClaude = threads.Agent{Provider: "claude"}
+
+var oneLive = fakeThreads{{ID: "main/abcdefgh", Socket: "/tmp/h.sock", Live: true, Agent: runsClaude}}
 
 // clock is a time the test moves.
 type clock struct {
@@ -153,7 +155,7 @@ func TestRateLimitEventUpdatesAWindow(t *testing.T) {
 			}
 			read, before := tr.Limits(), len(emitted())
 			c.add(time.Minute)
-			tr.Seen("main/abcdefgh", chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(tt.info)})
+			tr.Seen("claude", chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(tt.info)})
 			got := tr.Limits()
 			if tt.want == nil {
 				if !reflect.DeepEqual(got, read) || len(emitted()) != before {
@@ -271,7 +273,7 @@ func TestAReadThatFailsKeepsTheWindows(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			a := &asker{answer: tt.answer, err: tt.err}
 			tr, _, _ := tracker(t, oneLive, a.ask, nil)
-			tr.Seen("main/abcdefgh", chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(`{"rateLimitType":"seven_day","utilization":0.5,"resetsAt":1796079600}`)})
+			tr.Seen("claude", chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(`{"rateLimitType":"seven_day","utilization":0.5,"resetsAt":1796079600}`)})
 			got, err := tr.Refresh(context.Background())
 			if err != nil {
 				t.Fatal(err)
@@ -284,6 +286,37 @@ func TestAReadThatFailsKeepsTheWindows(t *testing.T) {
 				t.Errorf("%d asks, %v; want the next refresh to ask again", a.count(), err)
 			}
 		})
+	}
+}
+
+func TestAnotherAgentsThreadTellsNothingOfTheLimits(t *testing.T) {
+	t.Parallel()
+	other := threads.Chat{ID: "main/otherone", Socket: "/tmp/other.sock", Live: true, Agent: threads.Agent{Provider: "other"}}
+	a := &asker{answer: weekly96}
+	tr, _, emitted := tracker(t, fakeThreads{other, oneLive[0]}, a.ask, nil)
+	event := chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(`{"rateLimitType":"five_hour","utilization":0.5,"resetsAt":1796079600}`)}
+	tr.Seen("other", event)
+	if got := emitted(); len(got) != 0 {
+		t.Errorf("emitted %+v for another agent's event", got)
+	}
+	if _, err := tr.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(a.asked, []string{oneLive[0].Socket}) {
+		t.Errorf("asked %q, want only Claude's thread", a.asked)
+	}
+	tr.Seen("", event)
+	if got := tr.Limits().Windows; len(got) != 2 {
+		t.Errorf("windows = %+v, want the one of a run whose start names no agent too", got)
+	}
+
+	f := &fakeClaude{reply: usageReply}
+	tr, _, _ = tracker(t, fakeThreads{other}, a.ask, f.start)
+	if got, err := tr.Refresh(context.Background()); err != nil || got.Provider != "claude" || got.Unsupported || len(got.Windows) != 1 {
+		t.Errorf("limits = %+v, %v; want the probe's answer", got, err)
+	}
+	if starts, _, _, _ := f.seen(); starts != 1 {
+		t.Errorf("%d probes, want one with only another agent's thread live", starts)
 	}
 }
 
@@ -330,7 +363,7 @@ func TestANullAnswerKeepsTheStreamsWindows(t *testing.T) {
 	t.Parallel()
 	a := &asker{answer: `{"rate_limits":{"five_hour":null,"seven_day":null,"model_scoped":[],"extra_usage":{"is_enabled":false}}}`}
 	tr, _, _ := tracker(t, oneLive, a.ask, nil)
-	tr.Seen("main/abcdefgh", chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(`{"rateLimitType":"seven_day","utilization":0.5,"resetsAt":1796079600}`)})
+	tr.Seen("claude", chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(`{"rateLimitType":"seven_day","utilization":0.5,"resetsAt":1796079600}`)})
 	got, err := tr.Refresh(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -346,7 +379,7 @@ func TestANullAnswerKeepsTheStreamsWindows(t *testing.T) {
 
 func TestAnOlderHostIsPassedOver(t *testing.T) {
 	t.Parallel()
-	two := fakeThreads{{ID: "main/oldhost1", Socket: "/tmp/old.sock", Live: true}, {ID: "main/newhost1", Socket: "/tmp/new.sock", Live: true}}
+	two := fakeThreads{{ID: "main/oldhost1", Socket: "/tmp/old.sock", Live: true, Agent: runsClaude}, {ID: "main/newhost1", Socket: "/tmp/new.sock", Live: true, Agent: runsClaude}}
 	var asked []string
 	ask := func(_ context.Context, socket string) (json.RawMessage, error) {
 		asked = append(asked, socket)
@@ -385,7 +418,7 @@ func TestLimitsEventsComeInOrder(t *testing.T) {
 	for i := range 50 {
 		wg.Go(func() {
 			info := fmt.Sprintf(`{"rateLimitType":"five_hour","utilization":%v,"resetsAt":1796079600}`, float64(i)/100)
-			tr.Seen("main/abcdefgh", chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(info)})
+			tr.Seen("claude", chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(info)})
 		})
 	}
 	wg.Wait()
