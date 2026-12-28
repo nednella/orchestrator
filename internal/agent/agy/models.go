@@ -71,7 +71,7 @@ func (p Provider) Models(ctx context.Context) ([]agent.Model, error) {
 
 // list asks agy for its models and keeps them; a failed listing leaves the ones it has.
 func (p Provider) list(done chan struct{}) {
-	models, err := listModels(p.environ)
+	models, err := p.listModels()
 	c := p.catalog
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -83,28 +83,37 @@ func (p Provider) list(done chan struct{}) {
 	close(done)
 }
 
-func listModels(env []string) ([]agent.Model, error) {
-	path, err := environ.LookPath(env, name)
+func (p Provider) listModels() ([]agent.Model, error) {
+	out, err := p.run(context.Background(), listLimit, "models")
 	if err != nil {
 		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), listLimit)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, path, "models")
-	cmd.Env, cmd.WaitDelay = env, time.Second
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		// Its first line says only that it fetches the models.
-		said := strings.TrimSpace(stderr.String())
-		return nil, fmt.Errorf("agy models: %w: %s", cmp.Or(ctx.Err(), err), said[strings.LastIndex(said, "\n")+1:])
 	}
 	models := readModels(string(out))
 	if len(models) == 0 {
 		return nil, errors.New("agy models lists none")
 	}
 	return models, nil
+}
+
+// run has agy's command answer args, for at most limit.
+func (p Provider) run(ctx context.Context, limit time.Duration, args ...string) ([]byte, error) {
+	path, err := environ.LookPath(p.environ, name)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Env, cmd.WaitDelay = p.environ, time.Second
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		// Its first line says only that it fetches what it was asked for.
+		said := strings.TrimSpace(stderr.String())
+		return nil, fmt.Errorf("agy %s: %w: %s", args[0], cmp.Or(ctx.Err(), err), said[strings.LastIndex(said, "\n")+1:])
+	}
+	return out, nil
 }
 
 // efforts are the levels a model of agy's may have, weakest first.
