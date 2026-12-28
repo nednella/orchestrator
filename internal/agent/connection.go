@@ -35,6 +35,8 @@ type Capabilities struct {
 	SignIn             bool `json:"signIn"`             // the app signs the owner in and out of it, since a headless run cannot
 	// FullNeedsRestart says that a running agent cannot change to or from Full access, so the thread starts again for it.
 	FullNeedsRestart bool `json:"-"`
+	// KeepsPrompt says that a conversation keeps the system prompt it began with, also when a later run resumes it.
+	KeepsPrompt bool `json:"-"`
 	// ToolLimit is how long the agent lets a call of an orchestrator tool run, 0 when it is longer than any call takes.
 	ToolLimit time.Duration `json:"-"`
 }

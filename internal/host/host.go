@@ -195,6 +195,11 @@ func Run(ctx context.Context, c Config) error {
 
 		subagentCalls: map[string]string{},
 	}
+	if c.Launch.Resume != "" && c.Agent.Capabilities().KeepsPrompt {
+		if told := toldMode(c.Log); told != "" {
+			h.noteAccess(told, chat.ModeOf(c.Launch.Access))
+		}
+	}
 	defer h.shutdown(ln)
 
 	h.conn, err = c.Agent.Connect(ctx, agent.Start{
@@ -870,6 +875,38 @@ func (h *host) noteAccess(was, mode string) {
 	if mode == "plan" {
 		h.accessNote = prompts.Read()
 	}
+}
+
+// toldMode is the mode the agent of the log at path knows of, "" when none is logged: the one its first run began in,
+// which its system prompt told, or the one the user's latest message found, which told it of every change before. A
+// message sent before a run has its session comes before the run's mode in the log, and told that mode; a run that never
+// got its session logs none and told nothing.
+func toldMode(path string) string {
+	events, err := chat.ReadLog(path, 0, chat.KindStart, chat.KindMode, chat.KindUser)
+	if err != nil {
+		return ""
+	}
+	told, mode := "", ""
+	opening, early := false, false
+	for _, e := range events {
+		switch e.Kind {
+		case chat.KindStart:
+			opening, early = true, false
+		case chat.KindUser:
+			if opening {
+				early = true
+			} else {
+				told = mode
+			}
+		case chat.KindMode:
+			mode = e.Text
+			if early || told == "" {
+				told = mode
+			}
+			opening, early = false, false
+		}
+	}
+	return told
 }
 
 // applyFlags asks the agent to merge settings into the ones it runs with. It uses them from its next turn, so a turn that
