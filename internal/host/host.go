@@ -438,7 +438,7 @@ func startsTurn(kind chat.Kind) bool {
 // so the echo shows the id only when it changes and the cost as the turn's own; a total below the last starts a new
 // count, and a result with no cost shows none and keeps the count.
 func (h *host) echoEvent(e chat.Event) {
-	if !e.Persisted() || e.Kind == chat.KindCommands {
+	if !e.Persisted() || e.Kind == chat.KindCommands || e.Kind == chat.KindUsage {
 		return
 	}
 	h.echoMu.Lock()

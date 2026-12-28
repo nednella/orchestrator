@@ -62,6 +62,9 @@ const (
 	// KindRateLimit is Claude telling of a plan limit during a turn: Input is its rate_limit_info, which names the
 	// window, its utilization from 0 to 1 and its reset in unix seconds. It is never logged.
 	KindRateLimit Kind = "rate_limit"
+	// KindUsage is the tokens a model call used, from an agent that keeps no transcript to read them from: Input is a
+	// usage.Tokens and Model the model that used them.
+	KindUsage Kind = "usage"
 )
 
 // The ways the host stops Claude itself, which an exit's Stop names.

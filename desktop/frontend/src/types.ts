@@ -477,7 +477,7 @@ export type Release = {
 // or a shell among them: parent is the call that started it, and a task_start's tool is its kind, local_bash for a
 // shell. A tasks event is Claude's whole list of them, input a list of {id, kind, agent}. A cancel is Claude
 // withdrawing the approval id: it no longer waits on an answer. A note is what the app wrote into the chat before the
-// agent ran, in text.
+// agent ran, in text. A usage is what a model call used, for an agent that keeps no transcript; the chat does not show it.
 export type ChatKind =
   | 'init'
   | 'user'
@@ -505,6 +505,7 @@ export type ChatKind =
   | 'cancel'
   | 'tasks'
   | 'note'
+  | 'usage'
 
 // ChatEvent is one event of a thread's chat; a field the event does not use is left out.
 export type ChatEvent = {

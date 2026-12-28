@@ -43,6 +43,12 @@ func (t *Tokens) Add(o Tokens) {
 	t.Unpriced += o.Unpriced
 }
 
+// Sub is t without o.
+func (t Tokens) Sub(o Tokens) Tokens {
+	t.Add(Tokens{-o.Input, -o.Output, -o.CacheRead, -o.CacheWrite, -o.Thinking, -o.Cost, -o.Unpriced})
+	return t
+}
+
 // Part is what one model used, in the thread itself or in its subagents.
 type Part struct {
 	Model    string
