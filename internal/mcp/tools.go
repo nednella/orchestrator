@@ -19,6 +19,9 @@ const (
 	// ControlEnv holds the path of the app's control socket, in the server's environment and in the thread's, which
 	// it names to the app that started it.
 	ControlEnv = "ORCHESTRATOR_CONTROL"
+	// LimitEnv holds how long the agent lets a call of these tools run, as 3m0s, in the server's environment only; unset
+	// when that is longer than any call takes.
+	LimitEnv = "ORCHESTRATOR_TOOL_LIMIT"
 )
 
 // spec is one tool as the server lists it. writes marks a tool that only a thread that writes runs without asking.

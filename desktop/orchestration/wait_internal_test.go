@@ -244,7 +244,7 @@ func TestAnswerPutsTheNotesAfterWhatItSays(t *testing.T) {
 		{"no reply", turn{since: 100}, outcomeCompleted, "Thread main/abcdefgh ended its turn with no reply." + notes},
 		{"a failed turn", turn{since: 100, reply: "half"}, outcomeFailed, "Thread main/abcdefgh's turn failed. Its last reply:\n\nhalf" + notes},
 		{"a deleted thread", turn{since: 100, reply: "done"}, outcomeDeleted, "Thread main/abcdefgh was deleted. Its last reply:\n\ndone"},
-		{"a running thread", turn{since: 100}, "", "Thread main/abcdefgh still runs."},
+		{"a running thread", turn{since: 100}, "", "Thread main/abcdefgh still runs. Call `wait` again to go on waiting."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := c.answer(threads.Chat{ID: "main/abcdefgh"}, tc.t, tc.outcome).Text; got != tc.want {
