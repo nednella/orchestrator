@@ -1,6 +1,5 @@
-import { useOrchestrator } from '../OrchestratorContext'
+import { useOrchestrator, useOrchestratorSelector } from '../OrchestratorContext'
 import { ACCESSES, ACCESS_NAME, accessHint, newThreadAccess } from '../access'
-import { MODELS_AGENT } from '../model'
 import { PLACE_LABEL, placeFor } from '../place'
 import { SETTING_DEFAULTS } from '../settingsDefaults'
 import type { Access, Place } from '../types'
@@ -17,12 +16,12 @@ const PLACES: SelectOption<Place>[] = [
   { value: 'project', label: PLACE_LABEL.project },
 ]
 
-const ACCESS_OPTIONS: SelectOption<Access>[] = ACCESSES.map((value) => ({ value, label: ACCESS_NAME[value], icon: <AccessIcon access={value} />, description: `${accessHint(value, MODELS_AGENT)}.` }))
-
 export function ThreadsSettings() {
   const { settings, setProjectsDir, setThreadPlace, setThreadAccess, report } = useOrchestrator('settings', 'setProjectsDir', 'setThreadPlace', 'setThreadAccess', 'report')
+  const agentLabel = useOrchestratorSelector((a) => a.agents[0]?.providerLabel ?? '')
   const place = placeFor(settings.threadPlace, false)
   const access = newThreadAccess(settings.threadAccess)
+  const accessOptions: SelectOption<Access>[] = ACCESSES.map((value) => ({ value, label: ACCESS_NAME[value], icon: <AccessIcon access={value} />, description: `${accessHint(value, agentLabel)}.` }))
   return (
     <SettingsPage>
       <SettingsSection title="New projects">
@@ -43,7 +42,7 @@ export function ThreadsSettings() {
         <SettingsRow
           title="Permissions"
           description="Default permissions for new threads. A thread can change them in the model menu."
-          control={<SelectMenu label="Default permissions" options={ACCESS_OPTIONS} value={access} onChange={(value) => report(() => setThreadAccess(value))} />}
+          control={<SelectMenu label="Default permissions" options={accessOptions} value={access} onChange={(value) => report(() => setThreadAccess(value))} />}
           onReset={access !== SETTING_DEFAULTS.threadAccess ? () => report(() => setThreadAccess(SETTING_DEFAULTS.threadAccess)) : undefined}
         />
       </SettingsSection>

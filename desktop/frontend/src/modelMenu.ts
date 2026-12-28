@@ -1,20 +1,26 @@
-import { CLAUDE_MODELS, effortsOf } from './model.ts'
+import { effortsOf } from './model.ts'
+import type { Agent, Model } from './types'
 
-export type ModelTab = 'favorites' | 'claude'
+// A tab is Favourites or an agent, by its provider.
+export type ModelTab = string
 
-// The models a tab lists for a search on the name: the starred ones in the Favourites tab, every model in
-// the Claude tab with the starred ones first.
-export function listedModels(tab: ModelTab, query: string, favorites: string[]): string[] {
+export const FAVORITES = 'favorites'
+
+// The models a tab lists for a search on the name: the starred ones in the Favourites tab, every model of the agent in
+// its own tab with the starred ones first.
+export function listedModels(agents: Agent[], tab: ModelTab, query: string, favorites: string[]): Model[] {
   const needle = query.trim().toLowerCase()
-  const ids = Object.keys(CLAUDE_MODELS).filter((id) => needle === '' || CLAUDE_MODELS[id].name.toLowerCase().includes(needle))
-  const starred = ids.filter((id) => favorites.includes(id))
-  if (tab === 'favorites') return starred
-  return [...starred, ...ids.filter((id) => !favorites.includes(id))]
+  const models = agents.filter((a) => tab === FAVORITES || a.provider === tab).flatMap((a) => a.models)
+  const found = models.filter((m) => m.name.toLowerCase().includes(needle))
+  const starred = found.filter((m) => favorites.includes(m.id))
+  if (tab === FAVORITES) return starred
+  return [...starred, ...found.filter((m) => !favorites.includes(m.id))]
 }
 
-// The tab the menu opens on: Favourites when a starred model is on offer, else the Claude tab.
-export function firstTab(favorites: string[]): ModelTab {
-  return favorites.some((id) => id in CLAUDE_MODELS) ? 'favorites' : 'claude'
+// The tab the menu opens on: Favourites when a starred model is on offer, else the tab of the agent whose model shows.
+export function firstTab(agents: Agent[], favorites: string[], agent: Agent | undefined): ModelTab {
+  if (listedModels(agents, FAVORITES, '', favorites).length > 0) return FAVORITES
+  return agent?.provider ?? FAVORITES
 }
 
 export function toggled(favorites: string[], id: string): string[] {
@@ -22,7 +28,7 @@ export function toggled(favorites: string[], id: string): string[] {
 }
 
 // The levels the Reasoning column lists. Ultracode is the toggle beside them, xhigh underneath, so xhigh shows as chosen.
-export const reasoningLevels = (model: string) => effortsOf(model).filter((id) => id !== 'ultracode')
+export const reasoningLevels = (agent: Agent | undefined, model: string) => effortsOf(agent, model).filter((e) => e.id !== 'ultracode')
 
 export const reasoningChosen = (effort: string) => (effort === 'ultracode' ? 'xhigh' : effort)
 

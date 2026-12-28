@@ -1,12 +1,14 @@
 import { Search } from 'lucide-react'
 import type { KeyboardEvent, RefObject } from 'react'
+import { FAVORITES } from '../modelMenu'
 import type { ModelTab } from '../modelMenu'
+import type { Model } from '../types'
 import { ModelListRow, modelOptionId } from './ModelListRow'
 
 type ModelChoicesProps = {
   tab: ModelTab
   query: string
-  list: string[]
+  list: Model[]
   highlighted: string
   selected: string
   favorites: string[]
@@ -24,8 +26,8 @@ export function ModelChoices({ tab, query, list, highlighted, selected, favorite
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
-      const i = list.indexOf(highlighted) + (e.key === 'ArrowDown' ? 1 : -1)
-      onHighlight(list[Math.max(0, Math.min(i, list.length - 1))] ?? '')
+      const i = list.findIndex((m) => m.id === highlighted) + (e.key === 'ArrowDown' ? 1 : -1)
+      onHighlight(list[Math.max(0, Math.min(i, list.length - 1))]?.id ?? '')
       return
     }
     if (e.key === 'Enter' && highlighted && !off) {
@@ -61,22 +63,22 @@ export function ModelChoices({ tab, query, list, highlighted, selected, favorite
         </label>
       </div>
       <div id="model-options" role="listbox" aria-label="Models" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pt-2.5 pb-1.5">
-        {list.map((id, i) => (
+        {list.map((model, i) => (
           <ModelListRow
-            key={id}
-            id={id}
-            highlighted={id === highlighted}
-            selected={id === selected}
-            favorite={favorites.includes(id)}
-            starOnHover={tab === 'favorites' && query === ''}
+            key={model.id}
+            model={model}
+            highlighted={model.id === highlighted}
+            selected={model.id === selected}
+            favorite={favorites.includes(model.id)}
+            starOnHover={tab === FAVORITES && query === ''}
             jump={off ? null : i + 1}
             off={off}
-            onPick={() => onPick(id)}
-            onStar={() => onStar(id)}
-            onHover={() => onHighlight(id)}
+            onPick={() => onPick(model.id)}
+            onStar={() => onStar(model.id)}
+            onHover={() => onHighlight(model.id)}
           />
         ))}
-        {list.length === 0 && <p className="px-2 py-1.5 text-small text-dim">{tab === 'favorites' && query === '' ? 'No favorites yet' : 'No models found'}</p>}
+        {list.length === 0 && <p className="px-2 py-1.5 text-small text-dim">{tab === FAVORITES && query === '' ? 'No favorites yet' : 'No models found'}</p>}
       </div>
     </div>
   )

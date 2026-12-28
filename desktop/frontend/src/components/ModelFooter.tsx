@@ -1,5 +1,4 @@
 import { Workflow, Zap } from 'lucide-react'
-import { EFFORT_HINTS, supportsFast } from '../model'
 import { effortPick, ultracodeEffort } from '../modelMenu'
 import type { Access } from '../types'
 import { PermissionsMenu } from './PermissionsMenu'
@@ -7,13 +6,13 @@ import { SegmentedControl } from './SegmentedControl'
 
 type ModelFooterProps = {
   agentLabel: string
-  model: string
   effort: string
   fast: boolean
   defaultEffort: string
   access: Access
   accessOff: string
   grants?: boolean
+  hasFast: boolean
   hasUltracode: boolean
   onEffort?(effort: string): void
   onFast?(fast: boolean): void
@@ -25,17 +24,17 @@ const SPEEDS = [
   { value: 'fast', label: 'Fast', icon: <Zap size={12} aria-hidden="true" className="flex-none" /> },
 ]
 
-export function ModelFooter({ agentLabel, model, effort, fast, defaultEffort, access, accessOff, grants, hasUltracode, onEffort, onFast, onAccess }: ModelFooterProps) {
+export function ModelFooter({ agentLabel, effort, fast, defaultEffort, access, accessOff, grants, hasFast, hasUltracode, onEffort, onFast, onAccess }: ModelFooterProps) {
   const ultracode = effort === 'ultracode'
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-line bg-[var(--bg-segment)] px-3 py-2">
-      {onFast && supportsFast(model) && <SegmentedControl label="Speed" variant="track" options={SPEEDS} value={fast ? 'fast' : 'standard'} onChange={(value) => onFast(value === 'fast')} />}
+      {onFast && hasFast && <SegmentedControl label="Speed" variant="track" options={SPEEDS} value={fast ? 'fast' : 'standard'} onChange={(value) => onFast(value === 'fast')} />}
       {hasUltracode && (
         <div className="segments-track">
           <button
             aria-pressed={ultracode}
             disabled={!onEffort}
-            title={EFFORT_HINTS.ultracode}
+            title="xhigh effort plus multi-agent workflow orchestration"
             className="inline-flex items-center gap-1.5 disabled:opacity-64"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onEffort?.(effortPick(ultracodeEffort(!ultracode), defaultEffort))}

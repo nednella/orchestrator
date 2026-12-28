@@ -72,6 +72,20 @@ export type FileChip = { path: string; exists: boolean; dir: boolean; size: numb
 // Capabilities are the features not every agent has (internal/agent.Capabilities).
 export type Capabilities = { rewindFiles: boolean; rewindConversation: boolean; fork: boolean; fastMode: boolean; signIn: boolean }
 
+// Effort is a reasoning effort and what the owner sees it called.
+export type Effort = { id: string; label: string }
+
+// Model is a model an agent takes (internal/agent.Model): name in the model menu, short in labels, and full the id the
+// agent reports it by, which is id unless id is an alias. efforts are the ones it takes, weakest first.
+export type Model = { id: string; name: string; short: string; full: string; efforts: Effort[]; fast: boolean }
+
+// ThreadAgent is an agent a thread can run.
+export type ThreadAgent = Pick<Thread, 'provider' | 'providerLabel' | 'capabilities'>
+
+// Agent is an agent with the models the menu offers, none until it gave them. A model's id starts with its agent's
+// provider and "/", but for the default agent's, the first of the list.
+export type Agent = ThreadAgent & { models: Model[] }
+
 export type Thread = {
   id: string
   project: string

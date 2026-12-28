@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { newThreadAccess } from './access'
+import { readAgents, savedAgents, saveAgents } from './agents'
 import { GITHUB_NOT_CONNECTED, ISSUES_DISABLED, api, devFlags, errorMessage, on } from './api'
 import { forgetChat } from './chatKept'
 import { forgetOpened } from './chatOpen'
@@ -26,7 +27,7 @@ import { forgettable, holdForget } from './deleting'
 import type { Deleting } from './deleting'
 import { cleanupToast, threadName, warningToast } from './toastText'
 import type { Toast, ToastInput } from './toastPile'
-import type { Access, Place, BrowserState, Cleanup, CleanupEvent, CleanupMode, DarkTheme, Digest, DigestSchedule, Evidence, Issue, LightTheme, Memory, Note, NewProject, Pending, Project, Release, Thread, Shell, Settings, Snapshot, ThemeSetting, UpdateState, Warning, ProjectList, ThreadStart } from './types'
+import type { Access, Agent, Place, BrowserState, Cleanup, CleanupEvent, CleanupMode, DarkTheme, Digest, DigestSchedule, Evidence, Issue, LightTheme, Memory, Note, NewProject, Pending, Project, Release, Thread, Shell, Settings, Snapshot, ThemeSetting, UpdateState, Warning, ProjectList, ThreadStart } from './types'
 
 export type Overlay = 'shortcuts' | 'add-project' | 'settings' | 'changelog' | null
 export type FocusTarget = 'thread' | 'sidebar' | 'right' | 'thread-search' | 'issue-filter' | 'note-jot' | 'composer'
@@ -76,6 +77,8 @@ type OrchestratorState = {
   focusRequest: { target: FocusTarget; n: number }
   shells: Shell[]
   machine: string
+  // The agents a thread can run, the default first, each with its models.
+  agents: Agent[]
   update: UpdateState
   startNotes: Release[]
 }
@@ -146,6 +149,8 @@ type OrchestratorActions = {
   digestToNote(itemId: string): Promise<void>
   dismissDigestItem(itemId: string): Promise<void>
   markDigestSeen(): void
+  // refreshAgents asks each agent for its models again.
+  refreshAgents(): Promise<void>
   openPR(thread: Thread): Promise<void>
   typeInto(id: string, text: string): Promise<void>
   answer(id: string, request: string, allow: boolean, reason?: string): Promise<void>
@@ -312,6 +317,7 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
   const [settings, setSettings] = useState<Settings>({ ...savedFirstPaint(), textScale: 1, keepAwake: true, cleanup: { merge: 'auto', close: 'manual' }, browserEnabled: true, digestSchedule: 'weekly', threadPlace: '', threadAccess: '', dataDir: '', dataDirFixed: true, editorApp: '', projectsDir: '' })
   const [shells, setShells] = useState<Shell[]>([])
   const [machine, setMachine] = useState('')
+  const [agents, setAgents] = useState(savedAgents)
   const [update, setUpdate] = useState<UpdateState>({ status: 'idle', version: '', percent: 0, failedStep: '', error: '' })
   const [startNotes, setStartNotes] = useState<Release[]>([])
   const [toasts, setToasts] = useState<Toast[]>([])
@@ -587,8 +593,12 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
     [enterProject],
   )
 
+  const refreshAgents = useCallback(() => readAgents(api, (change) => setAgents((prev) => keepUnchanged(prev, change(prev), (a) => a.provider))), [])
+  useEffect(() => saveAgents(agents), [agents])
+
   useEffect(() => {
     report(() => enterFrom(api.snapshot()))
+    report(refreshAgents)
     report(async () => setAwake(await api.awake()))
     report(async () => setMemory(await api.memory()))
     report(async () => {
@@ -1155,6 +1165,7 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
       async refreshPRs() {
         await api.refreshPRs()
       },
+      refreshAgents,
       async openPR(thread) {
         if (!thread.pr) throw 'This thread has no pull request yet'
         await api.openURL(thread.pr.url)
@@ -1302,11 +1313,12 @@ export function OrchestratorProvider({ children }: OrchestratorProviderProps) {
       focusRequest,
       shells,
       machine,
+      agents,
       update,
       startNotes,
       ...actions,
     }),
-    [project, projects, threads, sideChats, projectThreads, threadTree, selectedId, viewHistory, canGoBack, canGoForward, issues, issuesLoading, issuesDisabled, issueFilter, notes, cleanups, evidence, browserStates, pending, digest, digestError, digestSeen, digestUnseenCount, awake, memory, settings, toasts, overlay, composerDraft, composerMode, composerAccess, focusRequest, shells, machine, update, startNotes, actions],
+    [project, projects, threads, sideChats, projectThreads, threadTree, selectedId, viewHistory, canGoBack, canGoForward, issues, issuesLoading, issuesDisabled, issueFilter, notes, cleanups, evidence, browserStates, pending, digest, digestError, digestSeen, digestUnseenCount, awake, memory, settings, toasts, overlay, composerDraft, composerMode, composerAccess, focusRequest, shells, machine, agents, update, startNotes, actions],
   )
 
   const [store] = useState(() => createStore(value))

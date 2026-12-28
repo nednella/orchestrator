@@ -2,7 +2,7 @@ import { chatMediaURL } from './chatEvents'
 import type { Command } from './chatTimeline'
 import { createMock } from './mock'
 import { openTermStream } from './termStream'
-import type { Access, AuthStatus, BrowserState, ChatEvent, ChatImage, ChatSent, Changes, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, DataDirChoice, Digest, DigestSchedule, EventMap, Evidence, FilesRewind, FolderListing, Issue, IssueDetail, FileChip, FileContent, FileListing, GitHubStatus, Ledger, LightTheme, Limits, Memory, ModelChoice, NewProject, NewProjectOptions, Note, Pending, Place, Release, RepoPulls, Server, Thread, Settings, Snapshot, ThemeName, ThemeSetting, UpdateState } from './types'
+import type { Access, AuthStatus, BrowserState, ChatEvent, ChatImage, ChatSent, Changes, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, DataDirChoice, Digest, DigestSchedule, EventMap, Evidence, FilesRewind, FolderListing, Issue, IssueDetail, FileChip, FileContent, FileListing, GitHubStatus, Ledger, LightTheme, Limits, Memory, Model, ModelChoice, NewProject, NewProjectOptions, Note, Pending, Place, Release, RepoPulls, Server, Thread, ThreadAgent, Settings, Snapshot, ThemeName, ThemeSetting, UpdateState } from './types'
 
 type Backend = {
   Snapshot(): Promise<Snapshot>
@@ -98,6 +98,8 @@ type Backend = {
   Cleanups(): Promise<Cleanup[]>
   Memory(): Promise<Memory>
   DefaultModel(model: string): Promise<ModelChoice>
+  Agents(): Promise<ThreadAgent[]>
+  Models(provider: string): Promise<Model[]>
   BrowserOpen(id: string, url: string): Promise<BrowserState>
   BrowserGoto(id: string, url: string): Promise<void>
   BrowserShow(id: string): Promise<void>
@@ -163,7 +165,7 @@ declare global {
 // The Go side binds one service per package; window.go.<namespace>.Service.<Method>.
 const namespaces = {
   projects: ['Snapshot', 'SwitchProject', 'PickFolder', 'AddProjectDir', 'ForgetProject', 'NewProjectOptions', 'GitHubOwner', 'ListFolders', 'CreateProject', 'PublishProject', 'SetUpProject', 'SetProjectColor'],
-  threads: ['NewThread', 'NewOrchestrator', 'RetryThreadStart', 'CancelThreadStart', 'SettleThread', 'DeleteThread', 'DeletePlan', 'Servers', 'Changes', 'PullRequests', 'Viewer', 'StopServer', 'OpenServer', 'WakeThread', 'SetAccess', 'SetFast', 'SetEffort', 'OpenInEditor', 'OpenProjectInEditor', 'OpenFileInEditor', 'RevealInFinder', 'ForkThread', 'SideChatDelete', 'RenameThread', 'PinThread', 'UnpinThread', 'TypeInto', 'RefreshPRs', 'AckPR', 'Cleanup', 'Cleanups', 'ShellNew', 'ShellClose', 'Memory', 'DefaultModel'],
+  threads: ['NewThread', 'NewOrchestrator', 'RetryThreadStart', 'CancelThreadStart', 'SettleThread', 'DeleteThread', 'DeletePlan', 'Servers', 'Changes', 'PullRequests', 'Viewer', 'StopServer', 'OpenServer', 'WakeThread', 'SetAccess', 'SetFast', 'SetEffort', 'OpenInEditor', 'OpenProjectInEditor', 'OpenFileInEditor', 'RevealInFinder', 'ForkThread', 'SideChatDelete', 'RenameThread', 'PinThread', 'UnpinThread', 'TypeInto', 'RefreshPRs', 'AckPR', 'Cleanup', 'Cleanups', 'ShellNew', 'ShellClose', 'Memory', 'DefaultModel', 'Agents', 'Models'],
   chat: ['ChatHistory', 'ChatWatch', 'ChatUnwatch', 'ChatSend', 'SideChatStart', 'ChatInterrupt', 'ChatSendNow', 'ChatAnswer', 'ChatAnswerInput', 'ChatPending', 'ChatFiles', 'RewindFilesOffer', 'RewindPreview', 'RewindTo', 'RewindOff', 'ProjectFiles', 'ProjectCommands', 'ChatReadFile', 'ChatReadImage', 'ProjectReadFile', 'ChatReadOutside', 'ChatFileChips', 'ChatFileTree', 'ProjectFileTree', 'ChatFileDir', 'ProjectFileDir'],
   terminal: ['TermOpen', 'TermWrite', 'TermResize', 'TermClose'],
   issues: ['Issues', 'StartIssue', 'MoveIssue', 'UndoMove', 'IssueDetail'],
@@ -316,6 +318,9 @@ export const api = {
   cleanups: () => backend.Cleanups(),
   memory: () => backend.Memory(),
   defaultModel: (model = '') => backend.DefaultModel(model),
+  agents: () => backend.Agents(),
+  // Rejects when the agent cannot give its models, so a list it gave before stays.
+  models: (provider: string) => backend.Models(provider),
   browserOpen: (id: string, url: string) => backend.BrowserOpen(id, url),
   browserGoto: (id: string, url: string) => backend.BrowserGoto(id, url),
   browserShow: (id: string) => backend.BrowserShow(id),

@@ -1,7 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useOrchestrator } from '../OrchestratorContext'
-import { EFFORTS, modelName } from '../model'
+import { useOrchestrator, useOrchestratorSelector } from '../OrchestratorContext'
+import { agentNamed, effortName, modelName } from '../model'
 import { threadCardLines } from '../threadCard'
 import type { CardLine, CardStat } from '../threadCard'
 import type { Thread } from '../types'
@@ -47,7 +47,7 @@ export function ThreadCard({ id, thread, anchor }: ThreadCardProps) {
       <div className="flex flex-col gap-1.5 text-small text-soft">
         {lines.map((line) => (
           <ThreadCardLine key={line.key} icon={line.icon} iconColor={line.color}>
-            <LineContent line={line} />
+            <LineContent line={line} provider={thread.provider} />
           </ThreadCardLine>
         ))}
       </div>
@@ -56,10 +56,10 @@ export function ThreadCard({ id, thread, anchor }: ThreadCardProps) {
   )
 }
 
-type LineContentProps = { line: CardLine }
+type LineContentProps = { line: CardLine; provider: string }
 
-function LineContent({ line }: LineContentProps) {
-  if (line.key === 'model') return <ModelText model={line.text} effort={line.detail ?? ''} />
+function LineContent({ line, provider }: LineContentProps) {
+  if (line.key === 'model') return <ModelText provider={provider} model={line.text} effort={line.detail ?? ''} />
   if (line.stats) return <MachineText name={line.text} stats={line.stats} />
   return <LineText text={line.text} detail={line.detail} />
 }
@@ -85,11 +85,12 @@ function MachineText({ name, stats }: MachineTextProps) {
   )
 }
 
-type ModelTextProps = { model: string; effort: string }
+type ModelTextProps = { provider: string; model: string; effort: string }
 
-function ModelText({ model, effort }: ModelTextProps) {
-  const name = modelName(model)
-  const level = EFFORTS[effort] ?? effort
+function ModelText({ provider, model, effort }: ModelTextProps) {
+  const agent = useOrchestratorSelector((a) => agentNamed(a.agents, provider))
+  const name = modelName(agent, model)
+  const level = effortName(agent, effort)
   return (
     <span className="flex gap-1.5">
       {name && <span className="text-ink">{name}</span>}
