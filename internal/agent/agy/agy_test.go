@@ -599,7 +599,6 @@ func TestAStopKeepsTheMessagesThatWait(t *testing.T) {
 
 func TestAStopThatOvertakesAMessageRunsItNext(t *testing.T) {
 	t.Parallel()
-	stopping := `{"dir":"in","msg":{"id":5,"error":{"code":-32603,"message":"Can't add this prompt to session x: the running prompt is being cancelled; wait for it to finish, then send this prompt again"}}}`
 	next := func(id int) []string {
 		return []string{said(2, "Two"), joined(id, 1), said(3, "Three"), answered(id, "end_turn")}
 	}
@@ -610,15 +609,16 @@ func TestAStopThatOvertakesAMessageRunsItNext(t *testing.T) {
 		prompts []string
 	}{
 		"run at once":              {script(answered(4, "cancelled"), next(5)), []string{"go", "two", "three"}},
-		"cancelled":                {script(answered(4, "cancelled"), answered(5, "cancelled"), prompted(6), next(6)), asked},
+		"cancelled":                {script(said(1, " "), answered(4, "cancelled"), answered(5, "cancelled"), prompted(6), next(6)), asked},
 		"cancelled once it joined": {script(answered(4, "end_turn"), answered(5, "cancelled"), prompted(6), next(6)), asked},
 		"cancelled first":          {script(answered(5, "cancelled"), answered(4, "cancelled"), prompted(6), next(6)), asked},
-		"refused":                  {script(stopping, answered(4, "cancelled"), prompted(6), next(6)), again},
-		"refused after the turn":   {script(answered(4, "cancelled"), stopping, prompted(6), next(6)), again},
+		"cancelled after the end of a stopped call": {script(answered(4, "end_turn"), ended("call_1", "failed"), answered(5, "cancelled"), prompted(6), next(6)), asked},
+		"refused":                {script(stopping(5), answered(4, "cancelled"), prompted(6), next(6)), again},
+		"refused after the turn": {script(answered(4, "cancelled"), stopping(5), prompted(6), next(6)), again},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			r := start(t, agent.Launch{Access: thread.Supervised}, script(prompted(4), said(1, "Working"), prompted(5), cancelled(), gate, tt.steps))
+			r := start(t, agent.Launch{Access: thread.Supervised}, script(prompted(4), called(`{"toolCallId":"call_1"}`), said(1, "Working"), prompted(5), cancelled(), gate, tt.steps))
 			r.send("go")
 			r.untilKind(chat.KindDelta)
 			id := r.send("two")
@@ -626,16 +626,152 @@ func TestAStopThatOvertakesAMessageRunsItNext(t *testing.T) {
 			if err := host.SendNow(r.ctx(), r.socket, id); err != nil {
 				t.Fatal(err)
 			}
+			r.untilKind(chat.KindMessage)
 			r.send("three")
 			r.open()
 			lines, _ := r.untilKind(chat.KindTurnEnd)
-			same(t, "the stopped turn", lines, []string{"queued two", "interrupt", "message Working", "queued three", "turn_end failed"})
+			same(t, "the stopped turn", lines, []string{"queued three", "turn_end failed"})
 			lines, _ = r.untilKind(chat.KindTurnEnd)
+			lines = slices.DeleteFunc(lines, func(l string) bool { return strings.HasPrefix(l, "tool_result") })
 			same(t, "the next turn", lines, []string{"user two", "message Two", "user three", "message Three", "turn_end"})
 			same(t, "prompts", r.prompts(), tt.prompts)
 			if !r.idle() {
 				t.Error("the host is busy after the turn")
 			}
+		})
+	}
+}
+
+func TestASecondStopEndsTheMessageThatTheFirstOvertook(t *testing.T) {
+	t.Parallel()
+	r := start(t, agent.Launch{Access: thread.Supervised}, script(prompted(4), said(1, "Working"), prompted(5), cancelled(), answered(4, "cancelled"),
+		cancelled(), answered(5, "cancelled"), replied(6, 2, "Next")))
+	r.send("go")
+	r.untilKind(chat.KindDelta)
+	r.send("two")
+	r.untilWrote("session/prompt", 2)
+	r.interrupt()
+	r.until(func(e chat.Event) bool { return e.Kind == chat.KindUser && e.Text == "two" })
+	r.interrupt()
+	r.untilKind(chat.KindTurnEnd)
+	r.send("next")
+	lines, _ := r.untilKind(chat.KindTurnEnd)
+	same(t, "the next turn", lines, []string{"user next", "message Next", "turn_end"})
+	same(t, "prompts", r.prompts(), []string{"go", "two", "next"})
+}
+
+func TestAMessageThatAStopOvertookIsThenAsAnyOther(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		later []string
+		steps []string
+		want  []string
+	}{
+		"answered out of order": {
+			[]string{"three"},
+			script(said(2, "Two"), prompted(6), answered(6, "end_turn"), said(3, "Three"), answered(5, "end_turn")),
+			[]string{"queued three", "message Two", "user three", "message Three", "turn_end"},
+		},
+		"cancelled by agy after its reply": {
+			nil,
+			script(said(2, "Two"), replyEnded(), answered(5, "cancelled")),
+			[]string{"message Two", "turn_end Antigravity cancelled the turn failed"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := start(t, agent.Launch{Access: thread.Supervised}, script(prompted(4), said(1, "Working"), prompted(5), cancelled(), answered(4, "cancelled"), gate, tt.steps))
+			r.send("go")
+			r.untilKind(chat.KindDelta)
+			r.send("two")
+			r.untilWrote("session/prompt", 2)
+			r.interrupt()
+			r.until(func(e chat.Event) bool { return e.Kind == chat.KindUser && e.Text == "two" })
+			for _, text := range tt.later {
+				r.send(text)
+			}
+			r.open()
+			lines, _ := r.untilKind(chat.KindTurnEnd)
+			same(t, "events", lines, tt.want)
+			if !r.idle() {
+				t.Error("the host is busy after the turn")
+			}
+		})
+	}
+}
+
+func TestAStopEndsTheReasonOfADenialToo(t *testing.T) {
+	t.Parallel()
+	recording := recorded(t, "subagent")
+	i := slices.IndexFunc(recording, func(s string) bool { return strings.HasPrefix(s, `{"dir":"out","msg":{"id":"1"`) })
+	r := start(t, agent.Launch{Access: thread.Supervised}, script(recording[:i], chose(1, "deny"), prompted(5), cancelled(), answered(4, "cancelled"), answered(5, "cancelled"), replied(6, 2, "Next")))
+	r.send("go")
+	_, ask := r.untilKind(chat.KindApproval)
+	r.answer(ask.ID, false, "not that")
+	r.untilWrote("session/prompt", 2)
+	r.interrupt()
+	r.untilKind(chat.KindTurnEnd)
+	r.send("next")
+	lines, _ := r.untilKind(chat.KindTurnEnd)
+	same(t, "the next turn", lines, []string{"user next", "message Next", "turn_end"})
+	same(t, "prompts", r.prompts()[1:], []string{"not that", "next"})
+}
+
+func TestAStopEndsAMessageThatWaitsToBeSentAgain(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		steps   []string
+		stop    func(r *run)
+		prompts []string
+	}{
+		"overtaken by the stop before": {
+			script(prompted(4), said(1, "Working"), prompted(5), cancelled(), answered(4, "cancelled"), stopping(5), cancelled(), replied(6, 2, "Next")),
+			func(r *run) {
+				r.send("go")
+				r.untilKind(chat.KindDelta)
+				r.send("two")
+				r.untilWrote("session/prompt", 2)
+				r.interrupt()
+				r.until(func(e chat.Event) bool { return e.Kind == chat.KindUser && e.Text == "two" })
+			},
+			[]string{"go", "two", "next"},
+		},
+		"sent after a stop that agy ignores": {
+			script(prompted(4), cancelled(), prompted(5), stopping(5), said(1, "Late"), cancelled(), replied(6, 2, "Next")),
+			func(r *run) {
+				r.send("go")
+				r.untilWrote("session/prompt", 1)
+				r.interrupt()
+				r.untilKind(chat.KindTurnEnd)
+				r.send("two")
+				r.untilKind(chat.KindDelta)
+			},
+			[]string{"go", "two", "next"},
+		},
+		"refused after the stop": {
+			script(prompted(4), cancelled(), stopping(4), replied(5, 2, "Next")),
+			func(r *run) {
+				r.send("go")
+				r.untilWrote("session/prompt", 1)
+			},
+			[]string{"go", "next"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			slow := fast
+			slow.busyRetry, slow.cancelGrace = 2*time.Second, 500*time.Millisecond
+			r := start(t, agent.Launch{Access: thread.Supervised}, tt.steps, waits(slow))
+			tt.stop(r)
+			r.interrupt()
+			r.untilKind(chat.KindTurnEnd)
+			if !r.idle() {
+				t.Error("the host is busy after the stop")
+			}
+			r.send("next")
+			lines, _ := r.untilKind(chat.KindTurnEnd)
+			same(t, "the next turn", lines, []string{"user next", "message Next", "turn_end"})
+			same(t, "prompts", r.prompts(), tt.prompts)
 		})
 	}
 }

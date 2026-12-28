@@ -18,9 +18,7 @@ const (
 	maxImages = 30 << 20
 	// maxRefusals is how many edits of one Read turn the connection explains, so that a model that tries on and on ends.
 	maxRefusals = 3
-	// busyRetry is how long a prompt waits that agy refused because it has not taken an answer in yet, and busyTries how
-	// often it is sent again.
-	busyRetry = 100 * time.Millisecond
+	// busyTries is how often a prompt is sent again that agy refused because it was busy.
 	busyTries = 50
 )
 
@@ -48,7 +46,8 @@ type turn struct {
 	// own is set while agy works with no prompt open, as when a daemon of its own ended.
 	own         bool
 	interrupted bool
-	// overtaken is the message that was joining when the turn was stopped, which has the next turn. agy may cancel it too.
+	// overtaken is the message that was joining when the turn was stopped, which has the next turn, until agy works on it.
+	// agy may cancel it too.
 	overtaken *prompt
 	// timer ends a turn that agy does not end itself.
 	timer *time.Timer
@@ -59,6 +58,8 @@ type prompt struct {
 	id     string
 	blocks []block
 	tries  int
+	// taken is set once the prompt belongs to the open turn, which a stop ends with it.
+	taken bool
 }
 
 type block struct {
@@ -120,7 +121,7 @@ func (c *connection) flush() {
 		}
 		c.tellReasons()
 	}
-	for len(c.held) > 0 && c.canPrompt() {
+	if len(c.held) > 0 && c.canPrompt() {
 		p := c.held[0]
 		c.held = c.held[1:]
 		c.prompt(p)
@@ -140,6 +141,7 @@ func (c *connection) prompt(p *prompt) {
 
 // taken tells the host that agy has p.
 func (c *connection) taken(p *prompt) {
+	p.taken = true
 	if p.id != "" {
 		c.host.Taken(p.id)
 	}
@@ -151,7 +153,7 @@ func (c *connection) responded(p *prompt, r result, err error) {
 	if at < 0 || c.ended || c.ctx.Err() != nil {
 		return
 	}
-	if busy(err) && p.tries < busyTries && (p.id != "" || !c.interrupted) {
+	if busy(err) && p.tries < busyTries && !(c.interrupted && p.taken) {
 		c.again(p, at)
 		return
 	}
@@ -208,7 +210,7 @@ func (c *connection) again(p *prompt, at int) {
 	p.tries++
 	c.held = slices.Insert(c.held, 0, p)
 	c.busy = true
-	c.after(busyRetry, func() {
+	c.after(c.limits.busyRetry, func() {
 		c.busy = false
 		c.flush()
 	})
@@ -257,7 +259,7 @@ func (c *connection) tellReasons() bool {
 	}
 	text := strings.Join(c.reasons, "\n\n")
 	c.reasons = nil
-	c.prompt(&prompt{blocks: []block{{Type: "text", Text: text}}})
+	c.prompt(&prompt{blocks: []block{{Type: "text", Text: text}}, taken: true})
 	return true
 }
 
@@ -299,7 +301,7 @@ func (c *connection) Interrupt(queued []string) error {
 			return
 		}
 		c.overtaken = nil
-		if len(c.prompts) > 1 && c.prompts[1].id != "" {
+		if len(c.prompts) > 1 && !c.prompts[1].taken {
 			c.overtaken = c.prompts[1]
 		}
 		c.cancel()
@@ -315,7 +317,7 @@ func (c *connection) Interrupt(queued []string) error {
 func (c *connection) cancel() {
 	c.notify("session/cancel", map[string]any{"sessionId": c.session})
 	c.interrupted, c.reasons = true, nil
-	c.held = slices.DeleteFunc(c.held, func(p *prompt) bool { return p.id == "" })
+	c.held = slices.DeleteFunc(c.held, func(p *prompt) bool { return p.taken })
 	c.closeText()
 	c.withdraw(func(*ask) bool { return true })
 	c.endAgents(true)
