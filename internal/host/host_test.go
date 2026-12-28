@@ -726,6 +726,43 @@ func TestALargeReplayDoesNotBlockClaudesOutput(t *testing.T) {
 	})
 }
 
+// TestClaudesOutputIsReadWhileItsInputIsFull has Claude ask for a tool the host answers itself while a message fills its
+// stdin, and read no more of it until its own output, more than a pipe holds, is read.
+func TestClaudesOutputIsReadWhileItsInputIsFull(t *testing.T) {
+	t.Parallel()
+	const script = `
+printf '%s\n' "$1"
+read -r initialize
+head -c 1 >/dev/null
+printf '%s\n' "$2"
+head -c 1048576 /dev/zero | tr '\0' ' '
+echo
+grep -q "$3" && echo '{"type":"result","subtype":"success"}'
+`
+	for name, tt := range map[string]struct {
+		tool, answer string
+		planOnly     bool
+	}{
+		"allows an orchestrator tool": {tool: "mcp__orchestrator__delegate", answer: `"behavior":"allow"`},
+		"refuses to leave plan mode":  {tool: "ExitPlanMode", answer: `"behavior":"deny"`, planOnly: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ask := fmt.Sprintf(`{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":%q,"input":{}}}`, tt.tool)
+			h := startHostTuned(t, "", nil, func(c *Config) {
+				c.Argv = []string{"/bin/sh", "-c", script, "sh", fakeInit, ask, tt.answer}
+				c.PlanOnly = tt.planOnly
+			})
+			events := subscribe(t, h.socket, 0)
+			waitKind(t, events, chat.KindInit)
+			if err := Send(ctxT(t), h.socket, strings.Repeat("y", 900<<10)); err != nil {
+				t.Fatal(err)
+			}
+			waitKind(t, events, chat.KindTurnEnd)
+		})
+	}
+}
+
 func TestAMessageAFailedStartNeverReadIsNotSent(t *testing.T) {
 	t.Parallel()
 	h := startHostWith(t, []string{claude.ThinkingDisplay, "summarized"}, "ORC_FAKE_REJECT="+claude.ThinkingDisplay, "ORC_FAKE_REJECT_NAMES=--model", "ORC_FAKE_REJECT_AFTER=500ms")
