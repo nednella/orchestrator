@@ -235,7 +235,7 @@ type Threads struct {
 	lastNum    map[string]int           // the highest number given or recorded in each project
 	deleted    map[string]bool          // the threads the owner deleted in this run: nothing brings them back
 	deleting   map[string]bool          // the threads a delete runs for: they are not woken, forked or given children
-	waking     map[string]bool          // the threads a wake runs for: no clean-up starts on them
+	waking     map[string]chan struct{} // the threads a wake runs for, each closed once that wake ends: one wake of a thread at a time, and no clean-up starts on them
 	records    map[string]thread.Record
 	cwds       map[string]string // the working directory each thread's last event reported
 	seen       map[string]thread.State
@@ -387,7 +387,7 @@ func newThreads(o Options) *Threads {
 		tmux: o.Tmux, agents: o.Agents, binary: o.Binary, run: o.Run, stateDir: o.StateDir, localDir: o.LocalDir, emit: o.Emit, warn: warn.New(o.Emit),
 		project: o.Current, configured: o.Projects, activity: o.Activity, closeTerm: o.CloseTerminal, evidence: o.Evidence, browsers: o.Browsers, github: o.GitHub, awake: o.Awake, keepAwake: o.KeepAwake, editorApp: o.EditorApp, newPlace: o.ThreadPlace,
 		repoOf: func(string) string { return "" }, onIssues: func() {},
-		known: map[string]term.Info{}, ended: map[string]*endedThread{}, deleted: map[string]bool{}, deleting: map[string]bool{}, waking: map[string]bool{},
+		known: map[string]term.Info{}, ended: map[string]*endedThread{}, deleted: map[string]bool{}, deleting: map[string]bool{}, waking: map[string]chan struct{}{},
 		nums: map[string]int{}, lastNum: map[string]int{}, restarting: map[string]bool{}, keepWindow: map[string]bool{}, shellStart: map[thread.Name]time.Time{},
 		records:    map[string]thread.Record{},
 		starting:   map[string]*starting{},
@@ -1147,7 +1147,7 @@ func (s *Threads) cleanupRefused(id string, by cleanupBy) error {
 	switch {
 	case by != byDelete && (s.deleting[id] || s.deleted[id]):
 		return fmt.Errorf("Thread %d is being deleted", s.nums[id])
-	case s.waking[id]:
+	case s.waking[id] != nil:
 		return fmt.Errorf("Thread %d is waking; clean it up once it runs", s.nums[id])
 	case by == bySweep && live:
 		return fmt.Errorf("Thread %d runs again", s.nums[id])
@@ -1234,21 +1234,17 @@ func (s *Threads) heardSleep(id string) {
 	if err != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(s.context(), hostWait)
-	defer cancel()
-	if err := host.Gone(ctx, s.hostSocket(name)); err != nil {
-		log.Printf("orchestrator: the host of thread %s still runs after it stopped: %v", id, err)
-	}
+	s.awaitHostExit(name)
 	s.slept(id)
 }
 
 // awaitHostExit waits, for at most hostWait, until the thread's host is gone: it logs Claude's exit as it stops, and
-// a chat log removed before that would be made again.
+// a chat log removed before that would be made again. It holds its socket until then too, which a wake needs.
 func (s *Threads) awaitHostExit(name thread.Name) {
 	ctx, cancel := context.WithTimeout(s.context(), hostWait)
 	defer cancel()
 	if err := host.Gone(ctx, s.hostSocket(name)); err != nil {
-		log.Printf("orchestrator: deleting thread %s while its host runs: %v", name, err)
+		log.Printf("orchestrator: the host of thread %s still runs after it stopped: %v", name, err)
 	}
 }
 
@@ -2324,23 +2320,44 @@ func (s *Threads) wakeOrJoin(id, handover string) (Chat, error) {
 	return Chat{}, err
 }
 
+// startWake marks a wake of the thread as running, once any other wake of it has ended, and gives the func that ends the
+// mark. The mark goes on before the wake looks for a running clean-up, as a clean-up marks itself before it looks for a
+// wake: one of the two always sees the other. No clean-up starts while the worktree is restored and the agent starts in
+// it. A thread shows asleep once tmux has lost its session, which is before the settle that stops it has removed what it
+// started with, and its host may outlive the session by the time its agent takes to end, so startWake waits for both.
+// The caller holds no lock that another thread needs.
+func (s *Threads) startWake(name thread.Name) func() {
+	id := name.String()
+	s.mu.Lock()
+	for running := cmp.Or(s.waking[id], s.settling[id]); running != nil; running = cmp.Or(s.waking[id], s.settling[id]) {
+		s.mu.Unlock()
+		<-running
+		s.mu.Lock()
+	}
+	running := make(chan struct{})
+	s.waking[id] = running
+	_, settled := s.ended[id]
+	s.mu.Unlock()
+	if settled {
+		s.awaitHostExit(name)
+	}
+	return func() {
+		s.mu.Lock()
+		delete(s.waking, id)
+		s.mu.Unlock()
+		close(running)
+	}
+}
+
 // startAgain starts the tmux session of the settled thread again and takes the thread back as live. Its state file says
 // it runs before Claude starts, so the first event builds on it; a launch that fails writes back the settled one.
 func (s *Threads) startAgain(name thread.Name, handover string) error {
 	id := name.String()
+	defer s.startWake(name)()
 	s.createMu.Lock()
 	defer s.createMu.Unlock()
 
-	// The mark goes on before the look for a running clean-up, as a clean-up marks itself before it looks for a wake:
-	// one of the two always sees the other. It stays until the thread runs, so no clean-up starts while the worktree is
-	// restored and Claude starts in it.
 	s.mu.Lock()
-	s.waking[id] = true
-	defer func() {
-		s.mu.Lock()
-		delete(s.waking, id)
-		s.mu.Unlock()
-	}()
 	e, settled := s.ended[id]
 	var in term.Info
 	if settled {
@@ -2719,6 +2736,11 @@ func (s *Threads) titleOf(id string) string {
 // it, which it names, or a settled one, which it wakes with the handover and gives text to, and names.
 func (s *Threads) createForIssue(proj project.Project, title, text string, issue int, model project.Model, handover string, access thread.Access, action, asker string, place Place, images []media.Image, later bool) (Thread, IssueStart, error) {
 	s.awaitIssueDelete(proj.Key(), issue)
+	if settled, _ := s.settledIssueThread(proj.Key(), issue); settled != "" {
+		if name, err := thread.ParseName(settled); err == nil {
+			s.startWake(name)() // its old host ends before issueMu is held, which every issue's start needs
+		}
+	}
 	s.issueMu.Lock()
 	defer s.issueMu.Unlock()
 	if live := s.liveIssueThread(proj.Key(), issue); live != "" {
@@ -3326,6 +3348,9 @@ func (s *Threads) wake(ctx context.Context, t target, prompt string) {
 // wakeFor wakes the settled thread of t for a pull request's command and says whether it runs. A thread with an issue
 // stays settled when the issue has another live thread, which keeps the issue's branch.
 func (s *Threads) wakeFor(t target) bool {
+	if name, err := thread.ParseName(t.id); err == nil {
+		s.startWake(name)() // as createForIssue does
+	}
 	s.issueMu.Lock()
 	defer s.issueMu.Unlock()
 	if t.issue != 0 {

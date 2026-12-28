@@ -54,7 +54,8 @@ case " $* " in
       touch %[1]s/kill-waits
       n=600
       while [ "$n" -gt 0 ] && [ -e %[1]s/fail-held-kill ]; do sleep 0.05; n=$((n - 1)); done
-    fi ;;
+    fi
+    if [ -e %[1]s/fail-late-kill ]; then %[2]s "$@"; rc=$?; sleep 3; exit $rc; fi ;;
 esac
 exec %[2]s "$@"
 `, dir, real)
@@ -84,7 +85,7 @@ func (f fakeTmux) releaseKill(t *testing.T) {
 // killWaits says whether a kill-session has begun to wait, for slowKill or "held-kill".
 func (f fakeTmux) killWaits() bool { return exists(filepath.Join(f.dir, "kill-waits")) }
 
-// fail makes the named call ("new", "list", "issue", "access" or "kill") fail; "slow-new" makes a thread's new-session wait a second, "slow-shell" a shell's, "held-kill" makes every kill-session wait until it is turned off, at most 30 s, and then kill, and "new-shell" fails the new-session of a shell, or work again. "slow-list" makes list-sessions
+// fail makes the named call ("new", "list", "issue", "access" or "kill") fail; "slow-new" makes a thread's new-session wait a second, "slow-shell" a shell's, "held-kill" makes every kill-session wait until it is turned off, at most 30 s, and then kill, "late-kill" makes it answer 3 s after it killed, and "new-shell" fails the new-session of a shell, or work again. "slow-list" makes list-sessions
 // answer late with what tmux held when it was asked.
 func (f fakeTmux) fail(t *testing.T, call string, on bool) {
 	t.Helper()

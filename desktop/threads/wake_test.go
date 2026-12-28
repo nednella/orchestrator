@@ -119,6 +119,41 @@ func TestWakeKeepsTheThreadID(t *testing.T) {
 	assertOneChat(t, h, before.ID, "hi", "again")
 }
 
+// Not parallel: it puts a fake tmux on the process PATH. The app sees the thread gone before the stop of it has ended,
+// which then removes what the thread started with.
+func TestAWakeWaitsForTheStopThatStillRuns(t *testing.T) {
+	h := newHarness(t)
+	s, err := h.StartThread("work", "hi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the first turn's end", func() bool { return turnEnds(h, s.ID) == 1 && stateOf(h, s.ID) == "idle" })
+	newFakeTmux(t).fail(t, "late-kill", true)
+	stopped := make(chan error, 1)
+	go func() { stopped <- h.SettleThread(s.ID) }()
+	eventually(t, "the thread asleep", func() bool {
+		h.Threads().Refresh()
+		return stateOf(h, s.ID) == "settled"
+	})
+	if len(stopped) > 0 {
+		t.Fatal("the stop ended before the wake; the test cannot tell")
+	}
+	if _, err := h.ChatSend(s.ID, "again"); err != nil {
+		t.Errorf("the message that wakes the thread = %v", err)
+	}
+	if err := <-stopped; err != nil {
+		t.Errorf("the stop = %v", err)
+	}
+	eventually(t, "the second turn's end", func() bool { return turnEnds(h, s.ID) == 2 })
+	if state := stateOf(h, s.ID); state == "settled" {
+		t.Error("the woken thread shows asleep")
+	}
+	_, socket := hostFiles(h, s.ID)
+	if tools := strings.TrimSuffix(socket, ".sock") + ".mcp.json"; !exists(tools) {
+		t.Error("the stop removed the MCP config of the run after it")
+	}
+}
+
 func TestWakeAfterTheAppRestarts(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
