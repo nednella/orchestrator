@@ -29,7 +29,7 @@ type logged struct {
 // that the log keeps, the user's message where Claude echoed it, the answer where Claude took one, and its exit.
 func recordedLog(t *testing.T) []logged {
 	t.Helper()
-	f, err := os.Open(filepath.Join("..", "..", "internal", "chat", "testdata", "hooks.jsonl"))
+	f, err := os.Open(filepath.Join("..", "..", "internal", "agent", "claude", "testdata", "hooks.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,18 +45,18 @@ func recordedLog(t *testing.T) []logged {
 	lines := bufio.NewScanner(f)
 	lines.Buffer(nil, 1<<22)
 	for n := 1; lines.Scan(); n++ {
-		events, err := chatlog.Parse(lines.Bytes())
+		events, err := claude.Parse(lines.Bytes())
 		if err != nil {
 			t.Fatalf("line %d: %v", n, err)
 		}
 		for _, e := range events {
 			switch e.Kind {
-			case chatlog.KindEcho:
+			case claude.KindEcho:
 				add(n, chatlog.Event{Kind: chatlog.KindUser, ID: e.ID})
 			case chatlog.KindApproval:
 				asked[e.ID] = true
 				add(n, e)
-			case chatlog.KindReply:
+			case claude.KindReply:
 				if asked[e.ID] {
 					add(n, chatlog.Event{Kind: chatlog.KindAnswer, ID: e.ID, Text: "allow"})
 				}
@@ -181,7 +181,7 @@ func TestToolEventsNameTheToolAndItsCommand(t *testing.T) {
 
 func TestInitGivesTheTranscriptHooksReported(t *testing.T) {
 	t.Parallel()
-	data, err := os.ReadFile(filepath.Join("..", "..", "internal", "chat", "testdata", "hooks-payloads.jsonl"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "internal", "agent", "claude", "testdata", "hooks-payloads.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}

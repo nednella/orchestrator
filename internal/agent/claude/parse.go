@@ -1,10 +1,24 @@
-package chat
+package claude
 
 import (
 	"cmp"
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/nednella/orchestrator/internal/chat"
+)
+
+// The kinds of event only the host's talk with Claude needs, beside the ones a chat's log holds.
+const (
+	// KindEcho is claude taking a user message in; the host consumes it and never logs it.
+	KindEcho chat.Kind = "echo"
+	// KindStillQueued is claude's reply to the interrupt request ID: Input lists the uuids of the user messages it
+	// still holds. The host consumes it and never logs it.
+	KindStillQueued chat.Kind = "still_queued"
+	// KindReply is Claude's reply to a control request of the host's, by its request ID: Input is what it answered, or
+	// Error and Text say that it failed and why. The host consumes it and never logs it.
+	KindReply chat.Kind = "reply"
 )
 
 type line struct {
@@ -67,7 +81,7 @@ type block struct {
 }
 
 // Parse turns one line of claude's stream-json stdout into events. A line of a type the chat does not show gives none.
-func Parse(data []byte) ([]Event, error) {
+func Parse(data []byte) ([]chat.Event, error) {
 	var l line
 	if err := json.Unmarshal(data, &l); err != nil {
 		return nil, fmt.Errorf("parse claude line: %w", err)
@@ -76,12 +90,12 @@ func Parse(data []byte) ([]Event, error) {
 	case "system":
 		switch l.Subtype {
 		case "init":
-			return []Event{{Kind: KindInit, ID: l.SessionID, Cwd: l.Cwd, Origin: cmp.Or(l.OriginalCwd, l.Cwd), Model: l.Model, Text: l.FastModeDisabledReason}}, nil
+			return []chat.Event{{Kind: chat.KindInit, ID: l.SessionID, Cwd: l.Cwd, Origin: cmp.Or(l.OriginalCwd, l.Cwd), Model: l.Model, Text: l.FastModeDisabledReason}}, nil
 		case "compact_boundary":
-			return []Event{{Kind: KindCompact}}, nil
+			return []chat.Event{{Kind: chat.KindCompact}}, nil
 		case "status":
 			if l.PermissionMode != "" {
-				return []Event{{Kind: KindMode, Text: l.PermissionMode}}, nil
+				return []chat.Event{{Kind: chat.KindMode, Text: l.PermissionMode}}, nil
 			}
 		case "task_started":
 			return parseTaskStart(l), nil
@@ -102,18 +116,18 @@ func Parse(data []byte) ([]Event, error) {
 		return parseControlRequest(l)
 	case "rate_limit_event":
 		if isObject(l.RateLimitInfo) {
-			return []Event{{Kind: KindRateLimit, Input: l.RateLimitInfo}}, nil
+			return []chat.Event{{Kind: chat.KindRateLimit, Input: l.RateLimitInfo}}, nil
 		}
 	case "control_cancel_request":
-		return []Event{{Kind: KindCancel, ID: l.RequestID}}, nil
+		return []chat.Event{{Kind: chat.KindCancel, ID: l.RequestID}}, nil
 	case "result":
-		return []Event{{Kind: KindTurnEnd, Cost: l.TotalCost, Error: l.IsError, Text: strings.Join(l.Errors, "\n")}}, nil
+		return []chat.Event{{Kind: chat.KindTurnEnd, Cost: l.TotalCost, Error: l.IsError, Text: strings.Join(l.Errors, "\n")}}, nil
 	}
 	return nil, nil
 }
 
 // parseTurn reads a line of the conversation: a streamed piece of a message, a whole message, or the user's side.
-func parseTurn(l line) ([]Event, error) {
+func parseTurn(l line) ([]chat.Event, error) {
 	switch l.Type {
 	case "stream_event":
 		return parseStreamEvent(l)
@@ -125,40 +139,40 @@ func parseTurn(l line) ([]Event, error) {
 
 // parseTaskStart reads the start of a task Claude runs in the background. A task Claude waits on in its turn, as a
 // subagent it does not run in the background, ends within the turn and gives none.
-func parseTaskStart(l line) []Event {
+func parseTaskStart(l line) []chat.Event {
 	if l.ToolUseID == "" || !l.IsBackgrounded {
 		return nil
 	}
-	return []Event{{Kind: KindTaskStart, ID: l.TaskID, Parent: l.ToolUseID, Tool: l.TaskType, Text: l.Description, Agent: l.ParentTaskID}}
+	return []chat.Event{{Kind: chat.KindTaskStart, ID: l.TaskID, Parent: l.ToolUseID, Tool: l.TaskType, Text: l.Description, Agent: l.ParentTaskID}}
 }
 
 // parseTasks reads the whole list of the tasks Claude runs in the background.
-func parseTasks(l line) ([]Event, error) {
-	listed := []ListedTask{}
+func parseTasks(l line) ([]chat.Event, error) {
+	listed := []chat.ListedTask{}
 	for _, t := range l.Tasks {
-		listed = append(listed, ListedTask{ID: t.TaskID, Kind: t.TaskType, Agent: t.ParentTaskID})
+		listed = append(listed, chat.ListedTask{ID: t.TaskID, Kind: t.TaskType, Agent: t.ParentTaskID})
 	}
 	input, err := json.Marshal(listed)
 	if err != nil {
 		return nil, fmt.Errorf("parse background tasks: %w", err)
 	}
-	return []Event{{Kind: KindTasks, Input: input}}, nil
+	return []chat.Event{{Kind: chat.KindTasks, Input: input}}, nil
 }
 
 // parseTaskEnd reads the end of a task Claude runs beside its turn. Only a task a tool call started can be shown at
 // its call.
-func parseTaskEnd(l line) []Event {
+func parseTaskEnd(l line) []chat.Event {
 	if l.ToolUseID == "" {
 		return nil
 	}
-	e := Event{Kind: KindTaskEnd, ID: l.TaskID, Parent: l.ToolUseID, Text: l.Summary, Error: l.Status != "completed"}
-	if l.Status == TaskStopped {
-		e.Stop = TaskStopped
+	e := chat.Event{Kind: chat.KindTaskEnd, ID: l.TaskID, Parent: l.ToolUseID, Text: l.Summary, Error: l.Status != "completed"}
+	if l.Status == chat.TaskStopped {
+		e.Stop = chat.TaskStopped
 	}
-	return []Event{e}
+	return []chat.Event{e}
 }
 
-func parseStreamEvent(l line) ([]Event, error) {
+func parseStreamEvent(l line) ([]chat.Event, error) {
 	if len(l.Event) == 0 {
 		return nil, nil
 	}
@@ -178,14 +192,14 @@ func parseStreamEvent(l line) ([]Event, error) {
 	}
 	switch {
 	case ev.Type == "content_block_start" && ev.ContentBlock.Type == "thinking":
-		return []Event{{Kind: KindThinking, ID: l.APIMessageID}}, nil
+		return []chat.Event{{Kind: chat.KindThinking, ID: l.APIMessageID}}, nil
 	case ev.Type != "content_block_delta":
 		return nil, nil
 	case ev.Delta.Type == "text_delta":
-		return []Event{{Kind: KindDelta, ID: l.APIMessageID, Text: ev.Delta.Text}}, nil
+		return []chat.Event{{Kind: chat.KindDelta, ID: l.APIMessageID, Text: ev.Delta.Text}}, nil
 	// A thinking block Claude does not show streams deltas with no text, which say nothing.
 	case ev.Delta.Type == "thinking_delta" && ev.Delta.Thinking != "":
-		return []Event{{Kind: KindThinking, ID: l.APIMessageID, Text: ev.Delta.Thinking}}, nil
+		return []chat.Event{{Kind: chat.KindThinking, ID: l.APIMessageID, Text: ev.Delta.Thinking}}, nil
 	}
 	return nil, nil
 }
@@ -216,39 +230,39 @@ func blocks(raw json.RawMessage) (id string, content []block, err error) {
 	return m.ID, content, nil
 }
 
-func parseAssistant(l line) ([]Event, error) {
+func parseAssistant(l line) ([]chat.Event, error) {
 	id, content, err := blocks(l.Message)
 	if err != nil {
 		return nil, err
 	}
 	var apiError string
 	_ = json.Unmarshal(l.APIError, &apiError)
-	var events []Event
+	var events []chat.Event
 	for _, b := range content {
 		switch b.Type {
 		case "thinking":
-			events = append(events, Event{Kind: KindThought, ID: id, Text: b.Thinking})
+			events = append(events, chat.Event{Kind: chat.KindThought, ID: id, Text: b.Thinking})
 		case "text":
-			events = append(events, Event{Kind: KindMessage, ID: id, UUID: l.UUID, Text: b.Text, APIError: apiError})
+			events = append(events, chat.Event{Kind: chat.KindMessage, ID: id, UUID: l.UUID, Text: b.Text, APIError: apiError})
 		case "tool_use":
-			events = append(events, Event{Kind: KindToolUse, ID: b.ID, UUID: l.UUID, Tool: b.Name, Input: b.Input})
+			events = append(events, chat.Event{Kind: chat.KindToolUse, ID: b.ID, UUID: l.UUID, Tool: b.Name, Input: b.Input})
 		}
 	}
 	return events, nil
 }
 
-func parseUser(l line) ([]Event, error) {
+func parseUser(l line) ([]chat.Event, error) {
 	if l.IsReplay {
-		return []Event{{Kind: KindEcho, ID: l.UUID}}, nil
+		return []chat.Event{{Kind: KindEcho, ID: l.UUID}}, nil
 	}
 	_, content, err := blocks(l.Message)
 	if err != nil {
 		return nil, err
 	}
-	var events []Event
+	var events []chat.Event
 	for _, b := range content {
 		if b.Type == "tool_result" {
-			events = append(events, Event{Kind: KindToolResult, Parent: b.ToolUseID, Text: resultText(b.Content), Error: b.IsError})
+			events = append(events, chat.Event{Kind: chat.KindToolResult, Parent: b.ToolUseID, Text: resultText(b.Content), Error: b.IsError})
 		}
 	}
 	return events, nil
@@ -273,7 +287,7 @@ func resultText(raw json.RawMessage) string {
 	return strings.Join(texts, "\n")
 }
 
-func parseControlRequest(l line) ([]Event, error) {
+func parseControlRequest(l line) ([]chat.Event, error) {
 	if len(l.Request) == 0 {
 		return nil, nil
 	}
@@ -291,12 +305,12 @@ func parseControlRequest(l line) ([]Event, error) {
 		return nil, nil
 	}
 	// A subagent's request names the subagent by its task id, which the host turns into its Agent call.
-	return []Event{{Kind: KindApproval, ID: l.RequestID, Parent: req.ToolUseID, Tool: req.ToolName, Input: req.Input, Agent: req.AgentID}}, nil
+	return []chat.Event{{Kind: chat.KindApproval, ID: l.RequestID, Parent: req.ToolUseID, Tool: req.ToolName, Input: req.Input, Agent: req.AgentID}}, nil
 }
 
 // parseControlResponse reads the reply to initialize, which lists the slash commands, the reply to an interrupt, which
 // lists the messages claude still holds, and any other reply as a KindReply.
-func parseControlResponse(l line) ([]Event, error) {
+func parseControlResponse(l line) ([]chat.Event, error) {
 	if len(l.Response) == 0 {
 		return nil, nil
 	}
@@ -320,13 +334,13 @@ func parseControlResponse(l line) ([]Event, error) {
 	}
 	switch {
 	case isArray(lists.Commands):
-		return []Event{{Kind: KindCommands, Input: lists.Commands}}, nil
+		return []chat.Event{{Kind: chat.KindCommands, Input: lists.Commands}}, nil
 	case isArray(lists.StillQueued):
-		return []Event{{Kind: KindStillQueued, ID: r.RequestID, Input: lists.StillQueued}}, nil
+		return []chat.Event{{Kind: KindStillQueued, ID: r.RequestID, Input: lists.StillQueued}}, nil
 	}
-	reply := Event{Kind: KindReply, ID: r.RequestID, Error: r.Subtype == "error", Text: r.Error}
+	reply := chat.Event{Kind: KindReply, ID: r.RequestID, Error: r.Subtype == "error", Text: r.Error}
 	if isObject(r.Response) {
 		reply.Input = r.Response
 	}
-	return []Event{reply}, nil
+	return []chat.Event{reply}, nil
 }
