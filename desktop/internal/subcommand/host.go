@@ -16,10 +16,10 @@ import (
 // SIGINT interrupts the agent's turn. SIGTERM cancels the run, and so does SIGHUP, through the context main gives every
 // command. connector finds the agent of the name --provider gives.
 func HostCmd(connector func(name string) (agent.Connector, error)) *cobra.Command {
-	var logPath, socket, provider string
+	var logPath, socket, provider, launchPath string
 	var planOnly bool
 	cmd := &cobra.Command{
-		Use:    "host --log <path> --socket <path> [--provider <name>] [--plan-only] -- <command> [args...]",
+		Use:    "host --log <path> --socket <path> [--provider <name>] [--launch <path>] [--plan-only] -- <command> [args...]",
 		Short:  "Run an agent headless and serve its chat (called by the app)",
 		Hidden: true,
 		Args:   cobra.MinimumNArgs(1),
@@ -27,6 +27,12 @@ func HostCmd(connector func(name string) (agent.Connector, error)) *cobra.Comman
 			runs, err := connector(provider)
 			if err != nil {
 				return err
+			}
+			var launch agent.Launch
+			if launchPath != "" {
+				if launch, err = agent.ReadLaunch(launchPath); err != nil {
+					return err
+				}
 			}
 			dir, err := os.Getwd()
 			if err != nil {
@@ -47,12 +53,14 @@ func HostCmd(connector func(name string) (agent.Connector, error)) *cobra.Comman
 				Echo:       cmd.OutOrStdout(),
 				Interrupts: interrupts,
 				PlanOnly:   planOnly,
+				Launch:     launch,
 			})
 		},
 	}
 	cmd.Flags().StringVar(&logPath, "log", "", "chat log file")
 	cmd.Flags().StringVar(&socket, "socket", "", "unix socket to serve")
 	cmd.Flags().StringVar(&provider, "provider", "", "the agent to run, claude when not given")
+	cmd.Flags().StringVar(&launchPath, "launch", "", "file with what the thread starts with, for an agent whose command line cannot carry it")
 	cmd.Flags().BoolVar(&planOnly, "plan-only", false, "keep the agent in plan mode, as an orchestrator runs")
 	cmd.MarkFlagRequired("log")
 	cmd.MarkFlagRequired("socket")

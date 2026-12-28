@@ -46,6 +46,8 @@ type Start struct {
 	StopGrace time.Duration
 	// PlanOnly keeps the agent in plan mode: the connection refuses its asks to leave it.
 	PlanOnly bool
+	// Launch is what the thread starts with, for an agent whose command line cannot carry it; empty for the others.
+	Launch Launch
 }
 
 // Connection is one run of an agent. Its methods may be called from any goroutine, also while Wait runs.
