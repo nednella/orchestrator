@@ -89,7 +89,7 @@ func TestConversationOfARunningAndAnEndedThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &Threads{
-		records: map[string]thread.Record{"p/1": {Conversation: "live", Transcript: written}, "p/4": {Conversation: "unwritten", Transcript: written + ".none"}},
+		records: map[string]thread.Record{"p/1": {Conversation: "live", Transcript: written}, "p/4": {Conversation: "unwritten", Transcript: written + ".none"}, "p/5": {Conversation: "no file"}},
 		ended:   map[string]*endedThread{"p/2": {rec: thread.Record{Conversation: "gone", Transcript: written}}},
 	}
 	if got := s.conversationOf("p/1"); got != "live" {
@@ -103,6 +103,9 @@ func TestConversationOfARunningAndAnEndedThread(t *testing.T) {
 	}
 	if got := s.conversationOf("p/4"); got != "" {
 		t.Errorf("no transcript: %q", got)
+	}
+	if got := s.conversationOf("p/5"); got != "no file" {
+		t.Errorf("an agent that names no file: %q", got)
 	}
 }
 

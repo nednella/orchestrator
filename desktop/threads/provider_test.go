@@ -100,6 +100,50 @@ func TestAThreadKeepsTheAgentOfItsModel(t *testing.T) {
 	wantProvider(t, second, s.ID, "other", 2)
 }
 
+func TestAnAgentThatNamesNoTranscriptKeepsItsConversation(t *testing.T) {
+	t.Parallel()
+	h := withOther(t)
+	s, err := h.StartThreadWith("work", "hello", "other/opus", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the agent's reply", func() bool {
+		rec, _ := bus.ReadState(h.State, s.ID)
+		return rec.Conversation != "" && stateOf(h, s.ID) == "idle"
+	})
+	rec, err := bus.ReadState(h.State, s.ID)
+	if err != nil || rec.Transcript != "" {
+		t.Fatalf("the state file has the transcript %q, %v; want none", rec.Transcript, err)
+	}
+	resumes := func(id string) {
+		t.Helper()
+		eventually(t, "thread "+id+" to resume the conversation", func() bool {
+			args := h.Args(t, id)
+			i := slices.Index(args, "--resume")
+			return i >= 0 && args[i+1] == rec.Conversation
+		})
+	}
+	writeChat(t, h, s.ID, oneReply...)
+	fork, err := h.ForkThread(s.ID, "r1b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resumes(fork.ID)
+	side, err := h.SideChatStart(s.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resumes(side.ID)
+	if err := h.SettleThread(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the thread asleep", func() bool { return stateOf(h, s.ID) == "settled" })
+	if _, err := h.WakeThread(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	resumes(s.ID)
+}
+
 func TestAThreadWithNoAgentRecordedRunsClaude(t *testing.T) {
 	t.Parallel()
 	h := withOther(t)
