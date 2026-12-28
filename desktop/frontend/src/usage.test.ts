@@ -8,26 +8,34 @@ const limits = (windows: Limits['windows']): Limits => ({ provider: 'claude', pr
 
 test('percent left from get_usage', () => {
   const rows = usageRows(limits([
-    { name: 'five_hour', label: 'Session', left: 74.5, resetsAt: now + 3 * 3_600_000 },
-    { name: 'seven_day', label: 'Weekly', left: 60, resetsAt: now + (4 * 24 + 11) * 3_600_000 },
-    { name: 'model:Fable', label: 'Weekly · Fable', left: 100, resetsAt: now + (4 * 24 + 11) * 3_600_000 },
-    { name: 'spend', label: 'Monthly spend', left: 70, resetsAt: 0 },
+    { group: '', name: 'five_hour', label: 'Session', left: 74.5, resetsAt: now + 3 * 3_600_000 },
+    { group: '', name: 'seven_day', label: 'Weekly', left: 60, resetsAt: now + (4 * 24 + 11) * 3_600_000 },
+    { group: '', name: 'model:Fable', label: 'Weekly · Fable', left: 100, resetsAt: now + (4 * 24 + 11) * 3_600_000 },
+    { group: '', name: 'spend', label: 'Monthly spend', left: 70, resetsAt: 0 },
   ]), now)
   assert.deepEqual(rows, [
-    { label: 'Session', left: 75, resetsIn: '3h' },
-    { label: 'Weekly', left: 60, resetsIn: '4d 11h' },
-    { label: 'Weekly · Fable', left: 100, resetsIn: '4d 11h' },
-    { label: 'Monthly spend', left: 70, resetsIn: '' },
+    { group: '', label: 'Session', left: 75, resetsIn: '3h' },
+    { group: '', label: 'Weekly', left: 60, resetsIn: '4d 11h' },
+    { group: '', label: 'Weekly · Fable', left: 100, resetsIn: '4d 11h' },
+    { group: '', label: 'Monthly spend', left: 70, resetsIn: '' },
   ])
+})
+
+test('windows of one name in two groups', () => {
+  const rows = usageRows(limits([
+    { group: 'Gemini models', name: 'five_hour', label: 'Session', left: 80, resetsAt: 0 },
+    { group: 'Other models', name: 'five_hour', label: 'Session', left: 100, resetsAt: 0 },
+  ]), now)
+  assert.deepEqual(rows.map((r) => [r.group, r.label, r.left]), [['Gemini models', 'Session', 80], ['Other models', 'Session', 100]])
 })
 
 test('stream utilization is scaled', () => {
   // A turn's rate_limit event says 0.96 of the week is used; Go keeps it as 4 left, to a hundredth.
-  const [row] = usageRows(limits([{ name: 'seven_day', label: 'Weekly', left: 4.0000000000000036, resetsAt: now + 45 * 60_000 }]), now)
+  const [row] = usageRows(limits([{ group: '', name: 'seven_day', label: 'Weekly', left: 4.0000000000000036, resetsAt: now + 45 * 60_000 }]), now)
   assert.equal(row.left, 4)
   assert.equal(row.resetsIn, '45m')
-  const [over] = usageRows(limits([{ name: 'five_hour', label: 'Session', left: -3, resetsAt: now - 1 }]), now)
-  assert.deepEqual(over, { label: 'Session', left: 0, resetsIn: '' })
+  const [over] = usageRows(limits([{ group: '', name: 'five_hour', label: 'Session', left: -3, resetsAt: now - 1 }]), now)
+  assert.deepEqual(over, { group: '', label: 'Session', left: 0, resetsIn: '' })
 })
 
 test('resets in', () => {

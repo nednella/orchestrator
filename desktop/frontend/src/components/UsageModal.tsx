@@ -61,7 +61,7 @@ function Usage() {
               </button>
             </div>
           </div>
-          <div className="mt-2 flex flex-col gap-5">
+          <div className="mt-2 flex min-h-0 flex-col gap-5 overflow-y-auto">
             {providers?.map((limits) => (
               <ProviderLimits key={limits.provider} limits={limits} now={now} />
             ))}

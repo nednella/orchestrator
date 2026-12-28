@@ -369,9 +369,10 @@ export type Ledger = {
   work: WorkRow[]
 }
 
-// LimitWindow is one plan limit: name is five_hour, seven_day, model:<name> or spend; left is the percent left, 0 to
-// 100; resetsAt is unix ms, 0 when Claude does not say.
+// LimitWindow is one plan limit: group is the models it is for, '' when it is for all; name is five_hour, seven_day, model:<name> or spend; left is the percent left, 0 to
+// 100; resetsAt is unix ms, 0 when the agent does not say.
 export type LimitWindow = {
+  group: string
   name: string
   label: string
   left: number
@@ -383,8 +384,8 @@ export type LimitWindow = {
 export type GitHubStatus = { state: 'connecting' | 'connected' | 'missing'; reason: string }
 
 // Limits are one provider's plan limits as last read (desktop/limits.Limits); provider is its id, providerLabel its
-// name. at is when a value last came, unix ms, 0 before any; unsupported says that Claude Code does not report its plan
-// usage, so the windows are what its turns told of; error is why the latest read failed, '' when it did not.
+// name. at is when a value last came, unix ms, 0 before any; unsupported says that this version of the agent does not
+// report its plan usage, so the windows are what its turns told of; error is why the latest read failed, '' when it did not.
 export type Limits = {
   provider: string
   providerLabel: string
