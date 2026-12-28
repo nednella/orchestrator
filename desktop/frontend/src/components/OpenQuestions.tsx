@@ -7,10 +7,10 @@ import { useAnswering } from '../useAnswering'
 import { QuestionOtherTile } from './QuestionOtherTile'
 import { QuestionTile } from './QuestionTile'
 
-type OpenQuestionsProps = { thread: string; id: string; request: string; input: unknown; questions: Question[] }
+type OpenQuestionsProps = { thread: string; agentLabel: string; id: string; request: string; input: unknown; questions: Question[] }
 
 // OpenQuestions asks the questions one at a time, as a step each. The picks are kept, so that they outlive the card.
-export function OpenQuestions({ thread, id, request, input, questions }: OpenQuestionsProps) {
+export function OpenQuestions({ thread, agentLabel, id, request, input, questions }: OpenQuestionsProps) {
   const a = useOrchestrator('answerQuestion')
   const { busy, send } = useAnswering()
   const [picks, setPicks] = useState<Pick[]>(() => keptPicks(thread, id) ?? questions.map(() => ({ labels: [], other: null })))
@@ -77,7 +77,7 @@ export function OpenQuestions({ thread, id, request, input, questions }: OpenQue
       <div ref={card} className="q-card" data-waiting="true" role="group" aria-label={question.question} tabIndex={0} onKeyDown={onKeyDown}>
         <div className="q-head">
           <span className="dot q-dot" />
-          {many ? <span className="q-step">{`Question ${step + 1} of ${questions.length}`}</span> : <span className="q-step">Claude needs your answer</span>}
+          {many ? <span className="q-step">{`Question ${step + 1} of ${questions.length}`}</span> : <span className="q-step">{agentLabel} needs your answer</span>}
           {question.header && <span className="q-header">{question.header}</span>}
           {many && (
             <div className="q-prog" aria-hidden="true">

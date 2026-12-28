@@ -46,7 +46,7 @@ export function ChatView({ thread, embedded = false, onAsked }: ChatViewProps) {
   const { project, report, forkThread, threadDraft, setThreadDraft } = useOrchestrator('project', 'report', 'forkThread', 'threadDraft', 'setThreadDraft')
   const latest = useLatestOrchestrator()
   const starting = thread.start !== ''
-  const chat = useChat(thread.id, thread.state, embedded, starting)
+  const chat = useChat(thread, embedded, starting)
   // A thread that starts shows the chat it will have once its agent takes the message, and keeps it until the chat has
   // loaded, so the message does not leave and come back.
   const frozen = useRef<ReturnType<typeof startTimeline> | null>(null)
@@ -173,7 +173,7 @@ export function ChatView({ thread, embedded = false, onAsked }: ChatViewProps) {
   const items = useRef(timeline.items)
   items.current = timeline.items
   const editing = useRef(false)
-  const { worktree, capabilities } = thread
+  const { worktree, capabilities, providerLabel } = thread
   const { rewindFiles } = capabilities
   // Edit from here asks first, and with the files box ticked shows the dry run's files and asks again. The message's
   // text then goes in the composer, after a blank line when it holds a draft.
@@ -184,14 +184,14 @@ export function ChatView({ thread, embedded = false, onAsked }: ChatViewProps) {
       report(async () => {
         try {
           const offer = worktree && rewindFiles ? await api.rewindFilesOffer(threadId).catch((err): FilesRewind => ({ ...noFiles, offered: true, reason: errorMessage(err) })) : null
-          const asked = await askConfirm(editRequest(laterMessages(items.current, uuid), offer))
+          const asked = await askConfirm(editRequest(laterMessages(items.current, uuid), offer, providerLabel))
           if (!asked.ok) return
           let files = false
           if (asked.checked) {
             const preview = await api.rewindPreview(threadId, uuid)
             if (preview.reason) throw new Error(preview.reason)
             files = preview.files.length > 0
-            if (files && !(await askConfirm(undoRequest(preview, preview.files.map((f) => relative(f, worktree))))).ok) return
+            if (files && !(await askConfirm(undoRequest(preview, preview.files.map((f) => relative(f, worktree)), providerLabel))).ok) return
           }
           const text = await api.rewindTo(threadId, uuid, files)
           // A view closed while the rewind ran has no composer: the text goes into the thread's saved draft.
@@ -203,10 +203,10 @@ export function ChatView({ thread, embedded = false, onAsked }: ChatViewProps) {
         }
       })
     },
-    [threadId, worktree, rewindFiles, report, readRewindOff, threadDraft, setThreadDraft],
+    [threadId, worktree, rewindFiles, providerLabel, report, readRewindOff, threadDraft, setThreadDraft],
   )
   const folder = thread.worktree || project?.dir || ''
-  const edit: ChatEdit | undefined = capabilities.rewindConversation ? { blocked: (uuid) => editBlocked(uuid, rewindOff, timeline), onOpen: editFrom } : undefined
+  const edit: ChatEdit | undefined = capabilities.rewindConversation ? { blocked: (uuid) => editBlocked(uuid, rewindOff, providerLabel, timeline), onOpen: editFrom } : undefined
 
   // Stop cancels a start that is under way; messages sent meanwhile are held, so none is queued for Send now.
   const cancelling = useRef(false)
@@ -245,6 +245,7 @@ export function ChatView({ thread, embedded = false, onAsked }: ChatViewProps) {
           id={thread.id}
           items={shown}
           folder={folder}
+          agentLabel={providerLabel}
           signIn={capabilities.signIn}
           inset={inset}
           endRef={end}

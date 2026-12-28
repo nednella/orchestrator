@@ -288,6 +288,14 @@ test('interrupt gives Stopped', () => {
   assert.equal(only(exited.items, 'notice')[0].error, true)
 })
 
+test('an exit names the agent its run started, and the agent of the thread before any start', () => {
+  const texts = (agentLabel: string, ...events: Draft[]) => only(loggedTimeline(log(...events), agentLabel).items, 'notice').map((n) => n.text)
+  const exit: Draft = { kind: 'exit', error: true }
+  assert.deepEqual(texts('Other', { kind: 'start', provider: 'claude', providerLabel: 'Claude' }, exit, { kind: 'start', provider: 'other', providerLabel: 'Other' }, exit), ['Claude stopped', 'Other stopped'])
+  assert.deepEqual(texts('Other', { kind: 'start' }, exit), ['Claude stopped'], 'a log from before a start named its agent')
+  assert.deepEqual(texts('Other', user('u1', 'Hi'), exit), ['Other stopped'], "a fork's chat")
+})
+
 test('a settle or a restart the host made is a quiet line; a crash is red', () => {
   const ended = (exit: Draft) => buildTimeline(log(user('u1', 'Go'), message('msg_1', 'On it.'), turnEnd(), exit), {}).items.at(-1)
   assert.deepEqual(ended({ kind: 'exit', stop: 'settle' }), { kind: 'notice', key: 'notice-4', at: 4000, text: 'Asleep', error: false })

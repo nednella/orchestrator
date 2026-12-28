@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/nednella/orchestrator/desktop/evidence"
+	"github.com/nednella/orchestrator/desktop/threads"
 	"github.com/nednella/orchestrator/internal/agent/claude"
 	chatlog "github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/prompts"
@@ -246,7 +247,7 @@ func TestAnswerPutsTheNotesAfterWhatItSays(t *testing.T) {
 		{"a running thread", turn{since: 100}, "", "Thread main/abcdefgh still runs."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := c.answer("main/abcdefgh", tc.t, tc.outcome).Text; got != tc.want {
+			if got := c.answer(threads.Chat{ID: "main/abcdefgh"}, tc.t, tc.outcome).Text; got != tc.want {
 				t.Errorf("answer = %q, want %q", got, tc.want)
 			}
 		})

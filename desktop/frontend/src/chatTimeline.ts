@@ -188,7 +188,10 @@ export function buildTimeline(events: ChatEvent[], live: Record<string, string>,
   return liveTimeline(loggedTimeline(events), live, thread, thinking)
 }
 
-export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
+// loggedTimeline builds the logged part. agentLabel names the thread's agent, which ran what comes before the first
+// start: a fork's chat has none of its source's.
+export function loggedTimeline(events: ChatEvent[], agentLabel = 'Claude'): LoggedTimeline {
+  let runLabel = agentLabel
   const items: TimelineItem[] = []
   const calls = new Map<string, ToolCall>()
   const asks = new Map<string, AskItem>()
@@ -523,7 +526,7 @@ export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
         tasks.length = 0
         stopAgents(e.at)
         expireDelegations()
-        close(e.at, exitItem(e), e.error ? 'failed' : 'stopped')
+        close(e.at, exitItem(e, runLabel), e.error ? 'failed' : 'stopped')
         // Claude is gone, so a queued message it did not take in will not be sent.
         for (const [id, q] of [...sending, ...queued]) items.push(unsent(id, q.text, e.at))
         return
@@ -531,6 +534,7 @@ export function loggedTimeline(events: ChatEvent[]): LoggedTimeline {
       // with text is the same run's Claude started again without a flag it did not know, before it read anything.
       case 'start':
         if (e.text) return
+        runLabel = e.providerLabel ?? 'Claude'
         interrupted = false
         tasks.length = 0
         stopAgents(e.at)
@@ -620,11 +624,11 @@ function noticeOf(e: ChatEvent, text: string, error: boolean): Notice {
   return { kind: 'notice', key: `notice-${e.seq}`, at: e.at, text, error }
 }
 
-// exitItem is what the chat shows where a run of Claude ended: a quiet line for a settle or a restart the host made
-// itself, and Claude's own failure in red.
-function exitItem(e: ChatEvent): Notice | Restart {
+// exitItem is what the chat shows where a run of the agent ended: a quiet line for a settle or a restart the host made
+// itself, and the agent's own failure in red.
+function exitItem(e: ChatEvent, agentLabel: string): Notice | Restart {
   if (e.stop === 'restart') return { kind: 'restart', key: `notice-${e.seq}`, at: e.at, access: e.text as Access }
-  return noticeOf(e, e.stop === 'settle' ? 'Asleep' : 'Claude stopped', e.error ?? false)
+  return noticeOf(e, e.stop === 'settle' ? 'Asleep' : `${agentLabel} stopped`, e.error ?? false)
 }
 
 // thoughtKey is the key of the next thought of message id in the turn, the same while it streams and once logged.

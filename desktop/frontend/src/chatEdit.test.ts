@@ -6,14 +6,15 @@ import type { TimelineItem } from './chatTimeline.ts'
 const idle = { turnOpen: false, pending: null, queued: [] }
 
 test('Edit from here waits for the turn and the queue, and is off when Claude cannot rewind', () => {
-  assert.equal(editBlocked('u1', '', idle), '')
-  assert.equal(editBlocked('u1', '', { ...idle, turnOpen: true }), 'Edit from here when the turn ends')
-  assert.equal(editBlocked('u1', '', { ...idle, pending: { id: 't', request: 'a1', tool: 'Bash', summary: '', kind: 'tool', input: null, inputTooLarge: false } }), 'Edit from here when the turn ends')
-  assert.equal(editBlocked('u1', '', { ...idle, queued: [{ id: 'q1', text: 'Next', files: [] }] }), 'Edit from here once the queued messages are sent')
-  assert.equal(editBlocked('', '', idle), "Claude's conversation does not hold this message as sent")
+  assert.equal(editBlocked('u1', '', 'Claude', idle), '')
+  assert.equal(editBlocked('u1', '', 'Claude', { ...idle, turnOpen: true }), 'Edit from here when the turn ends')
+  assert.equal(editBlocked('u1', '', 'Claude', { ...idle, pending: { id: 't', request: 'a1', tool: 'Bash', summary: '', kind: 'tool', input: null, inputTooLarge: false } }), 'Edit from here when the turn ends')
+  assert.equal(editBlocked('u1', '', 'Claude', { ...idle, queued: [{ id: 'q1', text: 'Next', files: [] }] }), 'Edit from here once the queued messages are sent')
+  assert.equal(editBlocked('', '', 'Claude', idle), "Claude's conversation does not hold this message as sent")
+  assert.equal(editBlocked('', '', 'Other', idle), "Other's conversation does not hold this message as sent")
   const off = 'This version of Claude Code cannot rewind a thread'
-  assert.equal(editBlocked('u1', off, idle), off)
-  assert.equal(editBlocked('u1', off, { ...idle, turnOpen: true }), off, 'the reason for the run wins')
+  assert.equal(editBlocked('u1', off, 'Claude', idle), off)
+  assert.equal(editBlocked('u1', off, 'Claude', { ...idle, turnOpen: true }), off, 'the reason for the run wins')
 })
 
 test('a dry run reads as its files and lines', () => {
@@ -41,26 +42,27 @@ test('laterMessages counts the messages after the one rewound to', () => {
 })
 
 test('Edit asks to rewind, says what goes and offers the files only in a worktree', () => {
-  const r = editRequest(3, { offered: true, reason: '', files: [], insertions: 0, deletions: 0 })
+  const r = editRequest(3, { offered: true, reason: '', files: [], insertions: 0, deletions: 0 }, 'Claude')
   assert.equal(r.title, 'Edit from here?')
   assert.deepEqual(r.body, ['Rewinds the chat to before this message. Its text goes back in the composer, and you send it.', '3 later messages go.'])
   assert.deepEqual(r.checkbox, { label: "Also undo Claude's file changes since then", hint: 'Shows the files first', checked: false })
   assert.equal(r.confirm, 'Rewind')
   assert.equal(r.tone, 'primary')
-  assert.deepEqual(editRequest(1, null).body?.[1], '1 later message goes.')
-  assert.equal(editRequest(0, null).body?.length, 1)
-  assert.equal(editRequest(1, null).checkbox, undefined, 'a thread in the project folder')
-  assert.equal(editRequest(1, { offered: false, reason: '', files: [], insertions: 0, deletions: 0 }).checkbox, undefined)
+  assert.deepEqual(editRequest(1, null, 'Claude').body?.[1], '1 later message goes.')
+  assert.equal(editRequest(0, null, 'Claude').body?.length, 1)
+  assert.equal(editRequest(1, null, 'Claude').checkbox, undefined, 'a thread in the project folder')
+  assert.equal(editRequest(1, { offered: false, reason: '', files: [], insertions: 0, deletions: 0 }, 'Claude').checkbox, undefined)
 })
 
 test('the files box is off with the reason the offer gives', () => {
-  const r = editRequest(2, { offered: true, reason: 'Thread #9 also works in this worktree', files: [], insertions: 0, deletions: 0 })
+  const r = editRequest(2, { offered: true, reason: 'Thread #9 also works in this worktree', files: [], insertions: 0, deletions: 0 }, 'Claude')
   assert.equal(r.checkbox?.disabled, 'Thread #9 also works in this worktree')
 })
 
 test('the files step lists the files and what undoing them changes', () => {
-  const r = undoRequest({ files: ['/w/a.ts', '/w/b.ts'], insertions: 12, deletions: 4 }, ['a.ts', 'b.ts'])
+  const r = undoRequest({ files: ['/w/a.ts', '/w/b.ts'], insertions: 12, deletions: 4 }, ['a.ts', 'b.ts'], 'Other')
   assert.equal(r.title, 'Undo these file changes?')
+  assert.equal(r.body?.[0], 'Files changed by commands are not undone. Edits made outside Other since then are overwritten.')
   assert.equal(r.body?.at(-1), '2 files: +12 −4')
   assert.deepEqual(r.list, ['a.ts', 'b.ts'])
   assert.equal(r.confirm, 'Rewind and undo')

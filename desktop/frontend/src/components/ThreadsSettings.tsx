@@ -1,5 +1,6 @@
 import { useOrchestrator } from '../OrchestratorContext'
-import { ACCESSES, ACCESS_HINT, ACCESS_NAME, newThreadAccess } from '../access'
+import { ACCESSES, ACCESS_NAME, accessHint, newThreadAccess } from '../access'
+import { MODELS_AGENT } from '../model'
 import { PLACE_LABEL, placeFor } from '../place'
 import { SETTING_DEFAULTS } from '../settingsDefaults'
 import type { Access, Place } from '../types'
@@ -16,7 +17,7 @@ const PLACES: SelectOption<Place>[] = [
   { value: 'project', label: PLACE_LABEL.project },
 ]
 
-const ACCESS_OPTIONS: SelectOption<Access>[] = ACCESSES.map((value) => ({ value, label: ACCESS_NAME[value], icon: <AccessIcon access={value} />, description: `${ACCESS_HINT[value]}.` }))
+const ACCESS_OPTIONS: SelectOption<Access>[] = ACCESSES.map((value) => ({ value, label: ACCESS_NAME[value], icon: <AccessIcon access={value} />, description: `${accessHint(value, MODELS_AGENT)}.` }))
 
 export function ThreadsSettings() {
   const { settings, setProjectsDir, setThreadPlace, setThreadAccess, report } = useOrchestrator('settings', 'setProjectsDir', 'setThreadPlace', 'setThreadAccess', 'report')

@@ -182,9 +182,14 @@ func TestARetriedStartKeepsItsAgent(t *testing.T) {
 
 	second := h.Restart(t)
 	tmux.fail(t, "new", false)
+	tmux.fail(t, "slow-new", true)
 	if err := second.RetryThreadStart(id); err != nil {
 		t.Fatal(err)
 	}
+	eventually(t, "the step that starts the agent", func() bool {
+		row, _ := second.Thread(id)
+		return row.Detail == "Starting Other"
+	})
 	eventually(t, "the retry to start the thread", func() bool {
 		row, _ := second.Thread(id)
 		return row.Start == ""

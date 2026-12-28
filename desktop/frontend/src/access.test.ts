@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ACCESS_HINT, ACCESS_LABEL, ACCESS_NAME, accessDisabled, newThreadAccess, showsAccessIcon } from './access.ts'
+import { ACCESS_LABEL, ACCESS_NAME, accessDisabled, accessHint, newThreadAccess, showsAccessIcon } from './access.ts'
 
 test('labels', () => {
   assert.deepEqual(ACCESS_LABEL, { read: 'Read', supervised: 'Write · Supervised', full: 'Write · Full access' })
   assert.deepEqual(ACCESS_NAME, { read: 'Read', supervised: 'Supervised', full: 'Full access' })
-  assert.equal(ACCESS_HINT.supervised, 'Your Claude allow rules apply; other tools ask in the chat')
-  assert.equal(ACCESS_HINT.full, 'Every tool runs without asking')
+  assert.equal(accessHint('supervised', 'Claude'), 'Your Claude allow rules apply; other tools ask in the chat')
+  assert.equal(accessHint('read', 'Other'), 'It reads the project and plans; Other asks before it changes anything')
+  assert.equal(accessHint('full', 'Claude'), 'Every tool runs without asking')
 })
 
 test('an unset default access is Supervised', () => {

@@ -22,7 +22,7 @@ type SubagentViewProps = { parent: Thread; agent: string }
 // what it reported. It follows the parent's chat, which holds every event of the subagent.
 export function SubagentView({ parent, agent }: SubagentViewProps) {
   const { project, select, closeGoneAgent } = useOrchestrator('project', 'select', 'closeGoneAgent')
-  const { timeline, loading } = useChat(parent.id, parent.state)
+  const { timeline, loading } = useChat(parent)
   useShowAgents(parent.id, timeline.items)
   const [column] = useState(() => storedColumn(readStored(COLUMN_KEY, null)))
   const found = timeline.items.find((item): item is AgentItem => item.kind === 'agent' && item.id === agent)

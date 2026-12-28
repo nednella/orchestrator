@@ -637,8 +637,8 @@ func TestSendReachesClaudeAndStreamsBack(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	events := subscribe(t, h.socket, 0)
-	if start := waitKind(t, events, chat.KindStart); start.Provider != "claude" {
-		t.Errorf("the start names the agent %q, want claude", start.Provider)
+	if start := waitKind(t, events, chat.KindStart); start.Provider != "claude" || start.ProviderLabel != "Claude" {
+		t.Errorf("the start names the agent %q, %q; want claude, Claude", start.Provider, start.ProviderLabel)
 	}
 	waitKind(t, events, chat.KindInit)
 

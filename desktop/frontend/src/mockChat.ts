@@ -1106,7 +1106,7 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
 
   // start logs the run's start, as the host does before Claude runs, then the commands Claude lists a moment later.
   const start = (id: string) => {
-    append(id, { kind: 'start' })
+    append(id, { kind: 'start', provider: 'claude', providerLabel: 'Claude' })
     setTimeout(() => append(id, { kind: 'commands', input: commands }), 1500)
   }
 

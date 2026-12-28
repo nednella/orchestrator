@@ -286,9 +286,9 @@ func (c *Commands) waitFor(ctx context.Context, ch threads.Chat) waited {
 		t := c.turnOf(ch)
 		switch {
 		case !ch.Live || t.ran:
-			return c.answer(ch.ID, t, outcomeSettled)
+			return c.answer(ch, t, outcomeSettled)
 		case t.ended && !c.threads.HoldsTold(ch.ID):
-			return c.answer(ch.ID, t, t.outcome)
+			return c.answer(ch, t, t.outcome)
 		}
 		_, err := c.chats.AwaitTurn(ctx, ch.ID, t.newest)
 		switch {
@@ -296,13 +296,13 @@ func (c *Commands) waitFor(ctx context.Context, ch threads.Chat) waited {
 			t, runs, err := c.stillRuns(ch.ID)
 			switch {
 			case err != nil:
-				return c.answer(ch.ID, turn{}, outcomeDeleted)
+				return c.answer(ch, turn{}, outcomeDeleted)
 			case runs:
-				return c.answer(ch.ID, t, "")
+				return c.answer(ch, t, "")
 			}
-			return c.answer(ch.ID, t, outcomeSettled)
+			return c.answer(ch, t, outcomeSettled)
 		case err != nil:
-			return c.answer(ch.ID, c.turnOf(ch), "")
+			return c.answer(ch, c.turnOf(ch), "")
 		}
 	}
 }
@@ -419,9 +419,10 @@ func (t turn) result() int64 {
 	return 0
 }
 
-// answer is the slice's answer for the thread id with its turn t and the outcome, "" while it runs. A turn that is
+// answer is the slice's answer for the thread of ch with its turn t and the outcome, "" while it runs. A turn that is
 // over gives its last reply with the notes on it.
-func (c *Commands) answer(id string, t turn, outcome string) waited {
+func (c *Commands) answer(ch threads.Chat, t turn, outcome string) waited {
+	id := ch.ID
 	w := waited{Done: outcome != "", end: t.result()}
 	var head string
 	switch outcome {
@@ -447,7 +448,7 @@ func (c *Commands) answer(id string, t turn, outcome string) waited {
 	case outcomeSettled:
 		head = fmt.Sprintf("Thread %s has settled.", id)
 		if !t.settled {
-			head = fmt.Sprintf("Thread %s stopped running: its host or its Claude exited.", id)
+			head = fmt.Sprintf("Thread %s stopped running: its host or its %s exited.", id, ch.Agent.Label)
 		}
 	case outcomeDeleted:
 		head = fmt.Sprintf("Thread %s was deleted.", id)

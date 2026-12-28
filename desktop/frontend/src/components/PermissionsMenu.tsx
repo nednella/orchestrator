@@ -1,7 +1,7 @@
 import { ChevronUp } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { ACCESSES, ACCESS_HINT, ACCESS_NAME } from '../access'
+import { ACCESSES, ACCESS_NAME, accessHint } from '../access'
 import type { Access } from '../types'
 import { useDismiss } from '../useDismiss'
 import { AccessIcon } from './AccessIcon'
@@ -9,6 +9,7 @@ import { SegmentedControl } from './SegmentedControl'
 
 // grants makes it pick an orchestrator's grant, the most access its children get, in place of a thread's own access.
 type PermissionsMenuProps = {
+  agentLabel: string
   access: Access
   // Why the access cannot change now, '' when it can.
   accessOff: string
@@ -20,7 +21,7 @@ const option = (value: Access) => ({ value, label: ACCESS_NAME[value], icon: <Ac
 const OPTIONS = ACCESSES.map(option)
 const GRANTS = ACCESSES.filter((a) => a !== 'read').map(option)
 
-export function PermissionsMenu({ access, accessOff, grants = false, onAccess }: PermissionsMenuProps) {
+export function PermissionsMenu({ agentLabel, access, accessOff, grants = false, onAccess }: PermissionsMenuProps) {
   const heading = grants ? 'Children’s access' : 'Permissions'
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -73,7 +74,7 @@ export function PermissionsMenu({ access, accessOff, grants = false, onAccess }:
           />
           <div>
             <p className="text-body font-medium">{ACCESS_NAME[access]}</p>
-            <p className="text-small leading-tight text-soft">{ACCESS_HINT[access]}.</p>
+            <p className="text-small leading-tight text-soft">{accessHint(access, agentLabel)}.</p>
             {grants && <p className="pt-1 text-small leading-tight text-soft">The orchestrator itself stays Read: it plans and delegates, and its children get up to this access.</p>}
             {accessOff && <p className="pt-1 text-small leading-tight text-idle">{accessOff}.</p>}
           </div>
