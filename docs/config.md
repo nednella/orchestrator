@@ -103,7 +103,7 @@ claude gets `--model` and `--effort` from the first of these that sets a value, 
 
 The model picks the agent too: an id that starts with an agent's name and a `/`, as `<agent>/<model>`, is that agent's, and any other id is claude's. claude is the only agent for now, so an id with a prefix is refused, as a value claude would not accept is. An effort is checked against the model picked for the thread: when the issue's label picks a model that does not take the action's `effort`, that effort is left out.
 
-claude takes the aliases `default`, `best`, `fable`, `opus`, `sonnet`, `haiku` and `opusplan`, and any full id that starts with `claude-`, each with or without `[1m]`, at an effort of `low`, `medium`, `high`, `xhigh`, `max` or `ultracode`, which is `xhigh` with Claude's multi-agent workflow on. claude has no command that lists its models, so the aliases are fixed in the app and a full id is taken without a list.
+claude takes the aliases `default`, `best`, `fable`, `opus`, `sonnet`, `haiku` and `opusplan`, and any full id that starts with `claude-`, each with or without `[1m]`, at an effort of `low`, `medium`, `high`, `xhigh`, `max` or `ultracode`, which is `xhigh` with Claude's multi-agent workflow on. claude has no command that lists its models, so the aliases and the models the model menu offers are fixed in the app, and a full id is taken without a list.
 
 A new thread, or one started from a note, has no action and no labels. A thread started from a note gets the note's text as its first message. When nothing sets a value, no flag is passed and the agent uses its own default.
 
