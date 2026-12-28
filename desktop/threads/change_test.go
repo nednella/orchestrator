@@ -16,6 +16,7 @@ import (
 	"github.com/nednella/orchestrator/internal/activity"
 	"github.com/nednella/orchestrator/internal/bus"
 	"github.com/nednella/orchestrator/internal/chat"
+	"github.com/nednella/orchestrator/internal/prompts"
 )
 
 // startClaude starts a Claude thread with a prompt that is answered, whose conversation is written as claude writes it.
@@ -339,6 +340,36 @@ func TestWhatComesDuringAChangeOfAgentWaitsForIt(t *testing.T) {
 	if n := len(logged(t, h, s.ID, chat.KindUnsent)); n != 0 {
 		t.Errorf("%d messages were lost", n)
 	}
+}
+
+func TestANewAgentGetsAMessageThatAStopOvertookOnce(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startAgy(t, h, "one, keep working", "supervised")
+	eventually(t, "the turn", func() bool { return stateOf(h, s.ID) == "working" })
+	if _, err := h.ChatSend(s.ID, "two"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the message that joins", func() bool { return len(h.AgyRequests(t, s.ID, "session/prompt")) == 2 })
+	if err := h.Interrupt(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	over := prompts.StoppedOver()
+	said(t, h, s.ID, "You said: "+over)
+	eventually(t, "the thread idle", func() bool { return stateOf(h, s.ID) == "idle" })
+
+	change(t, h, s.ID, "haiku")
+	converse(t, h, s.ID, "claude-1", "three")
+	chatLog, _ := hostFiles(h, s.ID)
+	events, err := chat.ReadLog(chatLog, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "[user]\none, keep working\n\n[agent]\nWorking\n\n[user]\ntwo\n\n[agent]\nYou said: " + over
+	if got, _ := chat.History(events[:chat.Began(events, "claude")], chat.HistoryMost); got != want {
+		t.Errorf("the earlier chat = %q, want %q", got, want)
+	}
+	wantHistory(t, lastLine(t, h, s.ID), "[user]\\ntwo\\n", "three")
 }
 
 func TestASleepOrADeleteDuringAChangeOfAgent(t *testing.T) {
