@@ -8,45 +8,15 @@ import (
 
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
 	"github.com/nednella/orchestrator/desktop/threads"
-	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/bus"
+	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/thread"
 )
 
-// otherAgent is an agent beside Claude: it runs as the stand-in claude does, its models' ids start with its name, and it
-// has the features of can.
-type otherAgent struct {
-	claude.Provider
-	can agent.Capabilities
-}
-
-func (otherAgent) Name() string                       { return "other" }
-func (otherAgent) Label() string                      { return "Other" }
-func (o otherAgent) Capabilities() agent.Capabilities { return o.can }
-
-func (o otherAgent) Models() []agent.Model {
-	models := o.Provider.Models()
-	for i := range models {
-		models[i].ID = "other/" + models[i].ID
-	}
-	return models
-}
-
-func (o otherAgent) ValidModel(model, effort string) error {
-	return agent.CheckModel("Other", o.Models(), model, effort)
-}
-
-func (o otherAgent) Fill(_ string, l agent.Launch) agent.Launch { return l }
-
-func (o otherAgent) Command(l agent.Launch) []string {
-	l.Model = strings.TrimPrefix(l.Model, "other/")
-	return o.Provider.Command(l)
-}
-
 func withOther(t *testing.T) *apptest.Harness {
 	t.Helper()
-	return apptest.NewWith(t, apptest.Options{OtherAgent: otherAgent{can: claude.Provider{}.Capabilities()}})
+	return apptest.NewWith(t, apptest.Options{OtherAgent: &apptest.OtherAgent{Can: claude.Provider{}.Capabilities()}})
 }
 
 func providerTag(t *testing.T, h *apptest.Harness, id string) string {
@@ -58,7 +28,21 @@ func providerTag(t *testing.T, h *apptest.Harness, id string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// wantProvider checks every place that keeps the thread's agent, and the agents its hosts were told to run.
+// startedAgents are the agents the thread's runs were hosted as, oldest first, from its chat log.
+func startedAgents(t *testing.T, h *apptest.Harness, id string) (names []string) {
+	t.Helper()
+	path, _ := hostFiles(h, id)
+	starts, err := chat.ReadLog(path, 0, chat.KindStart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range starts {
+		names = append(names, e.Provider)
+	}
+	return names
+}
+
+// wantProvider checks every place that keeps the thread's agent, and the agents its hosts ran.
 func wantProvider(t *testing.T, h *apptest.Harness, id, want string, runs int) {
 	t.Helper()
 	if got := providerTag(t, h, id); got != want {
@@ -67,8 +51,8 @@ func wantProvider(t *testing.T, h *apptest.Harness, id, want string, runs int) {
 	if rec, err := bus.ReadState(h.State, id); err != nil || rec.Provider != want {
 		t.Errorf("thread %s has the provider %q in its state file, %v; want %q", id, rec.Provider, err, want)
 	}
-	eventually(t, "the thread's hosts", func() bool { return len(h.HostAgents(t, id)) >= runs })
-	if got := h.HostAgents(t, id); !slices.Equal(got, slices.Repeat([]string{want}, runs)) {
+	eventually(t, "the thread's hosts", func() bool { return len(startedAgents(t, h, id)) >= runs })
+	if got := startedAgents(t, h, id); !slices.Equal(got, slices.Repeat([]string{want}, runs)) {
 		t.Errorf("the hosts of thread %s ran %q, want %q %d times", id, got, want, runs)
 	}
 }
@@ -219,7 +203,7 @@ func TestASessionWithoutItsAgentIsNoThread(t *testing.T) {
 
 func TestAFeatureTheAgentLacksIsRefused(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{OtherAgent: otherAgent{}})
+	h := apptest.NewWith(t, apptest.Options{OtherAgent: &apptest.OtherAgent{}})
 	repoFixture(t, h)
 	if _, err := h.NewThreadFast("fast", "other/opus", "", true); err == nil || err.Error() != "Other has no fast mode" {
 		t.Errorf("a start in fast mode = %v", err)
@@ -256,19 +240,19 @@ func TestAFeatureTheAgentLacksIsRefused(t *testing.T) {
 	}
 }
 
-// The stand-in's host is claude's and refuses Full, so the refusal shows that the running host was asked.
 func TestFullAccessWithNoRestartGoesToTheRunningHost(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{OtherAgent: otherAgent{}})
+	h := apptest.NewWith(t, apptest.Options{OtherAgent: &apptest.OtherAgent{}})
 	s, err := h.StartThreadWith("work", "", "other/opus", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.SetAccess(s.ID, "full"); err == nil || !strings.Contains(err.Error(), "bypassPermissions") {
-		t.Errorf("SetAccess = %v, want the host's refusal", err)
+	wantProvider(t, h, s.ID, "other", 1)
+	if err := h.SetAccess(s.ID, "full"); err != nil {
+		t.Fatal(err)
 	}
-	if row, _ := h.Thread(s.ID); row.Access != thread.Supervised {
-		t.Errorf("access = %s, want it left", row.Access)
+	if row, _ := h.Thread(s.ID); row.Access != thread.Full {
+		t.Errorf("access = %s, want full", row.Access)
 	}
 	wantProvider(t, h, s.ID, "other", 1)
 }

@@ -41,7 +41,6 @@ import (
 	"github.com/nednella/orchestrator/desktop/terminal"
 	"github.com/nednella/orchestrator/desktop/threads"
 	"github.com/nednella/orchestrator/internal/activity"
-	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/bus"
 	chatlog "github.com/nednella/orchestrator/internal/chat"
 	ctl "github.com/nednella/orchestrator/internal/control"
@@ -608,7 +607,7 @@ type Options struct {
 	AbsentProject  string                 // with NoProject: the folder is named so, and the config holds a project of that name whose folder is missing here
 	ClaudeStartup  string                 // shell the stand-in claude runs once it started, before it reads its first line: "sleep 2" is a Claude that is slow to get ready
 	ClaudeRejects  string                 // a flag the stand-in claude does not know: started with it, it fails at once as Claude does
-	OtherAgent     agent.Provider         // an agent beside claude: its threads run the stand-in claude, under a host that is told it is claude's
+	OtherAgent     *OtherAgent            // an agent the app runs beside claude
 	CleanupSweep   time.Duration          // how often kept clean-ups are tried again; 0 keeps the app's hour
 	PollEvery      time.Duration          // how often tmux is listed; 0 keeps the app's 2 seconds
 	StopSettle     time.Duration          // how long after a turn's end its usage is counted; 0 keeps the app's second
@@ -792,8 +791,8 @@ func (h *Harness) build(t *testing.T) *app.App {
 	}
 	cfg.Binary = CLIPath(t) // the test binary runs the app but has no host command
 	if other := h.opts.OtherAgent; other != nil {
-		cfg.Agents.Providers = append(cfg.Agents.Providers, other)
-		cfg.Binary = h.hostAsClaude(t, cfg.Binary, other.Name())
+		cfg.Agents.Providers = append(cfg.Agents.Providers, *other)
+		cfg.Binary = h.withOtherHost(t, cfg.Binary, *other)
 	}
 	a := app.New(cfg, app.Host{Emit: h.Rec.Emit, Clipboard: h.Rec.Clip, PickDir: h.Rec.Picker, Quit: h.Rec.Quit, Awake: h.Rec.Awake}, h.GH.Run, h.Claude.RunEnv)
 	a.GitHub().SetUpstream(noGitHub{})
@@ -828,35 +827,6 @@ func (h *Harness) build(t *testing.T) *app.App {
 		}
 	}
 	return a
-}
-
-// hostAsClaude is a stand-in for the app's binary that runs the threads of the agent other as claude's, since the binary
-// knows only the agents it is built with. It writes the --provider each thread's host is given to HostAgent's file.
-func (h *Harness) hostAsClaude(t *testing.T, binary, other string) string {
-	t.Helper()
-	path := filepath.Join(h.State, "as-claude")
-	script := fmt.Sprintf(`#!/bin/sh
-for a in "$@"; do
-	shift
-	if [ "$last" = --provider ]; then
-		echo "$a" >> "%s/$(echo "$ORCHESTRATOR_THREAD" | tr / _).provider"
-		[ "$a" = %s ] && a=claude
-	fi
-	last=$a
-	set -- "$@" "$a"
-done
-exec %q "$@"
-`, h.claudeDir, other, binary)
-	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
-// HostAgents are the agents the hosts of the thread's runs were told to run, oldest first, with Options.OtherAgent set.
-func (h *Harness) HostAgents(t *testing.T, id string) []string {
-	t.Helper()
-	return readLines(t, h.standIn(id, ".provider"))
 }
 
 // Restart starts a second app on the same dirs, as if the first was quit and opened again. env are entries of its
@@ -1348,8 +1318,11 @@ func (h *Harness) RestoreClaude(t *testing.T) {
 	}
 }
 
-// Main runs a package's tests and removes the command they built.
+// Main runs a package's tests and removes the command they built. It is also the host of an OtherAgent's thread.
 func Main(m *testing.M) int {
+	if can, ok := os.LookupEnv(otherHostEnv); ok {
+		return runOtherHost(can)
+	}
 	defer gittest.Isolate()()
 	code := m.Run()
 	if cliDir != "" {

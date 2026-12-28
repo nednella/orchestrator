@@ -7,6 +7,8 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
+
+	"github.com/nednella/orchestrator/internal/agents"
 )
 
 const noCommandLine = "orchestrator has no command line"
@@ -38,6 +40,6 @@ func newRootCmd(window func() error) *cobra.Command {
 		RunE:   func(*cobra.Command, []string) error { return errors.New(noCommandLine) },
 	})
 	root.SetHelpFunc(func(cmd *cobra.Command, _ []string) { fmt.Fprintln(cmd.ErrOrStderr(), noCommandLine) })
-	root.AddCommand(newHostCmd(), newMCPCmd())
+	root.AddCommand(HostCmd(agents.Connector), newMCPCmd())
 	return root
 }
