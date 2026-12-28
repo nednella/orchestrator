@@ -4189,7 +4189,7 @@ func (s *Threads) changeMode(name thread.Name, access thread.Access) error {
 	}
 	socket, err := s.readyHost(name)
 	if err == nil {
-		err = host.SetMode(s.context(), socket, claude.PermissionMode(access))
+		err = host.SetMode(s.context(), socket, chat.ModeOf(access))
 	}
 	if err != nil {
 		if undo := s.liveAccess(name, before); undo != nil {
@@ -4226,7 +4226,7 @@ func (s *Threads) withoutRefused(argv []string) []string {
 // after the owner approved its plan (planApproved), as Claude leaves plan mode to carry the plan out; any other mode,
 // plan mode in a Full thread among them, leaves the access as it is.
 func (s *Threads) AccessChanged(id, mode string, planApproved bool) {
-	access, ok := claude.AccessOfMode(mode)
+	access, ok := chat.AccessOfMode(mode)
 	name, err := thread.ParseName(id)
 	if !ok || err != nil {
 		log.Printf("orchestrator: thread %s reports a permission mode orchestrator does not know: %q", id, mode)

@@ -34,7 +34,7 @@ const (
 	// KindUnsent is a message that will not reach Claude: a queued one the host dropped because Claude no longer holds it,
 	// or, with Error, one sent before Claude's first line to a Claude that then failed and was not started again.
 	KindUnsent Kind = "unsent"
-	// KindMode is Claude's permission mode, in Text, once it changes: at the owner's ask, or by Claude itself, as when
+	// KindMode is the agent's permission mode, in Text by the words of ModeOf, once it changes: at the owner's ask, or by Claude itself, as when
 	// the owner approves its plan.
 	KindMode Kind = "mode"
 	// KindTaskStart is a task Claude runs in the background starting, beside its turn and outliving it: Parent is the tool

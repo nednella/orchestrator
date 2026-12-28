@@ -334,7 +334,7 @@ func known(r chat.Event) (chat.Event, error) {
 }
 
 func (c *connection) SetAccess(a thread.Access, done func(error)) error {
-	_, err := c.request(func(id string) []byte { return SetPermissionMode(id, PermissionMode(a)) }, func(r chat.Event) {
+	_, err := c.request(func(id string) []byte { return SetPermissionMode(id, chat.ModeOf(a)) }, func(r chat.Event) {
 		if r.Error {
 			done(errors.New(cmp.Or(r.Text, "Claude did not change its mode")))
 			return

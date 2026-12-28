@@ -11,6 +11,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/environ"
 	"github.com/nednella/orchestrator/internal/mcp"
 	"github.com/nednella/orchestrator/internal/thread"
@@ -131,7 +132,7 @@ func (c Provider) Command(l agent.Launch) []string {
 			allowed = append(allowed, toolPrefix+name)
 		}
 	}
-	argv = append(argv, "--permission-mode", PermissionMode(l.Access), "--allowedTools", strings.Join(allowed, ","))
+	argv = append(argv, "--permission-mode", chat.ModeOf(l.Access), "--allowedTools", strings.Join(allowed, ","))
 	if l.Prompt != "" {
 		argv = append(argv, "--append-system-prompt", l.Prompt)
 	}
@@ -146,30 +147,6 @@ func modelArg(model string) string {
 		return usage.Haiku
 	}
 	return model
-}
-
-// PermissionMode is claude's mode for the access. A level it does not know is Supervised, never more.
-func PermissionMode(a thread.Access) string {
-	switch a {
-	case thread.Read:
-		return "plan"
-	case thread.Full:
-		return "bypassPermissions"
-	}
-	return "default"
-}
-
-// AccessOfMode is the access claude's permission mode gives, false for a mode orchestrator does not know.
-func AccessOfMode(mode string) (thread.Access, bool) {
-	switch mode {
-	case "plan":
-		return thread.Read, true
-	case "default", "acceptEdits":
-		return thread.Supervised, true
-	case "bypassPermissions":
-		return thread.Full, true
-	}
-	return "", false
 }
 
 // Env sets claude's temp folder to the thread's own, names the script its shell runs first, lets an orchestrator tool call run as long as a wait may, and keeps a
