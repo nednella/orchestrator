@@ -13,7 +13,7 @@ import { ModelReasoning } from './ModelReasoning'
 
 // model and effort are the user's picks, '' until they pick; defaults are what '' resolves to, its effort for the
 // model shown. Picking the default goes back to '' so the issue's labels and the action still choose. Without onModel
-// the model is a running thread's, shown and not changed; without onEffort or onFast, so are the effort and fast mode.
+// the model is a running thread's, shown and not changed; without onEffort, so is the effort, and without onFast there is no fast mode to pick.
 // accessOff is why the access cannot change now, '' when it can. grants makes access an orchestrator's grant, the most
 // access its children get.
 type ModelPickerProps = {

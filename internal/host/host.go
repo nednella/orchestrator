@@ -796,20 +796,17 @@ func (h *host) busyLocked() bool {
 	return h.turnOpen || len(h.approvals) > 0 || len(h.queued) > 0 || h.rewinding || h.tasks.Working() > 0
 }
 
-// setMode asks the agent to change its permission mode, plan or default, and logs the mode once the agent takes it. A change
-// to or from bypassPermissions is a restart, never this op. It is refused while the host is busy: a turn keeps the mode
+// setMode asks the agent to change its permission mode to one ModeOf gives, and logs the mode once the agent takes it. For
+// an agent whose FullNeedsRestart is set, a change to or from Full is a restart, never this op. It is refused while the host is busy: a turn keeps the mode
 // it started with. The request is written under inputMu, as a send is, so no message gets in between the check and the
 // write.
 func (h *host) setMode(mode string) error {
-	if mode != "plan" && mode != "default" {
-		return fmt.Errorf("the mode op takes plan or default, not %q", mode)
+	access, known := chat.AccessOfMode(mode)
+	if !known || mode != chat.ModeOf(access) || access == thread.Full && h.agent.Capabilities().FullNeedsRestart {
+		return fmt.Errorf("the mode op does not take %q", mode)
 	}
 	if h.planOnly && mode != "plan" {
 		return errPlanOnly
-	}
-	access := thread.Supervised
-	if mode == "plan" {
-		access = thread.Read
 	}
 	got := make(chan error, 1)
 	h.inputMu.Lock()
@@ -854,9 +851,10 @@ func (h *host) setMode(mode string) error {
 }
 
 // noteAccess keeps the text that the next message tells the agent of its new mode: the Read text for plan, and that plan
-// mode is off for default. A mode that does not change leaves the note as it is; a later switch replaces an unsent one.
+// mode is off for one that writes. A change between two modes that write, as one that is none, leaves the note as it is;
+// a later switch replaces an unsent one.
 func (h *host) noteAccess(was, mode string) {
-	if mode == was {
+	if mode == was || was != "" && was != "plan" && mode != "plan" {
 		return
 	}
 	h.mu.Lock()

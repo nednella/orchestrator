@@ -21,7 +21,17 @@ func (s *Threads) SetFast(id string, on bool) error {
 	if err != nil {
 		return err
 	}
+	if err := hasFastMode(p); err != nil {
+		return err
+	}
 	return s.setFlags(id, "fast mode", p.FastSettings(on), func(in *term.Info) { in.Fast = on })
+}
+
+func hasFastMode(p agent.Provider) error {
+	if !p.Capabilities().FastMode {
+		return fmt.Errorf("%s has no fast mode", p.Label())
+	}
+	return nil
 }
 
 // SetEffort gives the thread id the effort, ultracode among them, as SetFast does for fast mode.

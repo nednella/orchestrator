@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"testing"
 
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/term"
@@ -33,7 +34,7 @@ func TestSettleClosesNoTerminal(t *testing.T) {
 	}
 	var closed []string
 	s := New(Options{
-		Tmux: tmux, LocalDir: t.TempDir(), StateDir: t.TempDir(), Run: noCommands, Projects: fixedProjects{proj}, Current: proj,
+		Agents: agents.New(nil, nil), Tmux: tmux, LocalDir: t.TempDir(), StateDir: t.TempDir(), Run: noCommands, Projects: fixedProjects{proj}, Current: proj,
 		Activity: noActivity{}, Browsers: fakeBrowsers{}, Evidence: noEvidence{}, GitHub: noGitHub{}, Emit: func(string, any) {},
 		CloseTerminal: func(id string) { closed = append(closed, id) },
 	})

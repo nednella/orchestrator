@@ -82,7 +82,7 @@ type Backend = {
   RewindFilesOffer(id: string): Promise<FilesRewind>
   RewindPreview(id: string, message: string): Promise<FilesRewind>
   RewindTo(id: string, message: string, files: boolean): Promise<string>
-  RewindOff(): Promise<string>
+  RewindOff(id: string): Promise<string>
   ProjectFiles(project: string, query: string): Promise<string[]>
   ChatReadFile(id: string, path: string): Promise<FileContent>
   ChatReadImage(id: string, path: string): Promise<FileContent>
@@ -296,7 +296,7 @@ export const api = {
   rewindFilesOffer: (id: string) => backend.RewindFilesOffer(id),
   rewindPreview: (id: string, message: string) => backend.RewindPreview(id, message),
   rewindTo: (id: string, message: string, files: boolean) => backend.RewindTo(id, message, files),
-  rewindOff: () => backend.RewindOff(),
+  rewindOff: (id: string) => backend.RewindOff(id),
   projectFiles: (project: string, query: string) => backend.ProjectFiles(project, query),
   projectCommands: (project: string) => backend.ProjectCommands(project),
   // The Go side reads only a regular file inside the folder, symlinks resolved: the first 1 MB of text, an image of at most 8 MB.

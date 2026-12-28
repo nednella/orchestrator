@@ -63,6 +63,9 @@ func (s *Threads) StartSideChat(parent string) (Thread, error) {
 	if err != nil {
 		return Thread{}, err
 	}
+	if !p.Capabilities().Fork {
+		return Thread{}, fmt.Errorf("%s cannot start side chats", p.Label())
+	}
 	events, err := chat.ReadLog(s.chatLogPath(in.Name), 0)
 	if err != nil {
 		log.Printf("orchestrator: reading the chat log of %s: %v", parent, err)

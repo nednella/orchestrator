@@ -47,6 +47,8 @@ export function PanelHome({ thread }: PanelHomeProps) {
   const sideChat = useSideChat()
   const chatReason = useSideChatReason(thread?.id ?? '')
   const sideReason = sideChatReason(thread) || chatReason
+  // An agent that cannot fork has no side chats, so the row is left out and its letter does nothing.
+  const shows = (row: PanelRow) => row.target !== 'sideChat' || thread?.capabilities.fork !== false
   const reasonShut = (row: PanelRow) => {
     if (row.target === 'sideChat') return sideReason || null
     if (row.target === 'terminal' && !orchestrator.project) return 'Terminals are available from a project.'
@@ -80,7 +82,7 @@ export function PanelHome({ thread }: PanelHomeProps) {
           {PANEL_GROUPS.map((group) => (
             <section key={group.heading} className="flex flex-col gap-0.5 not-first:mt-1">
               <h4 className="flex min-h-8 items-center px-2.5 text-label font-medium text-soft">{group.heading}</h4>
-              {group.rows.map((row) => (
+              {group.rows.filter(shows).map((row) => (
                 <PanelHomeRow key={row.label} row={row} reason={reasonShut(row)} onOpen={() => open(row.target)} />
               ))}
             </section>

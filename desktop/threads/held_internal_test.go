@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/thread"
 )
 
@@ -30,7 +31,7 @@ func TestHeldPromptsWaitForTheirTurn(t *testing.T) {
 		{"restarting for a change of access", thread.Record{State: thread.Idle, Event: "Stop"}, Background{}, false, true, true, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			s := newThreads(Options{})
+			s := newThreads(Options{Agents: agents.New(nil, nil)})
 			s.records[id], s.background[id], s.idling[id], s.restarting[id] = tt.rec, tt.background, tt.idling, tt.restarting
 			if got := s.holds(id, told); got != tt.told {
 				t.Errorf("a told message held %v, want %v", got, tt.told)
@@ -55,7 +56,7 @@ func TestDroppedMessageTellsItsSender(t *testing.T) {
 		{"a delete", func(s *Threads) int { return s.dropTold(id, ErrToldDeleted) }, ErrToldDeleted, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			s := newThreads(Options{})
+			s := newThreads(Options{Agents: agents.New(nil, nil)})
 			done, resultDone := make(chan error, 1), make(chan error, 1)
 			command := heldPrompt{Told: Told{Text: "/review"}, command: true}
 			result := heldPrompt{Told: Told{From: "main/dddddddd", Text: "Task done", Result: true, Done: resultDone}}
@@ -90,7 +91,7 @@ func TestDroppedMessageTellsItsSender(t *testing.T) {
 func TestResultKeptForTheNextTurnGoesWithIt(t *testing.T) {
 	t.Parallel()
 	const id = "main/abcdefgh"
-	s := newThreads(Options{})
+	s := newThreads(Options{Agents: agents.New(nil, nil)})
 	s.seen[id] = thread.Idle
 	s.records[id] = thread.Record{State: thread.Idle, Event: "Stop"}
 	kept := heldPrompt{Told: Told{From: "main/dddddddd", Text: "Task done", Result: true}, nextTurn: true}
@@ -132,7 +133,7 @@ func TestResultsOfADeletedChildAreDropped(t *testing.T) {
 		{"one about to go", []heldPrompt{{Told: Told{From: child, Text: "Check this"}}}, []heldPrompt{{Told: Told{From: child, Text: "Check this"}}}, 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			s := newThreads(Options{})
+			s := newThreads(Options{Agents: agents.New(nil, nil)})
 			done := make(chan error, len(tt.held))
 			for i := range tt.held {
 				tt.held[i].Done = done
@@ -163,7 +164,7 @@ func TestResultsOfADeletedChildAreDropped(t *testing.T) {
 func TestMessagesHeldForAThreadBeingDeletedAreKeptAndNotDelivered(t *testing.T) {
 	t.Parallel()
 	const id = "main/abcdefgh"
-	s := newThreads(Options{})
+	s := newThreads(Options{Agents: agents.New(nil, nil)})
 	s.wakes[id] = []heldPrompt{{Told: Told{From: "main/bbbbbbbb", Text: "Check the tests"}}}
 	s.deleting[id] = true
 	s.deliverWakes()

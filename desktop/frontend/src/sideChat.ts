@@ -51,6 +51,7 @@ export function sideChatReason(s: Thread | undefined, events?: ChatEvent[]): str
   if (!s) return 'Available from a thread.'
   if (s.side) return 'Side chats cannot start side chats.'
   if (s.parent) return 'Subagent threads cannot start side chats.'
+  if (!s.capabilities.fork) return `${s.providerLabel} cannot start side chats.`
   if (!events) return ''
   const reply = forkableReply(events)
   if (reply === 'compacted') return "This thread's last reply is from before its chat was compacted. Side chats start after its next reply."

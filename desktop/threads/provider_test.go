@@ -11,13 +11,19 @@ import (
 	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/bus"
+	"github.com/nednella/orchestrator/internal/thread"
 )
 
-// otherAgent is an agent beside Claude: it runs as the stand-in claude does, and its models' ids start with its name.
-type otherAgent struct{ claude.Provider }
+// otherAgent is an agent beside Claude: it runs as the stand-in claude does, its models' ids start with its name, and it
+// has the features of can.
+type otherAgent struct {
+	claude.Provider
+	can agent.Capabilities
+}
 
-func (otherAgent) Name() string  { return "other" }
-func (otherAgent) Label() string { return "Other" }
+func (otherAgent) Name() string                       { return "other" }
+func (otherAgent) Label() string                      { return "Other" }
+func (o otherAgent) Capabilities() agent.Capabilities { return o.can }
 
 func (o otherAgent) Models() []agent.Model {
 	models := o.Provider.Models()
@@ -40,7 +46,7 @@ func (o otherAgent) Command(l agent.Launch) []string {
 
 func withOther(t *testing.T) *apptest.Harness {
 	t.Helper()
-	return apptest.NewWith(t, apptest.Options{OtherAgent: otherAgent{}})
+	return apptest.NewWith(t, apptest.Options{OtherAgent: otherAgent{can: claude.Provider{}.Capabilities()}})
 }
 
 func providerTag(t *testing.T, h *apptest.Harness, id string) string {
@@ -201,7 +207,63 @@ func TestASessionWithoutItsAgentIsNoThread(t *testing.T) {
 
 	second := h.Restart(t)
 	rows := second.Threads().List()
-	if len(rows) != 1 || rows[0].Start != threads.StartFailed {
-		t.Errorf("rows = %+v, want only the failed start", rows)
+	if len(rows) != 1 || rows[0].Start != threads.StartFailed || rows[0].Provider != "other" {
+		t.Errorf("rows = %+v, want the failed start of other", rows)
 	}
+}
+
+func TestAFeatureTheAgentLacksIsRefused(t *testing.T) {
+	t.Parallel()
+	h := apptest.NewWith(t, apptest.Options{OtherAgent: otherAgent{}})
+	repoFixture(t, h)
+	if _, err := h.NewThreadFast("fast", "other/opus", "", true); err == nil || err.Error() != "Other has no fast mode" {
+		t.Errorf("a start in fast mode = %v", err)
+	}
+	s, err := h.StartThreadWith("work", "", "other/opus", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	withConversation(t, h, s.ID)
+	writeChat(t, h, s.ID, oneReply...)
+
+	row, _ := h.Thread(s.ID)
+	if want := (threads.Agent{Provider: "other", Label: "Other"}); row.Agent != want {
+		t.Errorf("the row's agent = %+v, want %+v", row.Agent, want)
+	}
+	if err := h.SetFast(s.ID, true); err == nil || err.Error() != "Other has no fast mode" {
+		t.Errorf("SetFast = %v", err)
+	}
+	if _, err := h.ForkThread(s.ID, "r1b"); err == nil || err.Error() != "Other cannot fork a conversation" {
+		t.Errorf("fork = %v", err)
+	}
+	if _, err := h.SideChatStart(s.ID, ""); err == nil || err.Error() != "Other cannot start side chats" {
+		t.Errorf("side chat = %v", err)
+	}
+	const noRewind = "Other cannot rewind a conversation"
+	if off := h.RewindOff(s.ID); off != noRewind {
+		t.Errorf("RewindOff = %q, want %q", off, noRewind)
+	}
+	if _, err := h.RewindTo(s.ID, "u1", false); err == nil || err.Error() != noRewind {
+		t.Errorf("RewindTo = %v", err)
+	}
+	if offer := h.RewindFilesOffer(s.ID); !offer.Offered || offer.Reason != "Other cannot rewind files" {
+		t.Errorf("RewindFilesOffer = %+v", offer)
+	}
+}
+
+// The stand-in's host is claude's and refuses Full, so the refusal shows that the running host was asked.
+func TestFullAccessWithNoRestartGoesToTheRunningHost(t *testing.T) {
+	t.Parallel()
+	h := apptest.NewWith(t, apptest.Options{OtherAgent: otherAgent{}})
+	s, err := h.StartThreadWith("work", "", "other/opus", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.SetAccess(s.ID, "full"); err == nil || !strings.Contains(err.Error(), "bypassPermissions") {
+		t.Errorf("SetAccess = %v, want the host's refusal", err)
+	}
+	if row, _ := h.Thread(s.ID); row.Access != thread.Supervised {
+		t.Errorf("access = %s, want it left", row.Access)
+	}
+	wantProvider(t, h, s.ID, "other", 1)
 }

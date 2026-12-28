@@ -28,7 +28,7 @@ export function ModelFooter({ model, effort, fast, defaultEffort, access, access
   const ultracode = effort === 'ultracode'
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-line bg-[var(--bg-segment)] px-3 py-2">
-      {supportsFast(model) && <SegmentedControl label="Speed" variant="track" options={SPEEDS} value={fast ? 'fast' : 'standard'} disabled={!onFast} onChange={(value) => onFast?.(value === 'fast')} />}
+      {onFast && supportsFast(model) && <SegmentedControl label="Speed" variant="track" options={SPEEDS} value={fast ? 'fast' : 'standard'} onChange={(value) => onFast(value === 'fast')} />}
       {hasUltracode && (
         <div className="segments-track">
           <button

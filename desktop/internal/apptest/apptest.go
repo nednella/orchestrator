@@ -1552,7 +1552,7 @@ func (h *Harness) RewindPreview(id, message string) (chat.FilesRewind, error) {
 func (h *Harness) RewindTo(id, message string, files bool) (string, error) {
 	return h.chat.RewindTo(id, message, files)
 }
-func (h *Harness) RewindOff() string { return h.chat.RewindOff() }
+func (h *Harness) RewindOff(id string) string { return h.chat.RewindOff(id) }
 
 // GitHubStatus and ConnectGitHub are the bound github service's.
 func (h *Harness) GitHubStatus() github.Status { return h.github.GitHubStatus() }
