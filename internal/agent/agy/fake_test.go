@@ -303,6 +303,11 @@ func joined(id, count int) string {
 	return fmt.Sprintf(`{"dir":"join","msg":{"id":%d},"count":%d}`, id, count)
 }
 
+// stopping is agy refusing a prompt because it has not ended a stopped turn yet.
+func stopping(id int) string {
+	return fmt.Sprintf(`{"dir":"in","msg":{"id":%d,"error":{"code":-32603,"message":"Can't add this prompt to session x: the running prompt is being cancelled; wait for it to finish, then send this prompt again"}}}`, id)
+}
+
 func cancelled() string { return `{"dir":"out","msg":{"method":"session/cancel"}}` }
 
 func updated(update string) string {

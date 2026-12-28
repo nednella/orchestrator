@@ -44,6 +44,8 @@ type Provider struct {
 	// accessLimit is how long agy has to answer a change of access. It is well below the time the host waits, so the
 	// connection is the one that says whether the change failed.
 	accessLimit time.Duration
+	// busyRetry is how long a prompt waits that agy refused because it has not taken an answer or a stop in yet.
+	busyRetry time.Duration
 }
 
 func (p Provider) Name() string { return name }
@@ -88,6 +90,7 @@ func (p Provider) Connect(ctx context.Context, s agent.Start, h agent.Host) (age
 	p.promptSilence = cmp.Or(p.promptSilence, 15*time.Minute)
 	p.cancelGrace = cmp.Or(p.cancelGrace, 10*time.Second)
 	p.accessLimit = cmp.Or(p.accessLimit, 5*time.Second)
+	p.busyRetry = cmp.Or(p.busyRetry, 100*time.Millisecond)
 	c := &connection{
 		ctx: ctx, start: s, host: h, process: process, stop: stop, limits: p,
 		work: newQueue[func()](), out: newQueue[[]byte](), answered: new(atomic.Bool),

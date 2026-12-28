@@ -48,7 +48,13 @@ func (c *connection) update(params json.RawMessage) {
 	default:
 		return
 	}
-	c.worked = true
+	// The end of a call that a stop ended may come once the message that the stop overtook has its turn.
+	if c.overtaken == nil || p.Update.Kind != "tool_call_update" {
+		c.worked = true
+		if !c.interrupted {
+			c.overtaken = nil
+		}
+	}
 	c.rest(false)
 	c.flush()
 }
