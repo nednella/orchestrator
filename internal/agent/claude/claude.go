@@ -2,6 +2,7 @@
 package claude
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -156,31 +157,38 @@ func (c Provider) Env(l agent.Launch) []string {
 	return env
 }
 
-// claudeAliases are the names claude takes for its latest models besides their full ids.
-var claudeAliases = []string{"default", "best", "fable", "opus", "sonnet", "haiku", "opusplan"}
+// efforts are the efforts claude takes, for every model.
+var efforts = []agent.Effort{{ID: "low", Label: "Low"}, {ID: "medium", Label: "Medium"}, {ID: "high", Label: "High"}, {ID: "xhigh", Label: "Extra High"}, {ID: "max", Label: "Max"}, {ID: Ultracode, Label: "Ultracode"}}
 
-// claudeEfforts are the efforts claude takes, for every model. Which model gives fast mode and ultracode its effect
-// is for claude to say, and the front end lists the models that do.
-var claudeEfforts = []string{"low", "medium", "high", "xhigh", "max", Ultracode}
-
-// Models are claude's aliases. claude has no command that lists its models, so a full id, which starts with
-// "claude-", is taken without a list: a new model works before orchestrator knows of it.
-func (c Provider) Models() []agent.Model {
-	models := make([]agent.Model, len(claudeAliases))
-	for i, alias := range claudeAliases {
-		models[i] = agent.Model{ID: alias, Efforts: claudeEfforts}
-	}
-	return models
+// models are the models the menu offers, strongest first. claude has no command that lists them. The latest of a family
+// goes by its alias, an earlier one by its full id. Fast is as claude's own model menu reports it.
+var models = []agent.Model{
+	{ID: "fable", Name: "Claude Fable 5.2", Short: "Fable 5.2", Full: "claude-fable-5-2", Efforts: efforts, Fast: true},
+	{ID: "opus", Name: "Claude Opus 5.6", Short: "Opus 5.6", Full: "claude-opus-5-6", Efforts: efforts},
+	{ID: "claude-opus-5-5", Name: "Claude Opus 5.5", Short: "Opus 5.5", Full: "claude-opus-5-5", Efforts: efforts, Fast: true},
+	{ID: "sonnet", Name: "Claude Sonnet 5.6", Short: "Sonnet 5.6", Full: "claude-sonnet-5-6", Efforts: efforts},
+	{ID: "claude-sonnet-5-5", Name: "Claude Sonnet 5.5", Short: "Sonnet 5.5", Full: "claude-sonnet-5-5", Efforts: efforts},
+	{ID: "haiku", Name: "Claude Haiku 5.5", Short: "Haiku 5.5", Full: usage.Haiku, Efforts: efforts},
 }
 
-// ValidModel takes an alias or a full id, either with the [1m] that asks for the long context.
+// unlistedAliases are the aliases claude takes that name no model of their own, so the menu leaves them out.
+var unlistedAliases = []string{"default", "best", "opusplan"}
+
+func isAlias(model string) bool {
+	return slices.Contains(unlistedAliases, model) || slices.ContainsFunc(models, func(m agent.Model) bool { return m.ID == model && m.ID != m.Full })
+}
+
+func (c Provider) Models(context.Context) ([]agent.Model, error) { return models, nil }
+
+// ValidModel takes an alias or a full id, either with the [1m] that asks for the long context. A full id, which starts
+// with "claude-", needs no place in the list: a new model works before orchestrator knows of it.
 func (c Provider) ValidModel(model, effort string) error {
 	model = strings.TrimSuffix(model, "[1m]")
-	models := c.Models()
-	if strings.HasPrefix(model, "claude-") {
-		models = append(models, agent.Model{ID: model, Efforts: claudeEfforts})
+	takes := models
+	if strings.HasPrefix(model, "claude-") || isAlias(model) {
+		takes = []agent.Model{{ID: model, Efforts: efforts}}
 	}
-	return agent.CheckModel("claude", models, model, effort)
+	return agent.CheckModel("claude", takes, model, effort)
 }
 
 func (c Provider) Prepare(agent.Launch) error { return nil }
@@ -253,7 +261,7 @@ func (s claudeSettings) modelEffort(model string) string {
 			newest = key
 		}
 	}
-	if found || !slices.Contains(claudeAliases, model) {
+	if found || !isAlias(model) {
 		return exact
 	}
 	return s.ModelSettings[newest].EffortLevel

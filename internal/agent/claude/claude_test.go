@@ -367,6 +367,25 @@ func TestClaudeFill(t *testing.T) {
 	}
 }
 
+func TestClaudeTakesTheModelsItStates(t *testing.T) {
+	models, err := Provider{}.Models(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range models {
+		if m.Name != "Claude "+m.Short || !strings.HasPrefix(m.Full, "claude-") {
+			t.Errorf("model = %+v", m)
+		}
+		for _, id := range []string{m.ID, m.Full} {
+			for _, e := range m.Efforts {
+				if err := (Provider{}).ValidModel(id, e.ID); err != nil {
+					t.Errorf("ValidModel(%q, %q) = %v", id, e.ID, err)
+				}
+			}
+		}
+	}
+}
+
 func TestClaudeValidModel(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -375,7 +394,8 @@ func TestClaudeValidModel(t *testing.T) {
 	}{
 		{"an alias", "opus", "max", true},
 		{"an alias with the long context", "sonnet[1m]", "", true},
-		{"a full id claude has no list for", "claude-opus-5-5", "high", true},
+		{"an alias the menu leaves out", "opusplan", "max", true},
+		{"a full id claude has no list for", "claude-opus-4-1", "high", true},
 		{"a full id with the long context", "claude-opus-5-5[1m]", "", true},
 		{"another provider's model", "other-model", "", false},
 		{"an effort alone", "", "xhigh", true},
