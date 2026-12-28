@@ -76,24 +76,29 @@ func (s *Threads) SetModel(id, model string) error {
 	case from.Name() != to.Name() && in.Side:
 		return errSideKeepsAgent
 	}
-	defer s.startChange(id)()
+	end := s.startChange(id)
 	live, err := s.stopToChange(name)
-	if err != nil {
-		return err
+	if err == nil {
+		err = s.changeRun(name, from, to, model, live)
 	}
-	return s.changeRun(name, from, to, model, live)
+	end(err)
+	return err
 }
 
 // startChange marks the thread's agent or model as being changed and gives the func that ends the mark. Until then the
-// thread takes no other change, what it is told is held, and AwaitChange waits.
-func (s *Threads) startChange(id string) func() {
+// thread takes no other change, what it is told is held, and AwaitChange waits. The func takes the error of the change:
+// a thread put to sleep meanwhile loses the commands held for it, also one held just after the sleep dropped the rest.
+func (s *Threads) startChange(id string) func(error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	changing := make(chan struct{})
 	s.changing[id], s.restarting[id] = changing, true
-	return func() {
+	return func(err error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if errors.Is(err, errPutToSleep) {
+			s.dropCommands(id)
+		}
 		delete(s.changing, id)
 		delete(s.restarting, id)
 		close(changing)
@@ -357,7 +362,8 @@ func (s *Threads) endChanges() {
 	for id, live := range ids {
 		end := s.startChange(id)
 		go func() {
-			defer end()
+			var err error
+			defer func() { end(err) }()
 			name, err := thread.ParseName(id)
 			if err != nil {
 				return
@@ -376,7 +382,7 @@ func (s *Threads) endChanges() {
 			} else if s.conversationOf(id) == "" {
 				err = errors.New("the app quit while it started")
 			}
-			if err := s.endChange(name, p, live, err); err != nil {
+			if err = s.endChange(name, p, live, err); err != nil {
 				log.Printf("orchestrator: thread %s: %v", id, err)
 			}
 		}()
