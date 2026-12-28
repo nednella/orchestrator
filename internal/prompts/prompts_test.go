@@ -17,8 +17,8 @@ func TestPromptsKeepTheirText(t *testing.T) {
 		text string
 		hash string
 	}{
-		{"browser", Browser(), "ee5bb9bca797cba998bff5c6ef1fada011bd7b84e2f6fffd45b5d6910724dc3c"},
-		{"base", Base(), "550f60c8d3b7bacd203d2efa51eadad0ce0328158c334205528e6d327c71773d"},
+		{"browser", Browser(), "12786286bee93036e8f605350c07339d99f46177236a8d1b69605130f767eb61"},
+		{"base", Base("AskUserQuestion"), "0b6aec9e2972dbc6059f6a3584925f1f55c491c7aabefff264249d7ba4722875"},
 		{"github", GitHub(), "d3b059d9caaa3346d3b99e2ef4ecfb7e0028dc3ffb0a4956d04f67054cb56fae"},
 		{"read", Read(), "2585aa2b08aed1e04cdc23b85176eb3fb2404c68976f5eaf6b392eb6f8ba3901"},
 		{"write", Write(), "365407ce10e7cabecacc60ab90fe2618d4613eafe381f0f406b689c16534f2dd"},
@@ -37,7 +37,7 @@ func TestPromptsKeepTheirText(t *testing.T) {
 		{"stopped over", StoppedOver(), "0541a085881b11530464884d0d52b11aff7f58be798f6523bdca1a76c0ecb962"},
 		{"child done", ChildDone("{title}", "{id}", "{outcome}", "{result}", "", false), "ffb409488534b8efa4f2ff1cc348fe9b1f2931242082a4f95e37ad445865429a"},
 		{"child later", ChildDone("{title}", "{id}", "{outcome}", "{result}", "", true), "15bd641bbdaa4ae24ad04deb33cbcbaa0936ca7725666162af5c019af5793711"},
-		{"media notes", MediaNotes("{id}", []Shown{{"image", "{caption}", "{file}"}, {"text", "", ""}}), "49a2a710e1f613a96c98d313cd3cececb20eb20ab0843b54f1e9e554344944d7"},
+		{"media notes", MediaNotes("{id}", []Shown{{"image", "{caption}", "{file}"}, {"text", "", ""}}), "3b9720c74890a84232ec44ad317c0cd00c6d4faffd991e9723ecec39cad7db3f"},
 		{"side chat", SideChat("{title}", []SideChatTurn{{"{question}", "{answer}"}, {"{question}", ""}}), "52b509a9a53ccf709f363c434c0b9aee3b493aa8932cd4546e562ec02448284f"},
 	}
 	for _, tt := range tests {
@@ -56,7 +56,7 @@ func TestIssueNamesItsNumber(t *testing.T) {
 	if got, want := Issue(42), "This thread works on GitHub issue #42."; got != want {
 		t.Errorf("Issue(42) = %q, want %q", got, want)
 	}
-	if strings.Contains(Base(), "ORCHESTRATOR_ISSUE") {
+	if strings.Contains(Base("AskUserQuestion"), "ORCHESTRATOR_ISSUE") {
 		t.Error("the base text names the variable")
 	}
 }
@@ -250,7 +250,7 @@ func TestToolTextsNameTheTools(t *testing.T) {
 }
 
 func TestBaseIsASlimBlockForEveryThread(t *testing.T) {
-	got := Base()
+	got := Base("AskUserQuestion")
 	if n := len(strings.Fields(got)); n < 150 || n > 300 {
 		t.Errorf("Base has %d words, want 150 to 300", n)
 	}

@@ -3015,7 +3015,7 @@ func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name
 		}
 	}()
 	env = s.reachGitHub(name.String(), env)
-	l := launchFor(model, conversation, brief, handover, access, grant, browser, fork, parentTitle, issue, isTempBranch(name, branch))
+	l := launchFor(p.AskTool(), model, conversation, brief, handover, access, grant, browser, fork, parentTitle, issue, isTempBranch(name, branch))
 	l.TmpDir, l.ForkAt, l.MCPConfig, l.ShellFile = tmp, fork.at, s.mcpConfigPath(name), s.github.Way(name.String()).Shell
 	if err := p.Prepare(l); err != nil {
 		return err
@@ -5296,20 +5296,20 @@ func (s *Threads) hasBrowser(proj project.Project, brief string) bool {
 // launchFor is what the thread's agent starts with. The agent learns when to use the app's tools, what plan mode asks of a Read thread,
 // or its job for an orchestrator, whose grant is set, and about the browser when it has one; a thread with a brief learns only the brief. A child learns the title
 // of its parent, the thread it works for. A thread for an issue learns the issue's number. A thread on a temporary branch learns to name it. A thread started by another
-// thread gets that thread's handover last.
-func launchFor(model project.Model, conversation, brief, handover string, access, grant thread.Access, browser bool, fork forkStart, parent string, issue int, tempBranch bool) agent.Launch {
+// thread gets that thread's handover last. askTool is the tool the agent asks the owner with.
+func launchFor(askTool string, model project.Model, conversation, brief, handover string, access, grant thread.Access, browser bool, fork forkStart, parent string, issue int, tempBranch bool) agent.Launch {
 	l := agent.Launch{Model: model.Model, Effort: model.Effort, Fast: model.Fast, Resume: conversation, Access: access}
 	if brief != "" {
 		l.Prompt = brief
 		return l
 	}
-	l.Prompt = prompts.Base() + "\n\n" + prompts.GitHub()
+	l.Prompt = prompts.Base(askTool) + "\n\n" + prompts.GitHub()
 	if tempBranch {
 		l.Prompt += "\n\n" + prompts.TempBranch()
 	}
 	switch {
 	case grant != "":
-		l.Prompt += "\n\n" + prompts.Orchestrator(string(grant))
+		l.Prompt += "\n\n" + prompts.Orchestrator(string(grant), askTool)
 	case access == thread.Read:
 		l.Prompt += "\n\n" + prompts.Read()
 	}

@@ -28,7 +28,7 @@ func (f fakeBrowsers) AgentDaemon(string) (int, time.Time)       { return 0, tim
 
 // commandFor is the argv claude starts with.
 func (s *Threads) commandFor(proj project.Project, model project.Model, conversation, brief, handover string, access thread.Access) []string {
-	return claude.Provider{}.Command(launchFor(model, conversation, brief, handover, access, "", s.hasBrowser(proj, brief), forkStart{}, "", 0, false))
+	return claude.Provider{}.Command(launchFor("AskUserQuestion", model, conversation, brief, handover, access, "", s.hasBrowser(proj, brief), forkStart{}, "", 0, false))
 }
 
 // allowedTools is the --allowedTools value in argv, "" when there is none.
@@ -63,7 +63,7 @@ func TestClaudeGetsTheBrowserToolsAndPrompt(t *testing.T) {
 			if prompt < 0 {
 				t.Fatalf("argv = %q", argv)
 			}
-			if !strings.HasPrefix(argv[prompt+1], prompts.Base()) {
+			if !strings.HasPrefix(argv[prompt+1], prompts.Base("AskUserQuestion")) {
 				t.Errorf("system prompt = %q", argv[prompt+1])
 			}
 			if strings.Contains(argv[prompt+1], prompts.Browser()) != tt.want {
@@ -139,7 +139,7 @@ func TestCommandEndsATasksPromptWithTheHandover(t *testing.T) {
 	t.Parallel()
 	s := &Threads{browsers: fakeBrowsers{}}
 	argv := s.commandFor(project.Project{Name: "p"}, project.Model{}, "", "", "the patch is in /tmp/x", thread.Supervised)
-	want := prompts.Base() + "\n\n" + prompts.GitHub() + "\n\n" + prompts.Handover("the patch is in /tmp/x")
+	want := prompts.Base("AskUserQuestion") + "\n\n" + prompts.GitHub() + "\n\n" + prompts.Handover("the patch is in /tmp/x")
 	if i := slices.Index(argv, "--append-system-prompt"); i < 0 || argv[i+1] != want {
 		t.Errorf("argv = %q", argv)
 	}
@@ -156,7 +156,7 @@ func TestCommandStartsAReadThreadInPlanModeWithTheBrowser(t *testing.T) {
 	if got := allowedTools(argv); got != tools {
 		t.Errorf("allowed tools = %q", got)
 	}
-	want := prompts.Base() + "\n\n" + prompts.GitHub() + "\n\n" + prompts.Read() + "\n\n" + prompts.Browser()
+	want := prompts.Base("AskUserQuestion") + "\n\n" + prompts.GitHub() + "\n\n" + prompts.Read() + "\n\n" + prompts.Browser()
 	if i := slices.Index(argv, "--append-system-prompt"); i < 0 || argv[i+1] != want {
 		t.Errorf("system prompt = %q", argv)
 	}
@@ -170,7 +170,7 @@ func TestCommandStartsAReadThreadInPlanModeWithTheBrowser(t *testing.T) {
 func TestLaunchForTellsAThreadOnATemporaryBranch(t *testing.T) {
 	t.Parallel()
 	for _, tempBranch := range []bool{true, false} {
-		argv := claude.Provider{}.Command(launchFor(project.Model{}, "", "", "", thread.Supervised, "", false, forkStart{}, "", 0, tempBranch))
+		argv := claude.Provider{}.Command(launchFor("AskUserQuestion", project.Model{}, "", "", "", thread.Supervised, "", false, forkStart{}, "", 0, tempBranch))
 		i := slices.Index(argv, "--append-system-prompt")
 		if i < 0 {
 			t.Fatalf("argv = %q", argv)

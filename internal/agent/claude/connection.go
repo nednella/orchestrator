@@ -176,7 +176,7 @@ func (c *connection) handleLine(line []byte) {
 			}
 		case e.Kind == chat.KindApproval && c.start.PlanOnly && e.Tool == exitPlanMode:
 			c.refusals.Go(func() {
-				if err := c.Deny(e.ID, prompts.PlanOnly()); err != nil {
+				if err := c.Deny(e.ID, prompts.PlanOnly(askTool)); err != nil {
 					c.logf("refusing %s: %v", e.Tool, err)
 				}
 			})

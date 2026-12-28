@@ -1115,7 +1115,7 @@ func TestPlanOnlyHostRefusesToLeavePlanMode(t *testing.T) {
 			deny = l
 		}
 	}
-	want, _ := json.Marshal(prompts.PlanOnly())
+	want, _ := json.Marshal(prompts.PlanOnly("AskUserQuestion"))
 	if !strings.Contains(deny, `"request_id":"r1"`) || !strings.Contains(deny, `"behavior":"deny"`) || !strings.Contains(deny, `"message":`+string(want)) {
 		t.Fatalf("control_response = %s, want a deny with the plan-only reason", deny)
 	}

@@ -84,7 +84,7 @@ func TestNewThreadToolStartsAnOrchestrator(t *testing.T) {
 			if mode := permissionMode(t, h, got.ID); mode != "plan" {
 				t.Errorf("the orchestrator runs in %s mode", mode)
 			}
-			if prompt := systemPrompt(t, h, got.ID); !strings.Contains(prompt, prompts.Orchestrator(string(tt.grant))) {
+			if prompt := systemPrompt(t, h, got.ID); !strings.Contains(prompt, prompts.Orchestrator(string(tt.grant), "AskUserQuestion")) {
 				t.Errorf("system prompt = %s", prompt)
 			}
 		})

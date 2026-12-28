@@ -64,6 +64,8 @@ type Provider interface {
 	Command(l Launch) []string
 	// Env is what the agent needs in its environment besides what every thread gets.
 	Env(l Launch) []string
+	// AskTool is the tool the agent asks the owner a question with.
+	AskTool() string
 	// Fill sets the model and effort l leaves empty to what the agent's own settings for dir choose.
 	Fill(dir string, l Launch) Launch
 	// Models are the models the model menu offers, in its order. An agent may have to ask its command for them: it returns

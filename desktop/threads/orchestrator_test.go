@@ -43,7 +43,7 @@ func isOrchestrator(t *testing.T, h *apptest.Harness, id string) {
 		t.Errorf("args = %s", args)
 	}
 	prompt := systemPrompt(t, h, id)
-	if !strings.Contains(prompt, prompts.Orchestrator("supervised")) || strings.Contains(prompt, prompts.Read()) {
+	if !strings.Contains(prompt, prompts.Orchestrator("supervised", "AskUserQuestion")) || strings.Contains(prompt, prompts.Read()) {
 		t.Errorf("system prompt = %s", prompt)
 	}
 	if !runsPlanOnly(t, h, id) {
@@ -166,7 +166,7 @@ func TestForkOfAnOrchestratorIsOneAndItsSideChatIsNot(t *testing.T) {
 	if side.Access != thread.Read || side.Grant != "" || runsPlanOnly(t, h, side.ID) {
 		t.Errorf("side chat = %+v", side)
 	}
-	if prompt := systemPrompt(t, h, side.ID); strings.Contains(prompt, prompts.Orchestrator("supervised")) || !strings.Contains(prompt, prompts.Read()) {
+	if prompt := systemPrompt(t, h, side.ID); strings.Contains(prompt, prompts.Orchestrator("supervised", "AskUserQuestion")) || !strings.Contains(prompt, prompts.Read()) {
 		t.Errorf("the side chat's system prompt = %s", prompt)
 	}
 }
