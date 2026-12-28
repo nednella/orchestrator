@@ -34,7 +34,8 @@ export function ComposerModelChip({ agent, model, effort, fast, access, accessOf
   const projectKey = useOrchestratorSelector((a) => a.project?.key ?? '')
   const defaultAccess = useOrchestratorSelector((a) => a.settings.threadAccess)
   const agents = useOrchestratorSelector((a) => a.agents)
-  const [settings, setSettings] = useState<ModelChoice>({ model: '', effort: '' })
+  // of is the pick the defaults were read for.
+  const [settings, setSettings] = useState<ModelChoice & { of?: string }>({ model: '', effort: '' })
   const fixed = !onModel
 
   useEffect(() => {
@@ -42,7 +43,7 @@ export function ComposerModelChip({ agent, model, effort, fast, access, accessOf
     let current = true
     report(async () => {
       const [base, picked] = await Promise.all([api.defaultModel(), model ? api.defaultModel(model) : null])
-      if (current) setSettings({ model: base.model, effort: (picked ?? base).effort })
+      if (current) setSettings({ model: base.model, effort: (picked ?? base).effort, of: model })
     })
     return () => {
       current = false
@@ -57,12 +58,13 @@ export function ComposerModelChip({ agent, model, effort, fast, access, accessOf
   const modelText = modelName(runs, shownModel)
   const effortText = effortName(runs, shownEffort)
   const fastOn = fast && supportsFast(runs, shownModel)
-  const label = [modelText, effortText, fastOn && 'fast'].filter(Boolean).join(' ') || 'Default'
+  // The mark tells the agents apart only for the eye.
+  const label = [agents.length > 1 && providerLabel, modelText, effortText, fastOn && 'fast'].filter(Boolean).join(' ') || 'Default'
 
   return (
     <ComposerMenuChip
       label={`Model, effort and access: ${label}, ${grants ? 'children ' : ''}${ACCESS_NAME[access]}`}
-      menu={() => <ModelPicker agent={runs} agentLabel={providerLabel} model={model} effort={effort} fast={fast} defaults={defaults} access={access} accessOff={accessOff} grants={grants} onModel={onModel} onEffort={onEffort} onFast={onFast} onAccess={onAccess} />}
+      menu={() => <ModelPicker agent={runs} agentLabel={providerLabel} model={model} effort={effort} fast={fast} defaults={defaults} defaultsRead={fixed || settings.of === model} access={access} accessOff={accessOff} grants={grants} onModel={onModel} onEffort={onEffort} onFast={onFast} onAccess={onAccess} />}
     >
       {showsAccessIcon(access, defaultAccess) && (
         <span className="flex text-soft" title={`Access: ${ACCESS_NAME[access]}`}>

@@ -9,6 +9,8 @@ type ModelListRowProps = {
   highlighted: boolean
   selected: boolean
   favorite: boolean
+  // Whether a screen reader hears the agent, which the mark shows: two agents may have a model of one name.
+  namesAgent: boolean
   // In the Favourites tab every row is starred, so the star shows only on hover.
   starOnHover: boolean
   // The number of the shortcut that picks this row, null for none.
@@ -22,14 +24,16 @@ type ModelListRowProps = {
 
 export const modelOptionId = (id: string) => `model-option-${id}`
 
-export function ModelListRow({ model, highlighted, selected, favorite, starOnHover, jump, off, onPick, onStar, onHover }: ModelListRowProps) {
+export function ModelListRow({ model, highlighted, selected, favorite, namesAgent, starOnHover, jump, off, onPick, onStar, onHover }: ModelListRowProps) {
   const { id, name } = model
-  const provider = useOrchestratorSelector((a) => agentOf(a.agents, id)?.provider ?? '')
+  const agent = useOrchestratorSelector((a) => agentOf(a.agents, id))
+  const spoken = namesAgent && agent ? `${name} (${agent.providerLabel})` : name
   const starShown = favorite && !starOnHover
   return (
     <div
       id={modelOptionId(id)}
       role="option"
+      aria-label={spoken}
       aria-selected={selected}
       aria-disabled={off !== '' || undefined}
       title={off || undefined}
@@ -39,12 +43,12 @@ export function ModelListRow({ model, highlighted, selected, favorite, starOnHov
       onMouseMove={onHover}
       onClick={off ? undefined : onPick}
     >
-      <ProviderMark provider={provider} size={16} />
+      <ProviderMark provider={agent?.provider ?? ''} size={16} />
       <span className="min-w-0 truncate">{name}</span>
       {selected && <Check size={13} aria-hidden="true" />}
       <span className="min-w-2 flex-1" />
       <button
-        aria-label={favorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`}
+        aria-label={favorite ? `Remove ${spoken} from favorites` : `Add ${spoken} to favorites`}
         title={favorite ? 'Remove from favorites' : 'Add to favorites'}
         tabIndex={-1}
         disabled={off !== ''}

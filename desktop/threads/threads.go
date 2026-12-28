@@ -140,11 +140,13 @@ func (s *Threads) agentOf(name string) Agent {
 	return Agent{Provider: p.Name(), Label: p.Label(), Capabilities: p.Capabilities()}
 }
 
-// Agents are the agents a thread can run, the default first.
+// Agents are the agents a thread can run, the default first. Another one is left out while its command is not installed.
 func (s *Threads) Agents() []Agent {
-	list := make([]Agent, len(s.agents.Providers))
-	for i, p := range s.agents.Providers {
-		list[i] = s.agentOf(p.Name())
+	list := []Agent{s.agentOf("")}
+	for _, p := range s.agents.Providers[1:] {
+		if s.agents.CheckInstalled(p) == nil {
+			list = append(list, s.agentOf(p.Name()))
+		}
 	}
 	return list
 }

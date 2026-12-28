@@ -48,10 +48,13 @@ test('a slow agent holds up no other', async () => {
   assert.deepEqual(agents, [CLAUDE, { ...OTHER, models: [] }])
 })
 
-test('an agent that cannot give its models keeps its last ones, and one that has none loses them', async () => {
+test('an agent that cannot give its models keeps its last ones with the reason until it answers, and one that has none loses them', async () => {
   let agents = [OTHER]
   const update = (change: (agents: Agent[]) => Agent[]) => (agents = change(agents))
-  await readAgents(ask(() => Promise.reject(new Error('signed out'))), update)
+  await readAgents(ask(() => Promise.reject('Other did not give its models')), update)
+  assert.deepEqual(agents, [CLAUDE, { ...OTHER, modelsError: 'Other did not give its models' }])
+  void readAgents(ask(() => never), update)
+  await new Promise((done) => setTimeout(done))
   assert.deepEqual(agents, [CLAUDE, OTHER])
   await readAgents(ask(async () => []), update)
   assert.deepEqual(agents, [CLAUDE, { ...OTHER, models: [] }])

@@ -1,6 +1,7 @@
 import { Asterisk } from 'lucide-react'
 import type { ReactElement } from 'react'
 import { providerColor } from '../usage'
+import { AntigravityMark } from './AntigravityMark'
 import { ClaudeMark } from './ClaudeMark'
 
 type ProviderMarkProps = { provider: string; size?: number; outline?: boolean }
@@ -10,6 +11,10 @@ const MARKS: Record<string, { mark(size: number): ReactElement; outline(size: nu
   claude: {
     mark: (size) => <ClaudeMark size={size} />,
     outline: (size) => <Asterisk size={size} aria-hidden="true" style={{ color: 'var(--agent-claude)' }} />,
+  },
+  agy: {
+    mark: (size) => <AntigravityMark size={size} />,
+    outline: (size) => <AntigravityMark size={size} outline />,
   },
 }
 

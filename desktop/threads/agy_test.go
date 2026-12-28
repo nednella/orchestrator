@@ -507,6 +507,9 @@ func TestAMissingAntigravityIsNamed(t *testing.T) {
 	if err := os.Remove(filepath.Join(h.ClaudeDir(), "agy")); err != nil {
 		t.Fatal(err)
 	}
+	if list := h.Agents(); len(list) != 1 || list[0].Provider != "claude" {
+		t.Errorf("agents = %+v, want Claude alone", list)
+	}
 	const want = "agy is not installed: install it or put it on PATH"
 	if _, err := h.NewThread("work", "hello", neon, "", "supervised"); err == nil || err.Error() != want {
 		t.Errorf("the start = %v, want %q", err, want)
