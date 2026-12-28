@@ -37,10 +37,10 @@ func (s *Threads) StartSideChat(parent string) (Thread, error) {
 	defer s.sideMu.Unlock()
 	s.mu.Lock()
 	in, found := s.infoOf(parent)
-	conversation := s.conversationOf(parent)
 	proj, known := s.projectOf(in)
 	deleting, waking, deleted := s.deleting[parent], s.waking[parent] != nil, s.deleted[parent]
 	s.mu.Unlock()
+	conversation := s.conversationOf(parent)
 	switch {
 	case !found || deleted:
 		return Thread{}, fmt.Errorf("No thread %s", parent)

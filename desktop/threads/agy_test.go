@@ -14,6 +14,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/threads"
 	"github.com/nednella/orchestrator/internal/bus"
 	"github.com/nednella/orchestrator/internal/chat"
+	"github.com/nednella/orchestrator/internal/host"
 	"github.com/nednella/orchestrator/internal/prompts"
 	"github.com/nednella/orchestrator/internal/thread"
 )
@@ -824,6 +825,59 @@ func TestAMessageThatAStopOvertookKeepsItsPlaceInTheConversation(t *testing.T) {
 		}
 		holds(t, h, s.ID, edit.want)
 	}
+}
+
+func TestAWakeGoesOnFromWhatHappenedWhileTheAppWasClosed(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	edited := startAgy(t, h, "one", "supervised").ID
+	said(t, h, edited, "You said: one")
+	tell(t, h, edited, "two")
+	begun, err := h.NewThread("work", "", "", "", "supervised")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the start of claude's host", func() bool { rec, _ := bus.ReadState(h.State, begun.ID); return rec.Observed > 0 })
+	h.App.Stop()
+
+	_, socket := hostFiles(h, edited)
+	if _, err := host.Rewind(t.Context(), socket, logged(t, h, edited, chat.KindUser)[1].ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := sendToHost(h, begun.ID, "hello"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the end of claude's turn", func() bool { return turnEnds(h, begun.ID) == 1 })
+	init := logged(t, h, begun.ID, chat.KindInit)[0]
+	transcript := h.Threads().TranscriptPath("", init.Origin, init.ID)
+	if err := os.MkdirAll(filepath.Dir(transcript), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(transcript, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{edited, begun.ID} {
+		if err := exec.Command("tmux", "-L", h.Socket, "kill-session", "-t", "="+id).Run(); err != nil {
+			t.Fatal(err)
+		}
+		rec, err := bus.ReadState(h.State, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec.At = rec.At.Add(-time.Minute)
+		if err := bus.WriteState(h.State, rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	second := h.Restart(t)
+	eventually(t, "the threads asleep", func() bool { return stateOf(second, edited) == "settled" && stateOf(second, begun.ID) == "settled" })
+	fork := forkAt(t, second, edited, logged(t, second, edited, chat.KindMessage)[0].UUID)
+	holds(t, second, fork.ID, "one")
+	wake(t, second, edited)
+	holds(t, second, edited, "one")
+	wake(t, second, begun.ID)
+	eventually(t, "claude resuming the conversation", resumes(t, second, begun.ID, init.ID))
 }
 
 func TestAntigravityDoesNotUndoFiles(t *testing.T) {

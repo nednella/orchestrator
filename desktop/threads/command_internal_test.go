@@ -11,6 +11,7 @@ import (
 
 	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/agents"
+	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/prompts"
 	"github.com/nednella/orchestrator/internal/thread"
@@ -106,6 +107,43 @@ func TestConversationOfARunningAndAnEndedThread(t *testing.T) {
 	}
 	if got := s.conversationOf("p/5"); got != "no file" {
 		t.Errorf("an agent that names no file: %q", got)
+	}
+}
+
+func TestTheConversationIsTheOneTheLogNamesLast(t *testing.T) {
+	t.Parallel()
+	start, copied := chat.Event{Kind: chat.KindStart}, chat.Event{Kind: chat.KindInit, ID: "the source's"}
+	begun, edited := chat.Event{Kind: chat.KindInit, ID: "begun"}, chat.Event{Kind: chat.KindRewind, ID: "m1", Conversation: "edited"}
+	for _, tt := range []struct {
+		name     string
+		log      []chat.Event
+		observed int64
+		want     string
+	}{
+		{"nothing new", []chat.Event{start, begun}, 2, "held"},
+		{"a session", []chat.Event{start, begun}, 1, "begun"},
+		{"an edit", []chat.Event{start, begun, edited}, 2, "edited"},
+		{"an edit in the same conversation", []chat.Event{start, {Kind: chat.KindRewind, ID: "m1"}}, 1, "held"},
+		{"a fork before its first session", []chat.Event{copied, edited, start}, 0, "held"},
+		{"a fork", []chat.Event{copied, start, begun}, 0, "begun"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			const id = "p/aaaaaaaa"
+			s := &Threads{localDir: t.TempDir(), agents: agents.New(nil, nil), ended: map[string]*endedThread{id: {rec: thread.Record{Conversation: "held", Observed: tt.observed, Identity: thread.Identity{Provider: "agy"}}}}}
+			chatLog, err := chat.OpenLog(s.chatLogPath(thread.Name{Project: "p", Token: "aaaaaaaa"}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer chatLog.Close()
+			for _, e := range tt.log {
+				if _, err := chatLog.Append(e); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := s.conversationOf(id); got != tt.want || s.ended[id].rec.Conversation != tt.want {
+				t.Errorf("conversation = %q, kept %q, want %q", got, s.ended[id].rec.Conversation, tt.want)
+			}
+		})
 	}
 }
 
