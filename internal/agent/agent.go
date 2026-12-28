@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -147,8 +148,11 @@ func CheckModel(agent string, models []Model, model, effort string) error {
 			efforts = append(efforts, e.ID)
 		}
 	}
-	if effort != "" && !slices.Contains(efforts, effort) {
-		return fmt.Errorf("%s takes an effort of %s, not %q", agent, strings.Join(efforts, ", "), effort)
+	switch {
+	case effort == "" || slices.Contains(efforts, effort):
+		return nil
+	case len(efforts) == 0:
+		return fmt.Errorf("%s has no levels of effort, so it does not take %q", cmp.Or(model, agent), effort)
 	}
-	return nil
+	return fmt.Errorf("%s takes an effort of %s, not %q", cmp.Or(model, agent), strings.Join(efforts, ", "), effort)
 }

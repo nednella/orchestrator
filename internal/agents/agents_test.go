@@ -100,7 +100,7 @@ func TestAModelsPrefixPicksItsAgent(t *testing.T) {
 		{"opus", "ultracode", "claude", ""},
 		{"claude-opus-5-5", "low", "claude", ""},
 		{"other/claude-opus-5-5", "low", "other", ""},
-		{"other/claude-opus-5-5", "high", "other", `other takes an effort of low, not "high"`},
+		{"other/claude-opus-5-5", "high", "other", `other/claude-opus-5-5 takes an effort of low, not "high"`},
 		{"other/sonnet", "", "other", `other has no model "other/sonnet"`},
 		{"claude/opus", "", "claude", `claude has no model "claude/opus"`},
 		{"nobody/opus", "", "", `model "nobody/opus" is for the agent "nobody", which orchestrator does not run`},

@@ -80,7 +80,7 @@ func TestAThreadRunsOnlyAtAnEffortItsModelTakes(t *testing.T) {
 	if args := claudeArgs(t, h, low.ID); low.Effort != "" || slices.Contains(args, "--effort") {
 		t.Errorf("a thread on other/haiku has the effort %q and runs with %q, want none", low.Effort, args)
 	}
-	if err := h.SetEffort(low.ID, "high"); err == nil || err.Error() != `Other takes an effort of low, not "high"` {
+	if err := h.SetEffort(low.ID, "high"); err == nil || err.Error() != `other/haiku takes an effort of low, not "high"` {
 		t.Errorf("SetEffort high = %v", err)
 	}
 	if err := h.SetEffort(low.ID, "low"); err != nil {
