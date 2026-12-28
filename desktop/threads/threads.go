@@ -2161,9 +2161,6 @@ func (s *Threads) checkModel(m project.Model) error {
 	return err
 }
 
-// ValidModel reports a model that no agent takes, or an effort its agent does not take.
-func (s *Threads) ValidModel(model, effort string) error { return s.agents.ValidModel(model, effort) }
-
 // checkNamed is checkModel for a model an agent asks for. It has the model's agent list its models first, and for a model
 // that none has the error names those there are.
 func (s *Threads) checkNamed(ctx context.Context, m project.Model) error {
@@ -2270,14 +2267,6 @@ const (
 // and the owner's model and effort win over the labels' and the action's; a thread that is live or woken keeps its
 // own, and its access.
 func (s *Threads) CreateIssue(proj project.Project, title, text string, issue int, action project.Action, labels []string, handover string, o StartOptions) (view Thread, did IssueStart, err error) {
-	picked, _ := project.Pick(action, labels, s.agents.ValidModel)
-	model := project.Model{Model: cmp.Or(o.Model.Model, picked.Model), Effort: o.Model.Effort, Fast: o.Model.Fast}
-	if err := s.checkModel(model); err != nil {
-		return Thread{}, Kept, err
-	}
-	if model.Effort == "" && s.agents.ValidModel(model.Model, picked.Effort) == nil {
-		model.Effort = picked.Effort
-	}
 	text = FromApp(text)
 	if extra := strings.TrimSpace(o.Prompt); extra != "" {
 		text = strings.TrimSpace(text + " " + extra)
@@ -2296,12 +2285,30 @@ func (s *Threads) CreateIssue(proj project.Project, title, text string, issue in
 			access = asker
 		}
 	}
-	view, did, err = s.createForIssue(proj, title, text, issue, model, handover, access, action.Name, o.Asker, place, o.Images, o.Later)
+	view, did, err = s.createForIssue(proj, title, text, issue, action, labels, handover, access, place, o)
 	if err != nil || did == Created {
 		return view, did, err
 	}
 	view, err = s.row(view.ID)
 	return view, did, err
+}
+
+// issueModel is the model a new thread for an issue starts with: the owner's, else the labels', else the action's.
+func (s *Threads) issueModel(owners project.Model, action project.Action, labels []string) (project.Model, error) {
+	picked, _ := project.Pick(action, labels, s.agents.ValidModel)
+	model := project.Model{Model: cmp.Or(owners.Model, picked.Model), Effort: owners.Effort, Fast: owners.Fast}
+	if err := s.checkModel(model); err != nil {
+		return project.Model{}, err
+	}
+	if model.Effort == "" && s.agents.ValidModel(model.Model, picked.Effort) == nil {
+		model.Effort = picked.Effort
+	}
+	if model.Effort == "" && model.Model == action.Model {
+		if err := s.agents.ValidModel(action.Model, action.Effort); err != nil {
+			return project.Model{}, fmt.Errorf("The action %s cannot start: %w", action.Name, err)
+		}
+	}
+	return model, nil
 }
 
 // row is the thread's row.
@@ -2788,7 +2795,7 @@ func (s *Threads) titleOf(id string) string {
 
 // createForIssue starts a thread for the issue, in place or where placeFor says, unless the project has a live one for
 // it, which it names, or a settled one, which it wakes with the handover and gives text to, and names.
-func (s *Threads) createForIssue(proj project.Project, title, text string, issue int, model project.Model, handover string, access thread.Access, action, asker string, place Place, images []media.Image, later bool) (Thread, IssueStart, error) {
+func (s *Threads) createForIssue(proj project.Project, title, text string, issue int, action project.Action, labels []string, handover string, access thread.Access, place Place, o StartOptions) (Thread, IssueStart, error) {
 	s.awaitIssueDelete(proj.Key(), issue)
 	if settled, _ := s.settledIssueThread(proj.Key(), issue); settled != "" {
 		if name, err := thread.ParseName(settled); err == nil {
@@ -2801,11 +2808,11 @@ func (s *Threads) createForIssue(proj project.Project, title, text string, issue
 		return Thread{ID: live}, Kept, nil
 	}
 	if settled, was := s.settledIssueThread(proj.Key(), issue); settled != "" {
-		if err := s.mayGive(asker, was); err != nil {
+		if err := s.mayGive(o.Asker, was); err != nil {
 			return Thread{}, Kept, err
 		}
-		if asker != "" {
-			from, _ := s.liveGrantOf(asker)
+		if o.Asker != "" {
+			from, _ := s.liveGrantOf(o.Asker)
 			if from = cmp.Or(from, thread.Read); was.Rank() > from.Rank() {
 				return Thread{}, Kept, fmt.Errorf("A thread with %s access cannot wake a thread with %s access", from, was)
 			}
@@ -2814,7 +2821,7 @@ func (s *Threads) createForIssue(proj project.Project, title, text string, issue
 		if err != nil {
 			return Thread{}, Kept, err
 		}
-		files, err := media.SaveImages(s.chatMediaDir(name), images)
+		files, err := media.SaveImages(s.chatMediaDir(name), o.Images)
 		if err != nil {
 			return Thread{}, Kept, err
 		}
@@ -2833,10 +2840,14 @@ func (s *Threads) createForIssue(proj project.Project, title, text string, issue
 		}
 		return Thread{ID: settled}, Woken, nil
 	}
-	if err := s.mayGive(asker, access); err != nil {
+	if err := s.mayGive(o.Asker, access); err != nil {
 		return Thread{}, Kept, err
 	}
-	view, err := s.createIn(proj, title, text, issue, "", handover, action, forkStart{}, StartOptions{Model: model, Access: access, Place: placeFor(s.placeSetting(), issue, place), Images: images, Later: later})
+	model, err := s.issueModel(o.Model, action, labels)
+	if err != nil {
+		return Thread{}, Kept, err
+	}
+	view, err := s.createIn(proj, title, text, issue, "", handover, action.Name, forkStart{}, StartOptions{Model: model, Access: access, Place: placeFor(s.placeSetting(), issue, place), Images: o.Images, Later: o.Later})
 	return view, Created, err
 }
 
