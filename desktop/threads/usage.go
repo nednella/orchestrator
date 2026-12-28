@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/nednella/orchestrator/internal/activity"
-	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/atomicfile"
 	"github.com/nednella/orchestrator/internal/term"
 	"github.com/nednella/orchestrator/internal/thread"
@@ -51,6 +50,7 @@ func (s *Threads) countUsage(id, transcript, model string, record bool) {
 	s.mu.Unlock()
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	p := s.Provider()
 	var before usage.Tokens
 	name, nameErr := thread.ParseName(id)
 	if r.cursor == nil {
@@ -67,14 +67,13 @@ func (s *Threads) countUsage(id, transcript, model string, record bool) {
 		if nameErr == nil {
 			mark = s.loadUsageMark(name, after)
 		}
-		r.cursor = claude.Provider{}.Usage(mark)
+		r.cursor = p.Usage(mark)
 	}
 	parts, cur, err := r.cursor.Read(transcript, model)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "orchestrator: reading the usage of %s: %v\n", id, err)
 	}
-	// Claude writes ultracode into its transcript as the xhigh it runs at.
-	if cur.Effort == "xhigh" && in.Effort == claude.Ultracode {
+	if cur.Effort == p.TranscriptEffort(in.Effort) {
 		cur.Effort = in.Effort
 	}
 	if live && cur.Model != "" && (in.Model != cur.Model || in.Effort != cur.Effort) {

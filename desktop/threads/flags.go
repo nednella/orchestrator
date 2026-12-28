@@ -7,7 +7,6 @@ import (
 	"log"
 	"slices"
 
-	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/bus"
 	"github.com/nednella/orchestrator/internal/host"
 	"github.com/nednella/orchestrator/internal/term"
@@ -17,7 +16,7 @@ import (
 // SetFast turns fast mode on or off for the thread id. A settled thread starts with it at its next wake; a live one
 // changes as it runs, from its next turn, and a refusal of Claude's leaves it as it was.
 func (s *Threads) SetFast(id string, on bool) error {
-	return s.setFlags(id, "fast mode", claude.FastSettings(on), func(in *term.Info) { in.Fast = on })
+	return s.setFlags(id, "fast mode", s.Provider().FastSettings(on), func(in *term.Info) { in.Fast = on })
 }
 
 // SetEffort gives the thread id the effort, ultracode among them, as SetFast does for fast mode.
@@ -25,10 +24,11 @@ func (s *Threads) SetEffort(id, effort string) error {
 	if effort == "" {
 		return errors.New("Pick an effort")
 	}
-	if err := s.Provider().ValidModel("", effort); err != nil {
+	p := s.Provider()
+	if err := p.ValidModel("", effort); err != nil {
 		return err
 	}
-	return s.setFlags(id, "effort", claude.EffortSettings(effort), func(in *term.Info) { in.Effort = effort })
+	return s.setFlags(id, "effort", p.EffortSettings(effort), func(in *term.Info) { in.Effort = effort })
 }
 
 // setFlags changes what the thread runs with: change is made to its record and settings go to its Claude. The record

@@ -69,7 +69,7 @@ type Connection interface {
 	Deny(id, reason string) error
 	// SetAccess changes what the agent may do without asking.
 	SetAccess(a thread.Access, done func(error)) error
-	// SetOptions changes settings such as the effort. The keys are the agent's own: its package makes them, and nothing
+	// SetOptions changes settings such as the effort. The keys are the agent's own: its Provider makes them, and nothing
 	// else reads them.
 	SetOptions(ctx context.Context, settings map[string]any) error
 	// RewindFiles puts the files the agent's turns edited since before the user message id back, or with dryRun only

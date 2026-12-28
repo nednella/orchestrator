@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"os/exec"
+	"slices"
 	"syscall"
 	"time"
 )
@@ -17,6 +18,15 @@ type Process struct {
 	cmd    *exec.Cmd
 	stderr *headBuffer
 	waited chan struct{}
+}
+
+// WithoutFlag is argv without flag and the value that follows it.
+func WithoutFlag(argv []string, flag string) []string {
+	i := slices.Index(argv, flag)
+	if i < 0 {
+		return argv
+	}
+	return slices.Concat(argv[:i], argv[min(i+2, len(argv)):])
 }
 
 // StartProcess starts s.Argv, which the end of ctx stops. What it writes on stderr goes to the echo.
