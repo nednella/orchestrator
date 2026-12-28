@@ -1,9 +1,11 @@
 import { Check, Star } from 'lucide-react'
-import { CLAUDE_MODELS } from '../model'
-import { ClaudeMark } from './ClaudeMark'
+import { useOrchestratorSelector } from '../OrchestratorContext'
+import { agentOf } from '../model'
+import type { Model } from '../types'
+import { ProviderMark } from './ProviderMark'
 
 type ModelListRowProps = {
-  id: string
+  model: Model
   highlighted: boolean
   selected: boolean
   favorite: boolean
@@ -20,8 +22,9 @@ type ModelListRowProps = {
 
 export const modelOptionId = (id: string) => `model-option-${id}`
 
-export function ModelListRow({ id, highlighted, selected, favorite, starOnHover, jump, off, onPick, onStar, onHover }: ModelListRowProps) {
-  const name = CLAUDE_MODELS[id].name
+export function ModelListRow({ model, highlighted, selected, favorite, starOnHover, jump, off, onPick, onStar, onHover }: ModelListRowProps) {
+  const { id, name } = model
+  const provider = useOrchestratorSelector((a) => agentOf(a.agents, id)?.provider ?? '')
   const starShown = favorite && !starOnHover
   return (
     <div
@@ -36,7 +39,7 @@ export function ModelListRow({ id, highlighted, selected, favorite, starOnHover,
       onMouseMove={onHover}
       onClick={off ? undefined : onPick}
     >
-      <ClaudeMark size={16} />
+      <ProviderMark provider={provider} size={16} />
       <span className="min-w-0 truncate">{name}</span>
       {selected && <Check size={13} aria-hidden="true" />}
       <span className="min-w-2 flex-1" />

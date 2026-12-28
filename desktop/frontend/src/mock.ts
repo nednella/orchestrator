@@ -3,7 +3,8 @@ import { clickAt, newPage, normalizeUrl, pageRects, pageTitle, renderPage, typeT
 import type { PageModel } from './mockBrowser'
 import { mockChat } from './mockChat'
 import { branchFromTitle, freeBranch } from './branch'
-import { EFFORTS, effortsOf, supportsFast } from './model'
+import { MOCK_AGENTS } from './mockAgents'
+import { effortsOf, supportsFast } from './model'
 import { folderName } from './projectPath'
 import { PROJECT_COLORS, tileHue } from './projectTile'
 import type { Access, AuthLogin, AuthStatus, BrowserState, Changes, ChatImage, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, Digest, DigestItem, DigestSchedule, EventMap, Evidence, GitHubStatus, Issue, LightTheme, Ledger, LedgerRow, Limits, Memory, Note, BranchStatus, Place, PR, Project, Release, RepoPull, RepoPulls, Server, Thread, Settings, Snapshot, State, ThemeSetting, UpdateState, UsageRow, WorkRow } from './types'
@@ -364,9 +365,9 @@ export function createMock(params: URLSearchParams) {
       id: `${owner.name}/${Math.random().toString(36).slice(2, 10)}`,
       n: nextN++,
       title,
-      provider: 'claude',
-      providerLabel: 'Claude',
-      capabilities: { rewindFiles: true, rewindConversation: true, fork: true, fastMode: true, signIn: true },
+      provider: MOCK_AGENTS[0].provider,
+      providerLabel: MOCK_AGENTS[0].providerLabel,
+      capabilities: MOCK_AGENTS[0].capabilities,
       state: initial,
       detail: pick(details[initial]),
       lastEventAt,
@@ -671,7 +672,7 @@ export function createMock(params: URLSearchParams) {
     s.action = action
     if (model) s.model = model
     if (effort) s.effort = effort
-    s.fast = fast && supportsFast(s.model)
+    s.fast = fast && supportsFast(MOCK_AGENTS[0], s.model)
     // As the Go side does, the thread is listed at once, starting, and its agent and first message come after.
     s.start = 'starting'
     s.state = 'working'
@@ -1514,9 +1515,10 @@ export function createMock(params: URLSearchParams) {
     },
     SetEffort: async (id: string, effort: string) => {
       if (!effort) throw 'Pick an effort'
-      if (!(effort in EFFORTS)) throw `claude takes an effort of ${Object.keys(EFFORTS).join(', ')}, not "${effort}"`
+      const efforts = MOCK_AGENTS[0].models[0].efforts.map((e) => e.id)
+      if (!efforts.includes(effort)) throw `claude takes an effort of ${efforts.join(', ')}, not "${effort}"`
       const s = find(id)
-      if (s.state !== 'settled' && !effortsOf(s.model).includes(effort)) throw `ultracode is not available for this session (${s.model} does not support it)`
+      if (s.state !== 'settled' && !effortsOf(MOCK_AGENTS[0], s.model).some((e) => e.id === effort)) throw `ultracode is not available for this session (${s.model} does not support it)`
       s.effort = effort
       publish()
     },
@@ -1833,6 +1835,8 @@ export function createMock(params: URLSearchParams) {
       const picked = model || 'opus'
       return { model: picked, effort: picked === 'haiku' ? 'low' : 'high' }
     },
+    Agents: async () => MOCK_AGENTS,
+    Models: async (provider: string) => MOCK_AGENTS.find((a) => a.provider === provider)?.models ?? [],
     BrowserOpen: async (id: string, url: string) => {
       const s = find(id)
       openPage(s, url ? normalizeUrl(url) : 'https://docs.acme.test/')

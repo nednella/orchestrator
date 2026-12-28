@@ -45,7 +45,7 @@ export function SubagentView({ parent, agent }: SubagentViewProps) {
       {found && (
         <div className="chat-over flex-none pt-1.5 pb-4 sm:pt-2 sm:pb-5">
           <div className="chat-column">
-            <SubagentBar agent={found} parentModel={parent.model} onOpenParent={back} />
+            <SubagentBar agent={found} provider={parent.provider} parentModel={parent.model} onOpenParent={back} />
           </div>
         </div>
       )}

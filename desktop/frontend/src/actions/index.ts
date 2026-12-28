@@ -23,7 +23,7 @@ export function actionsFor(a: Orchestrator, layout: Layout): Action[] {
     ...threadActions(context),
     ...navigateActions(context),
     ...issueActions(context),
-    ...modelActions(),
+    ...modelActions(a.agents),
     ...viewActions(context),
     ...shellActions(context),
   ]

@@ -12,7 +12,7 @@ import type { Timeline } from '../chatTimeline'
 import { EMPTY_DRAFT, appendText, draftOf, fromMarkdown } from '../composerMarkdown'
 import { pickCursor, pickListKey } from '../composerPick'
 import { fastCommand, fastCommands, fastModeNote } from '../fastMode'
-import { modelAlias, modelName, supportsFast } from '../model'
+import { agentNamed, modelAlias, modelName, supportsFast } from '../model'
 import { openSignIn } from '../signInOpen'
 import { signOut } from '../signOut'
 import { sideChatCommands, sideChatQuestion, sideChatReason } from '../sideChat'
@@ -137,7 +137,8 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
   const action = composerAction(timeline, empty, asking !== undefined)
   // A message typed while a descendant's question waits goes to that descendant, and the composer names it.
   const to = asking !== undefined && timeline.pending === null ? asking : null
-  const hasFast = capabilities.fastMode && supportsFast(thread.model)
+  const agent = useOrchestratorSelector((a) => agentNamed(a.agents, thread.provider))
+  const hasFast = capabilities.fastMode && supportsFast(agent, thread.model)
   const fastNote = fastModeNote(events, thread.fast && hasFast)
 
   // fast is the mode as the app sets it, so /fast reads it from the row.
@@ -147,7 +148,7 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
   const sendFast = (on: boolean) => {
     update({ ...latest.current, draft: EMPTY_DRAFT })
     if (on && !hasFast) {
-      pushToast({ tone: 'warning', text: 'Fast mode not turned on', detail: `${modelName(thread.model) || 'This model'} has no fast mode.` })
+      pushToast({ tone: 'warning', text: 'Fast mode not turned on', detail: `${modelName(agent, thread.model) || 'This model'} has no fast mode.` })
       return
     }
     report(async () => {
@@ -298,8 +299,8 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
       left={<AttachImages pending={pending} />}
       right={
         <ComposerModelChip
-          agentLabel={thread.providerLabel}
-          model={thread.model && modelAlias(thread.model)}
+          agent={thread}
+          model={modelAlias(agent, thread.model)}
           effort={thread.effort}
           fast={thread.fast}
           access={thread.grant || thread.access}

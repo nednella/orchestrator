@@ -1,7 +1,9 @@
 import { Star } from 'lucide-react'
 import type { KeyboardEvent, ReactNode } from 'react'
+import { useOrchestratorSelector } from '../OrchestratorContext'
+import { FAVORITES } from '../modelMenu'
 import type { ModelTab } from '../modelMenu'
-import { ClaudeMark } from './ClaudeMark'
+import { ProviderMark } from './ProviderMark'
 import { moveFocus } from './moveFocus'
 
 type ModelRailProps = {
@@ -31,6 +33,7 @@ function RailButton({ label, pressed, onClick, children }: RailButtonProps) {
 }
 
 export function ModelRail({ tab, onTab, onSearch }: ModelRailProps) {
+  const agents = useOrchestratorSelector((a) => a.agents)
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return
     if (e.key === 'ArrowRight') {
@@ -41,13 +44,15 @@ export function ModelRail({ tab, onTab, onSearch }: ModelRailProps) {
   }
   return (
     <nav aria-label="Providers" data-model-rail className="flex w-11 flex-none flex-col gap-1 bg-[var(--bg-segment)] p-1" onKeyDown={onKeyDown}>
-      <RailButton label="Favorites" pressed={tab === 'favorites'} onClick={() => onTab('favorites')}>
+      <RailButton label="Favorites" pressed={tab === FAVORITES} onClick={() => onTab(FAVORITES)}>
         <Star size={18} fill="currentColor" aria-hidden="true" />
       </RailButton>
       <div className="border-b border-line" aria-hidden="true" />
-      <RailButton label="Claude" pressed={tab === 'claude'} onClick={() => onTab('claude')}>
-        <ClaudeMark size={20} />
-      </RailButton>
+      {agents.map((agent) => (
+        <RailButton key={agent.provider} label={agent.providerLabel} pressed={tab === agent.provider} onClick={() => onTab(agent.provider)}>
+          <ProviderMark provider={agent.provider} />
+        </RailButton>
+      ))}
     </nav>
   )
 }
