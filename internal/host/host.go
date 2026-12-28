@@ -840,12 +840,17 @@ func (h *host) setMode(mode string) error {
 		return err
 	}
 	select {
-	case err := <-got:
-		if err != nil {
-			return err
-		}
+	case err = <-got:
 	case <-time.After(h.requestTimeout):
-		return fmt.Errorf("%s did not answer the mode change", h.agent.Label())
+		// An answer that came in time counts, also when this goroutine saw both only now.
+		select {
+		case err = <-got:
+		default:
+			err = fmt.Errorf("%s did not answer the mode change", h.agent.Label())
+		}
+	}
+	if err != nil {
+		return err
 	}
 	h.noteAccess(was, mode)
 	h.modeIs(mode)

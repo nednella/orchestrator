@@ -30,6 +30,7 @@ import (
 	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/prompts"
+	"github.com/nednella/orchestrator/internal/thread"
 )
 
 const fakeInit = `{"type":"system","subtype":"init","cwd":"/tmp/rec","session_id":"fake-session","model":"claude-haiku-5-5","permissionMode":"default"}`
@@ -2692,6 +2693,23 @@ func TestModeReportsClaudesError(t *testing.T) {
 	waitKind(t, events, chat.KindTurnEnd)
 	if got := modes(t, h.log); len(got) != 0 {
 		t.Errorf("logged modes = %q, want none", got)
+	}
+}
+
+// readyAgent answers a change of access at once.
+type readyAgent struct{ agent.Connection }
+
+func (readyAgent) SetAccess(_ thread.Access, done func(error)) error {
+	done(nil)
+	return nil
+}
+
+func TestAModeChangeAnsweredInTimeCountsOnASlowMac(t *testing.T) {
+	h := &host{agent: claude.Provider{}, conn: readyAgent{}, mode: "plan", requestTimeout: time.Nanosecond}
+	for range 200 {
+		if err := h.setMode("plan"); err != nil {
+			t.Fatalf("the agent has the access, but setMode = %v", err)
+		}
 	}
 }
 
