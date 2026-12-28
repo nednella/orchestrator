@@ -160,7 +160,7 @@ func TestAnAntigravityThreadKeepsItsConversationOverASleep(t *testing.T) {
 	s := startAgy(t, h, "hello", "supervised")
 	said(t, h, s.ID, "You said: hello")
 	wantProvider(t, h, s.ID, "agy", 1)
-	if row, _ := h.Thread(s.ID); row.Model != neon || row.Effort != "low" || row.Tokens != 0 || row.Cost != 0 {
+	if row, _ := h.Thread(s.ID); row.Model != neon || row.Effort != "low" {
 		t.Errorf("the row = %+v", row)
 	}
 	var opened struct {

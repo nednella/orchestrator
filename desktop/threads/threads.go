@@ -698,9 +698,7 @@ func (s *Threads) adoptEnded(name string, rec thread.Record) {
 	s.ended[name] = e
 	s.forgetToken(n)
 	s.found = append(s.found, name)
-	if rec.Transcript != "" {
-		go s.countUsage(name, rec.Transcript, rec.AgentModel, true)
-	}
+	go s.countUsage(name, rec, true)
 	if stale {
 		_ = bus.WriteState(s.stateDir, e.record())
 	}
@@ -1002,9 +1000,7 @@ func (s *Threads) remove(id string) (settled bool, err error) {
 	}
 	// Counted here: the count sync starts when the thread goes, also at the settle of the clean-up, may run after the
 	// delete and find no thread.
-	if rec.Transcript != "" {
-		s.countUsage(id, rec.Transcript, rec.AgentModel, true)
-	}
+	s.countUsage(id, rec, true)
 	if err := s.dropThread(name); err != nil {
 		return live, err
 	}
@@ -1573,12 +1569,10 @@ func (s *Threads) follow(rec thread.Record, turnEnded, toolDone bool) {
 	s.followBranch(rec, turnEnded, toolDone)
 	// Each event moves the row's cost. The event log gets a turn's usage once the turn is over, and the
 	// first refresh's usage at once: it catches up on turns while the app was closed.
-	if rec.Transcript != "" {
-		if turnEnded {
-			time.AfterFunc(s.stopSettle, func() { s.countUsage(rec.Thread, rec.Transcript, rec.AgentModel, true) })
-		} else {
-			go s.countUsage(rec.Thread, rec.Transcript, rec.AgentModel, !s.loaded)
-		}
+	if turnEnded {
+		time.AfterFunc(s.stopSettle, func() { s.countUsage(rec.Thread, rec, true) })
+	} else {
+		go s.countUsage(rec.Thread, rec, !s.loaded)
 	}
 }
 
@@ -1673,9 +1667,7 @@ func (s *Threads) sync() {
 			if in := s.known[id]; !in.Created.IsZero() {
 				s.record(id, activity.Event{At: time.Now().UnixMilli(), Kind: activity.ThreadEnd, Ms: time.Since(in.Created).Milliseconds()})
 			}
-			if rec := s.records[id]; rec.Transcript != "" {
-				go s.countUsage(id, rec.Transcript, rec.AgentModel, true)
-			}
+			go s.countUsage(id, s.records[id], true)
 			delete(s.background, id)
 			if !s.keepWindow[id] {
 				go s.closeBrowser(id)

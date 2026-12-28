@@ -107,8 +107,11 @@ func (c *Cursor) Mark() Mark { return c.tail.mark(c.after) }
 // Read counts what was written since the last read to the transcript at path and to the transcripts
 // of its subagents, which Claude Code keeps in <session id>/subagents beside it. It returns one part
 // for each model, the thread's own before its subagents'. The lines name their model, so the one given is not used;
-// the newest line of the thread's own transcript says what it used last.
+// the newest line of the thread's own transcript says what it used last. With no path there is no transcript yet.
 func (c *Cursor) Read(path, _ string) ([]Part, Current, error) {
+	if path == "" {
+		return nil, c.current, nil
+	}
 	sums := map[Part]*Tokens{}
 	var order []Part
 	latest := c.after
