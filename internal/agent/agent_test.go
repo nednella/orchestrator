@@ -34,7 +34,7 @@ func TestReadLaunch(t *testing.T) {
 func TestCheckModel(t *testing.T) {
 	t.Parallel()
 	low, medium, high := Effort{ID: "low"}, Effort{ID: "medium"}, Effort{ID: "high"}
-	known := []Model{{ID: "a", Efforts: []Effort{low, high}}, {ID: "b", Efforts: []Effort{low, medium, high}}}
+	known := []Model{{ID: "a", Efforts: []Effort{low, high}}, {ID: "b", Efforts: []Effort{low, medium, high}}, {ID: "none"}}
 	tests := []struct {
 		name          string
 		models        []Model
@@ -42,7 +42,8 @@ func TestCheckModel(t *testing.T) {
 		err           string
 	}{
 		{"an effort the model takes", known, "b", "medium", ""},
-		{"an effort the model does not take", known, "a", "medium", `Other takes an effort of low, high, not "medium"`},
+		{"an effort the model does not take", known, "a", "medium", `a takes an effort of low, high, not "medium"`},
+		{"an effort for a model that has none", known, "none", "low", `none has no levels of effort, so it does not take "low"`},
 		{"an effort no model takes, weakest first", known, "", "max", `Other takes an effort of low, medium, high, not "max"`},
 		{"a model that is not in the list", known, "c", "", `Other has no model "c"`},
 		{"any model and effort while the list is not known", nil, "other/c", "max", ""},
