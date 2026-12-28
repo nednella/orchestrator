@@ -345,9 +345,11 @@ func (h *host) allowsOrchestratorTool(tool string) bool {
 
 // allowOrchestratorTool answers the agent's ask to run an orchestrator tool with yes, and logs nothing.
 func (h *host) allowOrchestratorTool(e chat.Event) {
-	if err := h.conn.Allow(e.ID, e.Input); err != nil {
-		fmt.Fprintf(h.echo, "host: allowing %s: %v\n", e.Tool, err)
-	}
+	h.handlers.Go(func() {
+		if err := h.conn.Allow(e.ID, e.Input); err != nil {
+			fmt.Fprintf(h.echo, "host: allowing %s: %v\n", e.Tool, err)
+		}
+	})
 }
 
 // publish logs e and hands it to every subscriber.

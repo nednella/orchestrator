@@ -40,8 +40,11 @@ type Start struct {
 // An operation never calls the Host, nor a done, on its caller's goroutine: the caller holds the lock that keeps the
 // chat log and the agent's input in one order.
 //
-// An operation that takes a done has written its request once it returns, and does not wait on the agent. It calls done
-// once: with the agent's reply, or with an error when the agent ends before it replies, also when the request itself was
+// An operation may wait until the agent reads its input, and an agent may read none until its output is read. So nothing
+// calls one on the goroutine that reads the output, which is the one the Host is called on.
+//
+// An operation that takes a done has written its request once it returns, and does not wait on the agent's reply. It
+// calls done once: with the reply, or with an error when the agent ends before it replies, also when the request itself was
 // written. When the operation returns an error, done is never called.
 //
 // An operation that takes a ctx waits on the agent's reply until ctx ends.

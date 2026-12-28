@@ -38,6 +38,8 @@ type connection struct {
 	// writeMu while claude's stdin is full, which claude empties only as its stdout is read.
 	spoke atomic.Bool
 	reqID atomic.Int64
+	// refusals are the answers to claude's asks to leave plan mode that are being written.
+	refusals sync.WaitGroup
 
 	mu sync.Mutex
 	// ended is set once claude writes no more, so no reply comes.
@@ -79,6 +81,7 @@ func (c *connection) Wait() error {
 		}
 	}
 	c.end()
+	c.refusals.Wait()
 	return err
 }
 
@@ -172,9 +175,11 @@ func (c *connection) handleLine(line []byte) {
 				done(e)
 			}
 		case e.Kind == chat.KindApproval && c.start.PlanOnly && e.Tool == exitPlanMode:
-			if err := c.Deny(e.ID, prompts.PlanOnly()); err != nil {
-				c.logf("refusing %s: %v", e.Tool, err)
-			}
+			c.refusals.Go(func() {
+				if err := c.Deny(e.ID, prompts.PlanOnly()); err != nil {
+					c.logf("refusing %s: %v", e.Tool, err)
+				}
+			})
 		default:
 			c.host.Event(e)
 		}
