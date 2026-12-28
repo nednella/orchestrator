@@ -372,6 +372,9 @@ func (v *Service) RewindTo(id, message string, files bool) (string, error) {
 		}
 		within = dir
 	}
+	if err := v.c.threads.SessionOpens(id); err != nil {
+		return "", err
+	}
 	prefill, err := host.Rewind(v.ctx(), ch.Socket, message, within)
 	return prefill, v.rewindFailed(ch, "the rewind", err)
 }

@@ -353,10 +353,10 @@ func TestAnInitNamesTheEffortAgyPicks(t *testing.T) {
 	if _, init := r.untilKind(chat.KindInit); init.Model != "agy/gemini-helium" || init.Effort != "high" {
 		t.Errorf("init = %+v, want agy's own level", init)
 	}
-	c := &connection{effort: "high"}
-	c.readOptions(result(`{"configOptions":[{"id":"model","currentValue":"gemini-pro-orchestrator"},{"id":"mode","currentValue":"default"}]}`))
-	if c.model != "gemini-pro-orchestrator" || c.effort != "" {
-		t.Errorf("a model with no levels: %q at %q", c.model, c.effort)
+	s := session{effort: "high"}
+	s.readOptions(result(`{"configOptions":[{"id":"model","currentValue":"gemini-pro-orchestrator"},{"id":"mode","currentValue":"default"}]}`))
+	if s.model != "gemini-pro-orchestrator" || s.effort != "" {
+		t.Errorf("a model with no levels: %q at %q", s.model, s.effort)
 	}
 }
 
@@ -1018,7 +1018,7 @@ func TestReadAllowsAnEditOfAgysOwnFilesOnly(t *testing.T) {
 	if err := os.Symlink(home, filepath.Join(own, "out")); err != nil {
 		t.Fatal(err)
 	}
-	c := &connection{access: thread.Read, home: home, session: fakeSession}
+	c := &connection{access: thread.Read, home: home, session: session{id: fakeSession}}
 	for _, tt := range []struct {
 		name, tool, kind, path, location string
 		want                             verdict
@@ -1286,19 +1286,11 @@ func TestAPlanIsAReply(t *testing.T) {
 	if len(messages) != 2 || !strings.HasPrefix(messages[0].Text, "## Goal Description") || !strings.HasSuffix(messages[1].Text, "I'll make the edit.") {
 		t.Fatalf("messages = %+v", messages)
 	}
-	if want := "00000000-0000-4000-8000-000000000005"; messages[1].UUID != want {
+	if want := "11111111-0000-4000-8000-000000000005"; messages[1].UUID != want {
 		t.Errorf("uuid = %q, want %q", messages[1].UUID, want)
 	}
 	if got := []string{lines[1], lines[2]}; !slices.Equal(got, []string{"tool_use Read", "tool_result"}) || len(lines) != 6 {
 		t.Errorf("events:\n%s", strings.Join(lines, "\n"))
-	}
-}
-
-func TestStepUUID(t *testing.T) {
-	for id, want := range map[string]string{"step-0": "00000000-0000-4000-8000-000000000000", "step-26": "00000000-0000-4000-8000-00000000001a", "step-": "", "26": "", "step--1": ""} {
-		if got := stepUUID(id); got != want {
-			t.Errorf("stepUUID(%q) = %q, want %q", id, got, want)
-		}
 	}
 }
 
@@ -1586,17 +1578,10 @@ func TestWhatTheConnectionRefuses(t *testing.T) {
 	}
 	_, files := conn.RewindFiles(ctx, "m", true)
 	_, usage := conn.Usage(ctx)
-	for _, err := range []error{files, usage, conn.RewindConversation(agent.Rewind{}, nil)} {
+	for _, err := range []error{files, usage} {
 		if _, ok := err.(*agent.Unsupported); !ok {
 			t.Errorf("%v is no Unsupported", err)
 		}
-	}
-}
-
-func TestAForkIsRefused(t *testing.T) {
-	_, err := Provider{}.Connect(context.Background(), agent.Start{Launch: agent.Launch{Resume: "a", ForkAt: "b"}}, nil)
-	if _, ok := err.(*agent.Unsupported); !ok {
-		t.Errorf("Connect = %v", err)
 	}
 }
 

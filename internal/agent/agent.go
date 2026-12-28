@@ -18,7 +18,8 @@ import (
 // Launch is what a thread is started with besides its name. An empty field leaves the choice to the agent.
 // Fast says the agent runs in its faster mode, for a model that has one. Resume is a conversation to continue. ForkAt is the message of that conversation a new conversation forks at: it
 // continues the conversation up to there under a new id. Access is what the agent may do without asking. Prompt is
-// the text orchestrator adds to the agent's system prompt. Browser says the thread drives its browser tab with
+// the text orchestrator adds to the agent's system prompt. ForkNote is the part of Prompt that tells a fork it is one, for
+// an agent whose conversations keep the prompt they began with: a forked one never held it. Browser says the thread drives its browser tab with
 // agent-browser. TmpDir is the thread's own temp folder. MCPConfig is the file that starts the orchestrator tools' server
 // with the thread's token, "" for none. ShellFile is a script the agent's shell runs before each command, "" for none.
 type Launch struct {
@@ -30,6 +31,7 @@ type Launch struct {
 	Access    thread.Access `json:"access,omitempty"`
 	Browser   bool          `json:"browser,omitempty"`
 	Prompt    string        `json:"prompt,omitempty"`
+	ForkNote  string        `json:"forkNote,omitempty"`
 	TmpDir    string        `json:"tmpDir,omitempty"`
 	MCPConfig string        `json:"mcpConfig,omitempty"`
 	ShellFile string        `json:"shellFile,omitempty"`

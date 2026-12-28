@@ -31,9 +31,10 @@ type received struct {
 }
 
 const (
-	codeNoMethod = -32601
-	codeBusy     = -32603
-	codeSignIn   = -32000
+	codeNoMethod  = -32601
+	codeBadParams = -32602
+	codeBusy      = -32603
+	codeSignIn    = -32000
 )
 
 // rpcError is a refusal of agy's, or of the connection's to a request of agy's.

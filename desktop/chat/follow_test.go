@@ -37,6 +37,7 @@ func (o oneThread) AccessChanged(string, string, bool)           {}
 func (o oneThread) FlagRefused(string, string)                   {}
 func (o oneThread) NextTurn(string)                              {}
 func (o oneThread) Wake(string) (threads.Chat, error)            { return o.chat, nil }
+func (oneThread) SessionOpens(string) error                      { return nil }
 func (o oneThread) FilesRewind(string) (string, bool, string)    { return "", true, "" }
 func (o oneThread) Title(string) string                          { return "" }
 func (o oneThread) StartSideChat(string) (threads.Thread, error) { return threads.Thread{}, nil }

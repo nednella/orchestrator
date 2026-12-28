@@ -48,6 +48,7 @@ type Threads interface {
 	FlagRefused(provider, flag string)
 	NextTurn(id string)
 	Wake(id string) (threads.Chat, error)
+	SessionOpens(id string) error
 	FilesRewind(id string) (dir string, inProject bool, reason string)
 	Title(id string) string
 	StartSideChat(parent string) (threads.Thread, error)

@@ -184,6 +184,7 @@ func (folderThread) AccessChanged(string, string, bool)           {}
 func (folderThread) FlagRefused(string, string)                   {}
 func (folderThread) NextTurn(string)                              {}
 func (folderThread) Wake(string) (threads.Chat, error)            { return threads.Chat{}, nil }
+func (folderThread) SessionOpens(string) error                    { return nil }
 func (folderThread) FilesRewind(string) (string, bool, string)    { return "", true, "" }
 func (folderThread) Title(string) string                          { return "" }
 func (folderThread) StartSideChat(string) (threads.Thread, error) { return threads.Thread{}, nil }

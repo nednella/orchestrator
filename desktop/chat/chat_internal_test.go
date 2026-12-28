@@ -93,6 +93,7 @@ func (m modeThread) AccessChanged(_, mode string, _ bool)         { m.modes <- m
 func (m modeThread) FlagRefused(string, string)                   {}
 func (m modeThread) NextTurn(string)                              {}
 func (m modeThread) Wake(string) (threads.Chat, error)            { return m.chat, nil }
+func (modeThread) SessionOpens(string) error                      { return nil }
 func (m modeThread) FilesRewind(string) (string, bool, string)    { return "", true, "" }
 func (m modeThread) Title(string) string                          { return "" }
 func (m modeThread) StartSideChat(string) (threads.Thread, error) { return threads.Thread{}, nil }

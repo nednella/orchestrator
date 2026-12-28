@@ -122,6 +122,14 @@ func TestARowShowsTheEffortAgyPicks(t *testing.T) {
 	if got := levels(); len(got) > 0 {
 		t.Errorf("agy got the levels %q, want none: nobody picked one", got)
 	}
+	if _, err := h.RewindTo(s.ID, logged(t, h, s.ID, chat.KindUser)[1].ID, false); err != nil {
+		t.Fatal(err)
+	}
+	reply := tell(t, h, s.ID, "after the edit")
+	effortIs("high", "")
+	if fork, _ := bus.ReadState(h.State, forkAt(t, h, s.ID, reply.UUID).ID); fork.Effort != "" {
+		t.Errorf("the fork's picked level = %q, want none, as the thread's", fork.Effort)
+	}
 
 	if err := h.SetEffort(s.ID, "low"); err != nil {
 		t.Fatal(err)
@@ -130,8 +138,8 @@ func TestARowShowsTheEffortAgyPicks(t *testing.T) {
 	sleep(t, h, s.ID)
 	wakeAndSay("once more")
 	effortIs("low", "low")
-	if got := levels(); !slices.Equal(got, []string{"low", "low"}) {
-		t.Errorf("agy got the levels %q, want the picked one at the change and at the wake", got)
+	if got := levels(); !slices.Equal(got, []string{"high", "low", "low"}) {
+		t.Errorf("agy got the levels %q, want the one it had at the edit and the picked one at the change and at the wake", got)
 	}
 }
 
@@ -575,18 +583,262 @@ func TestAnAntigravityThreadAnswersToItsApprovals(t *testing.T) {
 	eventually(t, "the stop", func() bool { return stateOf(h, s.ID) == "idle" })
 }
 
-func TestWhatAntigravityCannotDoIsRefused(t *testing.T) {
+// tell sends the text as a turn of its own and returns the reply.
+func tell(t *testing.T, h *apptest.Harness, id, text string) chat.Event {
+	t.Helper()
+	path, _ := hostFiles(h, id)
+	before, _ := chat.ReadLog(path, 0, chat.KindTurnEnd)
+	if _, err := h.ChatSend(id, text); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the end of the turn of "+text, func() bool {
+		ends, _ := chat.ReadLog(path, 0, chat.KindTurnEnd)
+		rec, _ := bus.ReadState(h.State, id)
+		return len(ends) > len(before) && rec.Observed >= ends[len(ends)-1].Seq
+	})
+	replies, err := chat.ReadLog(path, 0, chat.KindMessage)
+	if err != nil || len(replies) == 0 {
+		t.Fatalf("replies = %+v, %v", replies, err)
+	}
+	return replies[len(replies)-1]
+}
+
+// holds checks which messages of the user's the thread's conversation holds, as its agy says.
+func holds(t *testing.T, h *apptest.Harness, id, want string) {
+	t.Helper()
+	if got := tell(t, h, id, "what was said"); got.Text != want {
+		t.Errorf("the conversation of %s holds %q, want %q", id, got.Text, want)
+	}
+}
+
+func logged(t *testing.T, h *apptest.Harness, id string, kind chat.Kind) []chat.Event {
+	t.Helper()
+	path, _ := hostFiles(h, id)
+	events, err := chat.ReadLog(path, 0, kind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return events
+}
+
+func forkAt(t *testing.T, h *apptest.Harness, id, uuid string) threads.Thread {
+	t.Helper()
+	f, err := h.ForkThread(id, uuid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestAnAntigravityForkGoesOnFromTheReply(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
+	s := startAgy(t, h, "one", "supervised")
+	said(t, h, s.ID, "You said: one")
+	one := logged(t, h, s.ID, chat.KindMessage)[0]
+	two := tell(t, h, s.ID, "two")
+
+	fork := forkAt(t, h, s.ID, one.UUID)
+	note := prompts.Fork("work")
+	if loaded := params(t, h, fork.ID, "session/load"); !strings.Contains(loaded, `"append":"This thread is a fork of the thread`) || strings.Contains(loaded, "You run in an orchestrator thread") {
+		t.Errorf("session/load = %s, want only %q for its system prompt", loaded, note)
+	}
+	holds(t, h, fork.ID, "one")
+	again := forkAt(t, h, fork.ID, tell(t, h, fork.ID, "three").UUID)
+	holds(t, h, again.ID, "one, what was said, three")
+
+	sleep(t, h, s.ID)
+	asleep := forkAt(t, h, s.ID, two.UUID)
+	holds(t, h, asleep.ID, "one, two")
+	sleep(t, h, fork.ID)
+	wake(t, h, fork.ID)
+	holds(t, h, fork.ID, "one, what was said, three")
+	if resumed := params(t, h, fork.ID, "session/resume"); !strings.Contains(resumed, "This thread is a fork") {
+		t.Errorf("session/resume = %s, want the text agy forgets", resumed)
+	}
+	wake(t, h, s.ID)
+	holds(t, h, s.ID, "one, two")
+}
+
+func TestTheChatOfAnAntigravityForkHoldsTheRestOfTheTurn(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startAgy(t, h, "reply first", "supervised")
+	said(t, h, s.ID, "Now the command")
+	reply := logged(t, h, s.ID, chat.KindMessage)[0]
+	side, err := h.SideChatStart(s.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tell(t, h, s.ID, "two")
+
+	for _, id := range []string{side.ID, forkAt(t, h, s.ID, reply.UUID).ID} {
+		if calls, results := logged(t, h, id, chat.KindToolUse), logged(t, h, id, chat.KindToolResult); len(calls) != 1 || len(results) != 1 {
+			t.Errorf("the chat of %s holds the calls %+v and the results %+v, want the command agy ran after the reply", id, calls, results)
+		}
+		holds(t, h, id, "reply first")
+	}
+}
+
+func TestAnAntigravityThatCannotForkAtAMessageStartsNoFork(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startAgy(t, h, "one", "supervised")
+	said(t, h, s.ID, "You said: one")
+	tell(t, h, s.ID, "two")
+	h.AgyAs(t, map[string]string{"FAKE_AGY_VERSION": "1.5.27"})
+	const want = "This version of Antigravity cannot fork at a message: run `agy update` in a terminal"
+	if _, err := h.ForkThread(s.ID, logged(t, h, s.ID, chat.KindMessage)[0].UUID); err == nil || err.Error() != want {
+		t.Errorf("fork = %v, want %q", err, want)
+	}
+	if rows := h.Threads().List(); len(rows) != 1 {
+		t.Errorf("%d threads after the fork that failed, want 1", len(rows))
+	}
+	h.AgyAs(t, map[string]string{"FAKE_AGY_REFUSES": `session/load {"code":-32603,"message":"no space left"}`})
+	if _, err := h.SideChatStart(s.ID, "hello"); err == nil || !strings.HasSuffix(err.Error(), "no space left") {
+		t.Errorf("side chat = %v, want agy's reason", err)
+	}
+	if rows := h.Threads().List(); len(rows) != 1 {
+		t.Errorf("%d threads after the side chat that failed, want 1", len(rows))
+	}
+	h.AgyAs(t, map[string]string{"FAKE_AGY_VERSION": "1.5.27"})
+	sleep(t, h, s.ID)
+	message := logged(t, h, s.ID, chat.KindUser)[1].ID
+	if _, err := h.RewindTo(s.ID, message, false); err == nil || err.Error() != want {
+		t.Errorf("edit = %v, want %q", err, want)
+	}
+	sleep(t, h, s.ID)
+	h.AgyAs(t, map[string]string{"FAKE_AGY_REFUSES": `session/resume {"code":-32000,"message":"Authentication required"}`, "FAKE_AGY_DELAY": "1s"})
+	if _, err := h.RewindTo(s.ID, message, false); err == nil || err.Error() != "Antigravity is not signed in: run `agy login` in a terminal" {
+		t.Errorf("edit in a session that does not open = %v, want agy's reason", err)
+	}
+	asleepWith(t, h, s.ID, "Antigravity is not signed in: run `agy login` in a terminal")
+	h.AgyAs(t, nil)
+	if text, err := h.RewindTo(s.ID, message, false); err != nil || text != "two" {
+		t.Errorf("edit after agy's update = %q, %v", text, err)
+	}
+}
+
+func TestAnAntigravitySideChatStartsWhileTheThreadWorks(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startAgy(t, h, "one", "supervised")
+	said(t, h, s.ID, "You said: one")
+	if _, err := h.ChatSend(s.ID, "keep working"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the turn", func() bool { return len(logged(t, h, s.ID, chat.KindUser)) == 2 && stateOf(h, s.ID) == "working" })
+	side, err := h.SideChatStart(s.ID, "what was said")
+	if err != nil {
+		t.Fatal(err)
+	}
+	said(t, h, side.ID, "one")
+	if state := stateOf(h, s.ID); state != "working" {
+		t.Errorf("the thread is %s after its side chat's start, want working", state)
+	}
+}
+
+func TestAnAntigravityThreadGoesBackToBeforeAMessage(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startAgy(t, h, "one", "supervised")
+	said(t, h, s.ID, "You said: one")
+	gone := tell(t, h, s.ID, "two")
+	tell(t, h, s.ID, "three")
+	messages := logged(t, h, s.ID, chat.KindUser)
+	conversation := func() string {
+		rec, _ := bus.ReadState(h.State, s.ID)
+		return rec.Conversation
+	}
+	was := conversation()
+
+	if text, err := h.RewindTo(s.ID, messages[1].ID, false); err != nil || text != "two" {
+		t.Fatalf("RewindTo = %q, %v", text, err)
+	}
+	eventually(t, "the new conversation in the state file", func() bool { return conversation() != was })
+	if row, _ := h.Thread(s.ID); row.Model != neon {
+		t.Errorf("model = %q after the edit", row.Model)
+	}
+	wantProvider(t, h, s.ID, "agy", 1)
+	if _, err := h.ForkThread(s.ID, gone.UUID); err == nil || err.Error() != "That message is not in the thread's chat" {
+		t.Errorf("a fork at a reply the edit took back = %v", err)
+	}
+	holds(t, h, s.ID, "one")
+
+	sleep(t, h, s.ID)
+	wake(t, h, s.ID)
+	holds(t, h, s.ID, "one, what was said")
+	if resumed := params(t, h, s.ID, "session/resume"); !strings.Contains(resumed, conversation()) || strings.Contains(resumed, was) {
+		t.Errorf("session/resume = %s, want the conversation %s", resumed, conversation())
+	}
+	fork := forkAt(t, h, s.ID, logged(t, h, s.ID, chat.KindMessage)[0].UUID)
+	holds(t, h, fork.ID, "one")
+
+	if text, err := h.RewindTo(s.ID, messages[0].ID, false); err != nil || text != "one" {
+		t.Fatalf("RewindTo the first message = %q, %v", text, err)
+	}
+	holds(t, h, s.ID, "nothing")
+	h.App.Stop()
+	second := h.Restart(t)
+	sleep(t, second, s.ID)
+	wake(t, second, s.ID)
+	holds(t, second, s.ID, "what was said")
+}
+
+func TestAMessageThatAStopOvertookKeepsItsPlaceInTheConversation(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startAgy(t, h, "one, keep working", "supervised")
+	eventually(t, "the turn", func() bool { return stateOf(h, s.ID) == "working" })
+	if _, err := h.ChatSend(s.ID, "two"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the message that joins", func() bool { return len(h.AgyRequests(t, s.ID, "session/prompt")) == 2 })
+	if err := h.Interrupt(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	over := prompts.StoppedOver()
+	said(t, h, s.ID, "You said: "+over)
+	replies, messages := logged(t, h, s.ID, chat.KindMessage), logged(t, h, s.ID, chat.KindUser)
+	if len(replies) != 2 || len(messages) != 2 {
+		t.Fatalf("replies = %+v, messages = %+v, want two of each", replies, messages)
+	}
+	before, after := "one, keep working", "one, keep working, two, "+over
+
+	holds(t, h, forkAt(t, h, s.ID, replies[0].UUID).ID, before)
+	holds(t, h, forkAt(t, h, s.ID, replies[1].UUID).ID, after)
+	side, err := h.SideChatStart(s.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	holds(t, h, side.ID, after)
+
+	tell(t, h, s.ID, "three")
+	three := logged(t, h, s.ID, chat.KindUser)[2]
+	for _, edit := range []struct {
+		message chat.Event
+		want    string
+	}{{three, after}, {messages[1], before}} {
+		if text, err := h.RewindTo(s.ID, edit.message.ID, false); err != nil || text != edit.message.Text {
+			t.Fatalf("RewindTo %q = %q, %v", edit.message.Text, text, err)
+		}
+		holds(t, h, s.ID, edit.want)
+	}
+}
+
+func TestAntigravityDoesNotUndoFiles(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	repoFixture(t, h)
 	s := startAgy(t, h, "hello", "supervised")
 	said(t, h, s.ID, "You said: hello")
-	if _, err := h.ForkThread(s.ID, "x"); err == nil || err.Error() != "Antigravity cannot fork a conversation" {
-		t.Errorf("fork = %v", err)
+	if offer := h.RewindFilesOffer(s.ID); offer.Offered && offer.Reason != "Antigravity cannot rewind files" {
+		t.Errorf("RewindFilesOffer = %+v", offer)
 	}
-	if _, err := h.SideChatStart(s.ID, ""); err == nil || err.Error() != "Antigravity cannot start side chats" {
-		t.Errorf("side chat = %v", err)
+	if _, err := h.RewindTo(s.ID, logged(t, h, s.ID, chat.KindUser)[0].ID, true); err == nil {
+		t.Error("RewindTo put files back")
 	}
-	if off := h.RewindOff(s.ID); off != "Antigravity cannot rewind a conversation" {
+	if off := h.RewindOff(s.ID); off != "" {
 		t.Errorf("RewindOff = %q", off)
 	}
 }

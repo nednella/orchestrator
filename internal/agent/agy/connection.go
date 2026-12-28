@@ -47,12 +47,12 @@ type connection struct {
 	server string
 	// home is agy's home folder, which holds its own files for the session.
 	home    string
-	session string
-	model   string
-	effort  string
+	session session
 	access  thread.Access
 	// changing is the change of the access that waits on agy's answer, nil for none.
 	changing *accessChange
+	// replay is the check of a fork whose replay agy writes, nil when none does.
+	replay *replay
 	// commands is the list of commands last told, which agy sends again unchanged.
 	commands string
 
@@ -214,7 +214,7 @@ func (c *connection) setAccess(a thread.Access, limit time.Time, done func(error
 	if a.Rank() < c.access.Rank() {
 		c.access = a
 	}
-	c.setMode(a, func(err error) {
+	c.setMode(c.session.id, a, func(err error) {
 		if c.changing == change && err == nil && time.Now().After(limit) {
 			c.failAccess(errAccessLate)
 		}
@@ -227,7 +227,7 @@ func (c *connection) setAccess(a thread.Access, limit time.Time, done func(error
 			c.access = a
 			done(nil)
 		case c.changing == nil && err == nil:
-			c.setMode(c.access, func(err error) {
+			c.setMode(c.session.id, c.access, func(err error) {
 				if err != nil {
 					c.logf("agy did not go back to its earlier mode: %v", err)
 				}
@@ -257,7 +257,7 @@ func (c *connection) SetOptions(ctx context.Context, settings map[string]any) er
 		options = append(options, option{id, value})
 	}
 	got := make(chan error, 1)
-	if err := c.do(func() { c.whenReady(func() { c.setOptions(options, func(err error) { got <- err }) }) }); err != nil {
+	if err := c.do(func() { c.whenReady(func() { c.setOptions(&c.session, options, func(err error) { got <- err }) }) }); err != nil {
 		return err
 	}
 	select {
@@ -269,15 +269,17 @@ func (c *connection) SetOptions(ctx context.Context, settings map[string]any) er
 }
 
 var (
-	errNoRewind = &agent.Unsupported{Reason: "Antigravity cannot rewind a thread"}
-	errNoUsage  = &agent.Unsupported{Reason: "Antigravity does not report plan usage in a thread"}
+	errNoFileRewind = &agent.Unsupported{Reason: "Antigravity cannot rewind files"}
+	errNoUsage      = &agent.Unsupported{Reason: "Antigravity does not report plan usage in a thread"}
 )
 
 func (c *connection) RewindFiles(context.Context, string, bool) (agent.FileChanges, error) {
-	return agent.FileChanges{}, errNoRewind
+	return agent.FileChanges{}, errNoFileRewind
 }
 
-func (c *connection) RewindConversation(agent.Rewind, func(string, error)) error { return errNoRewind }
+func (c *connection) RewindConversation(r agent.Rewind, done func(conversation string, err error)) error {
+	return c.do(func() { c.whenReady(func() { c.rewind(r, done) }) })
+}
 
 func (c *connection) Usage(context.Context) (json.RawMessage, error) { return nil, errNoUsage }
 

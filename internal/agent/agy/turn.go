@@ -46,6 +46,9 @@ type turn struct {
 	refusals int
 	// halted is set when a denial ends agy's turn, until the next prompt.
 	halted bool
+	// split is the step whose text the latest message of the host's came in the middle of. The rest of that text has no
+	// uuid, since a fork at the step ends before the message.
+	split string
 	// own is set while agy works with no prompt open, as when a daemon of its own ended.
 	own         bool
 	interrupted bool
@@ -138,7 +141,7 @@ func (c *connection) prompt(p *prompt) {
 		c.worked, c.own, c.spent = false, false, usage.Tokens{}
 		c.taken(p)
 	}
-	c.call("session/prompt", map[string]any{"sessionId": c.session, "prompt": p.blocks}, func(r result, err error) { c.responded(p, r, err) })
+	c.call("session/prompt", map[string]any{"sessionId": c.session.id, "prompt": p.blocks}, func(r result, err error) { c.responded(p, r, err) })
 	c.rest(false)
 }
 
@@ -168,6 +171,7 @@ func (c *connection) responded(p *prompt, r result, err error) {
 		c.flush()
 		return
 	}
+	open := c.text
 	c.closeText()
 	why, failed := outcome(r, err)
 	if p == c.overtaken && why == whyCancelled {
@@ -185,6 +189,9 @@ func (c *connection) responded(p *prompt, r result, err error) {
 			c.logf("agy answered an earlier message: %v", err)
 		}
 		c.spent = usage.Tokens{}
+		if open != nil {
+			c.split = open.id
+		}
 		if c.prompts[0] == c.overtaken {
 			c.endTurn("", true)
 		}
@@ -319,7 +326,7 @@ func (c *connection) Interrupt(queued []string) error {
 
 // cancel stops all that agy does. agy withdraws no approval and tells no end of what it stops.
 func (c *connection) cancel() {
-	c.notify("session/cancel", map[string]any{"sessionId": c.session})
+	c.notify("session/cancel", map[string]any{"sessionId": c.session.id})
 	c.interrupted, c.reasons = true, nil
 	c.held = slices.DeleteFunc(c.held, func(p *prompt) bool { return p.taken })
 	c.closeText()

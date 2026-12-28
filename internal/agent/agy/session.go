@@ -79,6 +79,19 @@ func readServers(path string) (servers []mcpServer, own string, err error) {
 	return append(servers, mcpServer{own, s.Command, append([]string{}, s.Args...), env}), own, nil
 }
 
+// sessionParams are what each request that opens a session takes. ID is the conversation to go on with or to fork.
+type sessionParams struct {
+	Dir     string      `json:"cwd"`
+	Servers []mcpServer `json:"mcpServers"`
+	ID      string      `json:"sessionId,omitempty"`
+	Meta    sessionMeta `json:"_meta"`
+}
+
+type sessionMeta struct {
+	Antigravity antigravityMeta `json:"antigravity"`
+	JetBrains   *jetBrainsMeta  `json:"jetbrains,omitempty"`
+}
+
 type antigravityMeta struct {
 	SystemPrompt    *systemPrompt `json:"systemPrompt,omitempty"`
 	EagerMCPServers []string      `json:"eagerMcpServers,omitempty"`
@@ -142,65 +155,97 @@ func older(version string, v [3]int) bool {
 	return slices.Compare(got[:], v[:]) < 0
 }
 
+// session is a conversation that agy has open, with the model and the effort it is at.
+type session struct{ id, model, effort string }
+
+// openSession starts the launch's conversation, goes on with it or forks it.
+func (c *connection) openSession() {
+	launch := c.start.Launch
+	opened := func(s session, err error) {
+		if err != nil {
+			c.fail(err)
+			return
+		}
+		c.session = s
+		c.configure(&c.session, strings.TrimPrefix(launch.Model, modelPrefix), launch.Effort, func(err error) {
+			if err != nil {
+				c.fail(err)
+				return
+			}
+			c.begin()
+		})
+	}
+	switch {
+	case launch.ForkAt != "":
+		c.fork(launch.Resume, launch.ForkAt, opened)
+	case launch.Resume != "":
+		c.open("session/resume", c.params(launch.Resume, launch.ForkNote), opened)
+	default:
+		c.newSession(opened)
+	}
+}
+
+// newSession starts an empty conversation.
+func (c *connection) newSession(done func(session, error)) {
+	c.open("session/new", c.params("", strings.TrimSpace(c.start.Launch.Prompt+"\n\n"+projectRules(c.start.Dir))), done)
+}
+
+// params are those of a session of the conversation id, "" for a new one. A conversation keeps the prompt it began with
+// for good, but one given later only as long as agy's process lives.
+func (c *connection) params(id, prompt string) sessionParams {
+	p := sessionParams{Dir: c.start.Dir, Servers: c.servers, ID: id}
+	if c.server != "" {
+		p.Meta.Antigravity.EagerMCPServers = []string{c.server}
+	}
+	if prompt != "" {
+		p.Meta.Antigravity.SystemPrompt = &systemPrompt{prompt}
+	}
+	return p
+}
+
 // errGone replaces agy's own words, which tell of calls that the owner cannot make.
 var errGone = errors.New("Antigravity no longer has this thread's conversation: start a new thread")
 
-// openSession starts the launch's conversation, or goes on with it. A conversation keeps its system prompt, and one
-// given again piles up on it.
-func (c *connection) openSession() {
-	launch := c.start.Launch
-	params := map[string]any{"cwd": c.start.Dir, "mcpServers": c.servers}
-	var meta antigravityMeta
-	if c.server != "" {
-		meta.EagerMCPServers = []string{c.server}
-	}
-	method := "session/new"
-	if launch.Resume != "" {
-		method = "session/resume"
-		params["sessionId"] = launch.Resume
-	} else if prompt := strings.TrimSpace(launch.Prompt + "\n\n" + projectRules(c.start.Dir)); prompt != "" {
-		meta.SystemPrompt = &systemPrompt{prompt}
-	}
-	params["_meta"] = map[string]any{"antigravity": meta}
+// open asks for a session with method. When agy names none, it is the one of params.
+func (c *connection) open(method string, params sessionParams, done func(session, error)) {
 	c.call(method, params, func(r result, err error) {
 		if err != nil && strings.HasPrefix(err.Error(), "Failed to read session ") {
 			err = errGone
 		}
 		if err != nil {
-			c.fail(err)
+			done(session{}, err)
 			return
 		}
-		var session struct {
+		var reply struct {
 			ID string `json:"sessionId"`
 		}
-		if err := json.Unmarshal(r, &session); err != nil {
-			c.fail(fmt.Errorf("Antigravity's session: %w", err))
+		if err := json.Unmarshal(r, &reply); err != nil {
+			done(session{}, fmt.Errorf("Antigravity's session: %w", err))
 			return
 		}
-		c.session = cmp.Or(launch.Resume, session.ID)
-		c.readOptions(r)
-		// The effort comes after the model, which may not take the one before. Neither they nor the mode outlive agy's
-		// process.
-		options := []option{}
-		if model := strings.TrimPrefix(launch.Model, modelPrefix); model != "" {
-			options = append(options, option{modelOption, model})
+		s := session{id: cmp.Or(reply.ID, params.ID)}
+		s.readOptions(r)
+		done(s, nil)
+	})
+}
+
+// configure gives the session the model, "" for agy's own, the effort, "" for the model's, and the thread's mode. None
+// of them outlives agy's process or goes over to a fork. The effort comes after the model, which may not take the one
+// before.
+func (c *connection) configure(s *session, model, effort string, done func(error)) {
+	options := []option{}
+	if model != "" {
+		options = append(options, option{modelOption, model})
+	}
+	if effort != "" {
+		options = append(options, option{effortOption, effort})
+	}
+	c.setOptions(s, options, func(err error) {
+		if err != nil {
+			done(err)
+			return
 		}
-		if launch.Effort != "" {
-			options = append(options, option{effortOption, launch.Effort})
-		}
-		c.setOptions(options, func(err error) {
-			if err != nil {
-				c.fail(err)
-				return
-			}
-			c.setMode(c.access, func(err error) {
-				if err != nil {
-					c.fail(err)
-					return
-				}
-				c.begin()
-			})
-		})
+		c.setMode(s.id, c.access, done)
 	})
 }
 
@@ -249,7 +294,7 @@ type option struct {
 
 // readOptions keeps the model and the effort of a reply that lists the session's options. A model with no levels has no
 // option for them.
-func (c *connection) readOptions(r result) {
+func (s *session) readOptions(r result) {
 	var reply struct {
 		Options []struct {
 			ID    string          `json:"id"`
@@ -259,41 +304,41 @@ func (c *connection) readOptions(r result) {
 	if json.Unmarshal(r, &reply) != nil || reply.Options == nil {
 		return
 	}
-	c.effort = ""
+	s.effort = ""
 	for _, o := range reply.Options {
 		switch o.ID {
 		case modelOption:
-			_ = json.Unmarshal(o.Value, &c.model)
+			_ = json.Unmarshal(o.Value, &s.model)
 		case effortOption:
-			_ = json.Unmarshal(o.Value, &c.effort)
+			_ = json.Unmarshal(o.Value, &s.effort)
 		}
 	}
 }
 
-// setOptions sets the options one after another, up to the first agy refuses.
-func (c *connection) setOptions(options []option, done func(error)) {
+// setOptions sets the session's options one after another, up to the first agy refuses.
+func (c *connection) setOptions(s *session, options []option, done func(error)) {
 	if len(options) == 0 {
 		done(nil)
 		return
 	}
-	c.call("session/set_config_option", map[string]any{"sessionId": c.session, "configId": options[0].id, "value": options[0].value}, func(r result, err error) {
+	c.call("session/set_config_option", map[string]any{"sessionId": s.id, "configId": options[0].id, "value": options[0].value}, func(r result, err error) {
 		if err != nil {
 			done(err)
 			return
 		}
-		c.readOptions(r)
-		c.setOptions(options[1:], done)
+		s.readOptions(r)
+		c.setOptions(s, options[1:], done)
 	})
 }
 
-// setMode sets agy's mode for the access. Full is agy's default mode too: the connection answers its asks, so an access
-// changes with no restart.
-func (c *connection) setMode(a thread.Access, done func(error)) {
+// setMode sets the mode of the session with the id for the access. Full is agy's default mode too: the connection
+// answers its asks, so an access changes with no restart.
+func (c *connection) setMode(session string, a thread.Access, done func(error)) {
 	mode := "default"
 	if a == thread.Read {
 		mode = "plan"
 	}
-	c.call("session/set_mode", map[string]any{"sessionId": c.session, "modeId": mode}, func(_ result, err error) { done(err) })
+	c.call("session/set_mode", map[string]any{"sessionId": session, "modeId": mode}, func(_ result, err error) { done(err) })
 }
 
 // begin ends the handshake: the session takes messages.
@@ -303,7 +348,7 @@ func (c *connection) begin() {
 	}
 	c.ready = true
 	c.answered.Store(true)
-	c.host.Event(chat.Event{Kind: chat.KindInit, ID: c.session, Cwd: c.start.Dir, Origin: c.start.Dir, Model: modelPrefix + c.model, Effort: c.effort})
+	c.host.Event(chat.Event{Kind: chat.KindInit, ID: c.session.id, Cwd: c.start.Dir, Origin: c.start.Dir, Model: modelPrefix + c.session.model, Effort: c.session.effort})
 	c.host.Event(chat.Event{Kind: chat.KindMode, Text: chat.ModeOf(c.access)})
 	later := c.later
 	c.later = nil

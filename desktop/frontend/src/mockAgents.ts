@@ -34,7 +34,7 @@ export const MOCK_AGENTS: Agent[] = [
   {
     provider: 'agy',
     providerLabel: 'Antigravity',
-    capabilities: { rewindFiles: false, rewindConversation: false, fork: false, fastMode: false, signIn: false },
+    capabilities: { rewindFiles: false, rewindConversation: true, fork: true, fastMode: false, signIn: false },
     models: [
       agy('gemini-neon', 'Gemini Neon', ['low', 'medium', 'high', 'xhigh']),
       agy('gemini-carbon', 'Gemini Carbon', ['low', 'medium', 'high']),

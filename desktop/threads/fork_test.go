@@ -98,6 +98,7 @@ func TestForkCopiesTheChatUpToTheMessage(t *testing.T) {
 		chat.Event{Kind: chat.KindQueued, ID: "u2", Text: "also"},
 		chat.Event{Kind: chat.KindDraft, Text: "half typed"},
 		chat.Event{Kind: chat.KindMessage, ID: "msg_1", UUID: "r1a", Text: "one"},
+		chat.Event{Kind: chat.KindUsage},
 		chat.Event{Kind: chat.KindMessage, ID: "msg_1", UUID: "r1b", Text: "two", At: 5000},
 		chat.Event{Kind: chat.KindUser, ID: "u2", Text: "also"},
 		chat.Event{Kind: chat.KindMessage, ID: "msg_2", UUID: "r2", Text: "three"},
@@ -144,7 +145,7 @@ func TestForkCopiesTheChatUpToTheMessage(t *testing.T) {
 	if !exists(filepath.Join(srcChat.Media, filepath.Base(shown))) {
 		t.Error("the source lost its image")
 	}
-	if srcEvents, _ := chat.ReadLog(srcChat.Log, 0); len(srcEvents) != 11 {
+	if srcEvents, _ := chat.ReadLog(srcChat.Log, 0); len(srcEvents) != 12 {
 		t.Errorf("the source's chat changed: %q", kindsAndTexts(srcEvents))
 	}
 

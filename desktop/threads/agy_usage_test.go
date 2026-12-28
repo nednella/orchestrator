@@ -8,6 +8,7 @@ import (
 
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
 	"github.com/nednella/orchestrator/desktop/threads"
+	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/host"
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/thread"
@@ -87,6 +88,31 @@ func TestTokensAreRecordedAtTheLevelAgyPicks(t *testing.T) {
 	eventually(t, "the tokens at the level the session reports", func() bool {
 		led, err := h.Ledger(1, "")
 		return err == nil && len(led.Usage.ByModel) == 1 && led.Usage.ByModel[0].Effort == "high"
+	})
+}
+
+func TestAForkAndAnEditCountWhatTheyUseThemselves(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startAgy(t, h, "one", "supervised")
+	said(t, h, s.ID, "You said: one")
+	reply := tell(t, h, s.ID, "two")
+	counted(t, h, s.ID, 220)
+
+	fork := forkAt(t, h, s.ID, reply.UUID)
+	tell(t, h, fork.ID, "three")
+	eventually(t, "the fork's own tokens on its row", func() bool {
+		row, _ := h.Thread(fork.ID)
+		return row.Tokens == 110
+	})
+
+	if _, err := h.RewindTo(s.ID, logged(t, h, s.ID, chat.KindUser)[1].ID, false); err != nil {
+		t.Fatal(err)
+	}
+	tell(t, h, s.ID, "two again")
+	eventually(t, "the tokens of the thread's three turns", func() bool {
+		row, _ := h.Thread(s.ID)
+		return row.Tokens == 330
 	})
 }
 
