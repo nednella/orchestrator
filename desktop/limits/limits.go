@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/nednella/orchestrator/desktop/threads"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/host"
 )
@@ -55,6 +56,9 @@ type Threads interface {
 
 // Asker asks the host at socket for Claude's get_usage answer, as host.Usage does.
 type Asker func(ctx context.Context, socket string) (json.RawMessage, error)
+
+// tracked is the agent whose plan the limits are of.
+var tracked = claude.Provider{}
 
 // Tracker keeps the latest plan limits and tells the front end of each change as the limits event.
 type Tracker struct {
@@ -143,11 +147,11 @@ func (t *Tracker) read(ctx context.Context, owner bool) error {
 	return nil
 }
 
-// liveSockets are the host sockets of the live threads.
+// liveSockets are the host sockets of the live threads that run the tracked agent.
 func (t *Tracker) liveSockets() []string {
 	var out []string
 	for _, c := range t.threads.Chats() {
-		if c.Live && !c.Deleting && c.Socket != "" {
+		if c.Live && !c.Deleting && c.Socket != "" && c.Agent.Provider == tracked.Name() {
 			out = append(out, c.Socket)
 		}
 	}
@@ -204,8 +208,12 @@ func (t *Tracker) change(fn func(now time.Time) bool) {
 	}
 }
 
-// Seen takes a rate_limit event a thread's turn streamed and updates the windows it names.
-func (t *Tracker) Seen(_ string, e chat.Event) {
+// Seen takes a rate_limit event that a turn of the agent provider streamed and updates the windows it names. An event of
+// another agent than the tracked one is of another plan. No provider is Claude, as in a start event.
+func (t *Tracker) Seen(provider string, e chat.Event) {
+	if cmp.Or(provider, tracked.Name()) != tracked.Name() {
+		return
+	}
 	windows := parseRateLimit(e.Input)
 	if len(windows) == 0 {
 		return
@@ -229,7 +237,7 @@ func (t *Tracker) Limits() Limits {
 // limitsLocked needs mu. The windows come session, weekly, each model's weekly by name, then spend.
 func (t *Tracker) limitsLocked() Limits {
 	l := t.limits
-	l.Provider, l.ProviderLabel = "claude", "Claude"
+	l.Provider, l.ProviderLabel = tracked.Name(), tracked.Label()
 	l.Windows = make([]Window, 0, len(t.windows))
 	for _, w := range t.windows {
 		l.Windows = append(l.Windows, w)

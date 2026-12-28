@@ -96,7 +96,7 @@ type Chats struct {
 	// settled; OnTurnEnd sets it before Start.
 	turnEnded func(id string, e chatlog.Event)
 	// rateLimited hears of each rate_limit event a follower takes; OnRateLimit sets it before Start.
-	rateLimited func(id string, e chatlog.Event)
+	rateLimited func(provider string, e chatlog.Event)
 	// since is when this run of the app began, in unix milliseconds: a flag Claude refused before it was an earlier
 	// run's, which may have run another claude.
 	since int64
@@ -122,9 +122,9 @@ func New(t Threads, dir string, emit func(string, any)) *Chats {
 // not block. It comes before Start.
 func (c *Chats) OnTurnEnd(fn func(id string, e chatlog.Event)) { c.turnEnded = fn }
 
-// OnRateLimit has fn hear of each rate_limit event a thread's host streams: Claude telling of a plan limit during a
-// turn. The chat never shows one. fn runs on the follower, so it must not block. It comes before Start.
-func (c *Chats) OnRateLimit(fn func(id string, e chatlog.Event)) { c.rateLimited = fn }
+// OnRateLimit has fn hear of each rate_limit event a thread's host streams: the agent telling of a plan limit
+// during a turn. provider is the agent of the run, as its start names it. The chat never shows one. fn runs on the follower, so it must not block. It comes before Start.
+func (c *Chats) OnRateLimit(fn func(provider string, e chatlog.Event)) { c.rateLimited = fn }
 
 // Start follows the live threads' hosts until ctx ends. Each live thread has its follower when Start returns.
 func (c *Chats) Start(ctx context.Context) {
@@ -512,7 +512,7 @@ func (f *follower) run(ctx context.Context) {
 // take handles one event from the host's stream.
 func (f *follower) take(e chatlog.Event) {
 	if e.Kind == chatlog.KindRateLimit {
-		f.chats.rateLimited(f.chat.ID, e)
+		f.chats.rateLimited(f.state.provider, e)
 		return
 	}
 	before, background := f.waiting(), f.backgroundNow()
