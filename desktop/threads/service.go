@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/nednella/orchestrator/desktop/internal/media"
+	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/thread"
 )
@@ -42,6 +43,14 @@ func (v *Service) RetryThreadStart(id string) error { return v.s.RetryStart(id) 
 // CancelThreadStart stops the start of a thread that is under way, at the owner's word: the thread stays listed as a
 // cancelled start, which RetryThreadStart goes on with. The worktree its start made goes, unless something in it keeps it.
 func (v *Service) CancelThreadStart(id string) error { return v.s.CancelStart(id) }
+
+// Agents are the agents a thread can run, the default first.
+func (v *Service) Agents() []Agent { return v.s.Agents() }
+
+// Models are the models the model menu offers for the agent provider.
+func (v *Service) Models(provider string) ([]agent.Model, error) {
+	return v.s.Models(v.ctx(), provider)
+}
 
 // ModelChoice is a model and an effort; "" where nothing sets one.
 type ModelChoice struct {
