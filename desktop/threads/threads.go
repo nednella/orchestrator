@@ -2768,6 +2768,9 @@ func (s *Threads) createForIssue(proj project.Project, title, text string, issue
 		if err != nil {
 			return Thread{}, Kept, err
 		}
+		if handover != "" && s.keepsPrompt(settled) {
+			text = FromApp(prompts.Handover(handover)) + "\n\n" + text
+		}
 		if text != "" || len(files) > 0 {
 			if err := toHost(s.context(), ch.Socket, host.Message{Text: text, Files: files}, hostWait); err != nil {
 				log.Printf("orchestrator: thread %s did not get the issue's command: %v", settled, err)
@@ -2781,6 +2784,15 @@ func (s *Threads) createForIssue(proj project.Project, title, text string, issue
 	}
 	view, err := s.createIn(proj, title, text, issue, "", handover, action, forkStart{}, StartOptions{Model: model, Access: access, Place: placeFor(s.placeSetting(), issue, place), Images: images, Later: later})
 	return view, Created, err
+}
+
+// keepsPrompt says that a wake of the thread does not give its agent a new system prompt.
+func (s *Threads) keepsPrompt(id string) bool {
+	s.mu.Lock()
+	in, _ := s.infoOf(id)
+	s.mu.Unlock()
+	p, err := s.agents.Named(in.Provider)
+	return err == nil && p.Capabilities().KeepsPrompt
 }
 
 // settledIssueThread is the id and access of the settled thread of the project for the issue,

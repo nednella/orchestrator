@@ -3477,3 +3477,36 @@ func TestUsageOfAnOlderHostSaysSo(t *testing.T) {
 		t.Errorf("err = %v, want ErrHostTooOld", err)
 	}
 }
+
+func TestToldModeIsTheOneTheAgentHeardOf(t *testing.T) {
+	start, user := chat.Event{Kind: chat.KindStart}, chat.Event{Kind: chat.KindUser, ID: "u", Text: "go"}
+	mode := func(text string) chat.Event { return chat.Event{Kind: chat.KindMode, Text: text} }
+	for _, tt := range []struct {
+		name   string
+		events []chat.Event
+		want   string
+	}{
+		{"a new thread", nil, ""},
+		{"the mode it began in", []chat.Event{start, mode("plan")}, "plan"},
+		{"a change with no message after it", []chat.Event{start, mode("plan"), user, mode("default")}, "plan"},
+		{"a change and a message", []chat.Event{start, mode("plan"), user, mode("default"), user}, "default"},
+		{"a wake with no message", []chat.Event{start, mode("plan"), user, start, mode("default")}, "plan"},
+		{"a message before the session", []chat.Event{start, mode("plan"), user, start, user, mode("default")}, "default"},
+		{"a session that never opened", []chat.Event{start, mode("plan"), user, start, user}, "plan"},
+	} {
+		path := filepath.Join(t.TempDir(), "log.jsonl")
+		log, err := chat.OpenLog(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range tt.events {
+			if _, err := log.Append(e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		log.Close()
+		if got := toldMode(path); got != tt.want {
+			t.Errorf("%s: toldMode = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
