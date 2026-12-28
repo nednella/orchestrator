@@ -137,14 +137,14 @@ func TestSchemasAreValidJSON(t *testing.T) {
 
 func TestReadNamesLeaveOutShowAndTrack(t *testing.T) {
 	read := ReadNames()
-	for _, name := range ClaudeNames() {
-		want := name != ToolPrefix+"show" && name != ToolPrefix+"track" && name != ToolPrefix+"branch"
+	for _, name := range Names() {
+		want := name != "show" && name != "track" && name != "branch"
 		if slices.Contains(read, name) != want {
 			t.Errorf("%s in ReadNames = %v, want %v", name, !want, want)
 		}
 	}
-	if len(ClaudeNames()) != 14 || len(read) != 11 {
-		t.Errorf("ClaudeNames = %v, ReadNames = %v", ClaudeNames(), read)
+	if len(Names()) != 14 || len(read) != 11 {
+		t.Errorf("Names = %v, ReadNames = %v", Names(), read)
 	}
 }
 

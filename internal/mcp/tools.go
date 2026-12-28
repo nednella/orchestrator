@@ -14,8 +14,6 @@ const (
 const (
 	// Server is the name a thread's MCP config gives the orchestrator server.
 	Server = "orchestrator"
-	// ToolPrefix starts the name Claude gives each of the server's tools.
-	ToolPrefix = "mcp__" + Server + "__"
 	// TokenEnv holds the thread's token, in the server's environment only.
 	TokenEnv = "ORCHESTRATOR_MCP_TOKEN"
 	// ControlEnv holds the path of the app's control socket, in the server's environment and in the thread's, which
@@ -110,18 +108,18 @@ func Tools() []Tool {
 	return out
 }
 
-// ClaudeNames are the orchestrator tools as Claude names them: ToolPrefix, then the tool's name.
-func ClaudeNames() []string { return names(false) }
+// Names are the names of the orchestrator tools.
+func Names() []string { return names(false) }
 
-// ReadNames are the orchestrator tools that a Read thread runs without asking, as Claude names them: every one but those
-// that file evidence of work or claim a branch.
+// ReadNames are the orchestrator tools that a Read thread runs without asking: every one but those that file evidence of
+// work or claim a branch.
 func ReadNames() []string { return names(true) }
 
 func names(read bool) []string {
 	var out []string
 	for _, t := range specs() {
 		if !read || !t.writes {
-			out = append(out, ToolPrefix+t.name)
+			out = append(out, t.name)
 		}
 	}
 	return out
