@@ -33,6 +33,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/internal/warn"
 	"github.com/nednella/orchestrator/internal/activity"
 	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/atomicfile"
 	"github.com/nednella/orchestrator/internal/bus"
 	"github.com/nednella/orchestrator/internal/chat"
@@ -133,7 +134,7 @@ type Threads struct {
 	tmux       *term.Tmux
 	pollEvery  time.Duration // how often tmux is listed
 	stopSettle time.Duration // how long after a turn's end its usage is counted
-	agents     agent.Registry
+	agents     agents.Registry
 	binary     string
 	run        run.Runner
 	stateDir   string
@@ -264,7 +265,7 @@ type Awake interface {
 // Options is what a Threads needs from outside.
 type Options struct {
 	Tmux          *term.Tmux
-	Agents        agent.Registry
+	Agents        agents.Registry
 	Binary        string // this app's own binary, whose host command hosted agents run under
 	StateDir      string
 	LocalDir      string // pull-request tracking and the clean-up log: never synced

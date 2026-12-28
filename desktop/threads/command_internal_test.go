@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/prompts"
 	"github.com/nednella/orchestrator/internal/thread"
@@ -117,11 +118,11 @@ func TestCommandGivesABriefedThreadOnlyTheBrief(t *testing.T) {
 func TestHostedRefusesASocketPathTooLong(t *testing.T) {
 	t.Parallel()
 	name := thread.Name{Project: "p", Token: thread.NewToken()}
-	fits := &Threads{stateDir: "/" + strings.Repeat("s", 73), agents: agent.Registry{}}
+	fits := &Threads{stateDir: "/" + strings.Repeat("s", 73), agents: agents.Registry{}}
 	if got := len(fits.hostSocket(name)); got != 103 {
 		t.Fatalf("socket path is %d bytes, want 103", got)
 	}
-	long := &Threads{stateDir: filepath.Join(t.TempDir(), strings.Repeat("s", 100)), agents: agent.Registry{}}
+	long := &Threads{stateDir: filepath.Join(t.TempDir(), strings.Repeat("s", 100)), agents: agents.Registry{}}
 	_, err := long.hosted(name, []string{"claude"}, false)
 	if err == nil || !strings.HasPrefix(err.Error(), "the thread socket path is too long: ") {
 		t.Errorf("err = %v", err)

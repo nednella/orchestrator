@@ -32,7 +32,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/terminal"
 	"github.com/nednella/orchestrator/desktop/threads"
 	"github.com/nednella/orchestrator/desktop/update"
-	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agents"
 	ctl "github.com/nednella/orchestrator/internal/control"
 	"github.com/nednella/orchestrator/internal/host"
 	"github.com/nednella/orchestrator/internal/thread"
@@ -72,7 +72,7 @@ type App struct {
 	// configTick is how often the config file is read again; a field so a test can shorten it.
 	configTick time.Duration
 	registry   *projects.Registry
-	agents     agent.Registry
+	agents     agents.Registry
 	issues     *issues.Issues
 	github     *github.Gateway
 	warn       *warn.Warnings

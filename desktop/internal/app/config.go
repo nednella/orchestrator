@@ -14,7 +14,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/github"
 	"github.com/nednella/orchestrator/desktop/projects"
 	"github.com/nednella/orchestrator/desktop/stats"
-	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/atomicfile"
 	"github.com/nednella/orchestrator/internal/bus"
 	"github.com/nednella/orchestrator/internal/environ"
@@ -35,7 +35,7 @@ type Config struct {
 	LocalDir     string // PR tracking and the clean-up log: never synced
 	DataDirFixed bool   // ORCHESTRATOR_DEV_DATA_DIR sets the data folder, so the settings cannot change it
 	Tmux         *term.Tmux
-	Agents       agent.Registry
+	Agents       agents.Registry
 	Binary       string // this app's own binary: hosted agents run under its host command
 	Env          []string
 	GitHubToken  string // the token the environment held, which Env leaves out
@@ -116,7 +116,7 @@ func LoadEnv(env []string) (Config, error) {
 	if real, err := filepath.EvalSymlinks(binary); err == nil {
 		binary = real
 	}
-	return Config{Registry: projects.NewRegistry(path, cfg), Project: current, StateDir: stateDir, Machine: machine, DataDir: dataDir, LocalDir: localDir, DataDirFixed: override != "", Tmux: tmux, Agents: agent.Registry{Dirs: slices.Compact([]string{dataDir, localDir}), Env: env}, Binary: binary, Env: env, GitHubToken: token}, nil
+	return Config{Registry: projects.NewRegistry(path, cfg), Project: current, StateDir: stateDir, Machine: machine, DataDir: dataDir, LocalDir: localDir, DataDirFixed: override != "", Tmux: tmux, Agents: agents.Registry{Dirs: slices.Compact([]string{dataDir, localDir}), Env: env}, Binary: binary, Env: env, GitHubToken: token}, nil
 }
 
 // ConfigPath is the config file: ORCHESTRATOR_CONFIG, else the one in home's config folder.
