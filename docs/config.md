@@ -95,15 +95,17 @@ queue_sections:
 
 ### How a thread picks its model
 
-claude gets `--model` and `--effort` from the first of these that sets a value, model and effort each on their own:
+The agent gets a model and an effort, claude as `--model` and `--effort`, from the first of these that sets a value, model and effort each on their own:
 
-1. the issue's `model:<x>` or `effort:<y>` label (a value claude would not accept is ignored, and the queue row shows the label in red, with the reason when you point at it);
+1. the issue's `model:<x>` or `effort:<y>` label (a value the agent would not accept is ignored, and the queue row shows the label in red, with the reason when you point at it);
 2. the action's `model` and `effort`;
-3. the agent's own settings, read when the thread starts. For claude: `model`, and the effort in `modelSettings.<model>.effortLevel` for the model chosen (an alias such as `opus` takes the newest `claude-opus-…` entry), else `effortLevel`, from the project folder's `.claude/settings.local.json`, then its `.claude/settings.json`, then `settings.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude`.
+3. the agent's own settings, read when the thread starts. For claude: `model`, and the effort in `modelSettings.<model>.effortLevel` for the model chosen (an alias such as `opus` takes the newest `claude-opus-…` entry), else `effortLevel`, from the project folder's `.claude/settings.local.json`, then its `.claude/settings.json`, then `settings.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude`. agy picks a level of its own for each model.
 
-The model picks the agent too: an id that starts with an agent's name and a `/`, as `<agent>/<model>`, is that agent's, and any other id is claude's. claude is the only agent for now, so an id with a prefix is refused, as a value claude would not accept is. An effort is checked against the model picked for the thread: when the issue's label picks a model that does not take the action's `effort`, that effort is left out.
+The model picks the agent too: an id that starts with an agent's name and a `/`, as `<agent>/<model>`, is that agent's, and any other id is claude's. The agents are claude and `agy`, Google's Antigravity, so `agy/gemini-4-neon` is a model of Antigravity's; an id with any other prefix is refused, as a value the agent would not accept is. An effort is checked against the model picked for the thread: when the issue's label picks a model that does not take the action's `effort`, that effort is left out.
 
 claude takes the aliases `default`, `best`, `fable`, `opus`, `sonnet`, `haiku` and `opusplan`, and any full id that starts with `claude-`, each with or without `[1m]`, at an effort of `low`, `medium`, `high`, `xhigh`, `max` or `ultracode`, which is `xhigh` with Claude's multi-agent workflow on. claude has no command that lists its models, so the aliases and the models the model menu offers are fixed in the app, and a full id is taken without a list.
+
+agy takes the models `agy models` lists for your account, as `agy/<family>` with the family's levels as efforts: `gemini-4-neon-high` there is `model: agy/gemini-4-neon` with `effort: high`. Until agy has listed them, which the model menu asks for, any well-formed model and effort pass, and a thread with a wrong one fails at its start with agy's reason.
 
 A new thread, or one started from a note, has no action and no labels. A thread started from a note gets the note's text as its first message. When nothing sets a value, no flag is passed and the agent uses its own default.
 
@@ -111,7 +113,17 @@ The row shows that choice until the agent's first turn. From then on it shows wh
 
 ### What a thread runs
 
-Every thread runs `claude` under `orchestrator host`, and the app follows the host's stream for the thread's state. `claude` must be on PATH: without it a thread does not start, with the error "claude is not installed: it is not on PATH", and the app shows a warning that names it until it is found. An app started from Finder gets a short PATH; when it lacks `tmux`, `gh` or `claude`, the app takes the PATH of the login shell.
+Every thread runs its agent, `claude` or `agy`, under `orchestrator host`, and the app follows the host's stream for the thread's state. The agent's command must be on PATH: without it a thread on that agent does not start, with an error such as "claude is not installed: install it or put it on PATH". While `claude`, the default agent, is missing, the app also shows a warning that names it. An app started from Finder gets a short PATH; when it lacks `tmux`, `gh` or `claude`, the app takes the PATH of the login shell.
+
+A thread on Antigravity needs `agy` on PATH, 1.5.26 or newer, and signed in. Without that its start fails and says what to do: install agy, run `agy update`, or run `agy login` in a terminal; orchestrator never signs in for you. What differs from a thread on Claude:
+
+- The app shows no tokens and no cost for it, and Fork, side chats, Edit from here and fast mode are off.
+- A Supervised thread asks for every command, since agy has no list of commands to allow; only `gh issue create`, `gh issue comment`, `gh issue edit` and, for a thread with a browser, `agent-browser`, each as one plain command with no shell syntax, and orchestrator's own tools run unasked. A change of access needs no restart, also to and from Full.
+- agy never asks for an edit in the thread's own temp folder (`TMPDIR`), so also a Read thread writes there.
+- Stop also ends what agy runs in the background in that thread, a server among it.
+- agy starts the MCP servers a repository names in `.agents/mcp_config.json` without asking.
+- agy reads `AGENTS.md` and `GEMINI.md`. In a project with neither, it gets the text of `CLAUDE.md` when the thread starts, at most 64 KB of it, and none when `CLAUDE.md` is a link out of the folder.
+- agy knows no slash command of Claude's: an action's `/work 12` reaches it as plain text, so give an action that runs on agy a command in words.
 
 ### Where a thread runs
 
@@ -167,6 +179,8 @@ A thread reaches the app through the tools of its orchestrator MCP server, not t
 | `refresh` | none | reloads the issues and the pull requests |
 | `browser` | `action` (`open`, `screenshot` or `close`), `url`, `front`, `caption`, `full` | opens `url` in the thread's browser window, raised in front with `front`, or a blank tab with no `url`; files a screenshot of it as media, the whole page with `full`; or closes the window. A call may take 75 s |
 
+agy ends a tool call after 3 minutes, so there `wait` answers before that, says that the thread still runs, and the agent calls it again.
+
 A Read thread runs every tool but `show`, `track` and `branch` without asking; for those three the owner gets an approval card. An orchestrator, which Home's Orchestrate mode or `new_thread` with `orchestrator` starts, runs Read and stays in plan mode, but `delegate`, `send`, `new_thread` and `issue` treat it as having its grant, the access picked in the composer or given to `new_thread`: its children get up to that access, and by default get it. The orchestration tools, `delegate`, `threads`, `read`, `send`, `wait` and `stop`, start and follow child threads; each tool's text is in `internal/prompts/tool-<name>.md`.
 
 ## Environment
@@ -182,4 +196,4 @@ A Read thread runs every tool but `show`, `track` and `branch` without asking; f
 | `GH_TOKEN`, `GITHUB_TOKEN` | the GitHub token to use; the app takes it out of its environment at the start, see [GitHub](#github) |
 | `ORCHESTRATOR_BROWSER_HEADLESS` | `1` starts the browser with no windows; for tests |
 | `ORCHESTRATOR_HTTP` | `127.0.0.1:PORT` serves the real front end over HTTP instead of opening the window, on a loopback address only and behind a token printed at start; for checks, see `docs/testing.md` |
-| `ORCHESTRATOR_THREAD`, `ORCHESTRATOR_CONTROL`, `ORCHESTRATOR_MCP_TOKEN`, `ORCHESTRATOR_PROJECT` | set by the app, never by you: a thread's processes get the first two (its id and the control socket's path), its tools' server also gets the token that names the thread, and a shell gets `ORCHESTRATOR_PROJECT`. Tests unset them, since a thread of a running app has them |
+| `ORCHESTRATOR_THREAD`, `ORCHESTRATOR_CONTROL`, `ORCHESTRATOR_MCP_TOKEN`, `ORCHESTRATOR_PROJECT` | set by the app, never by you: a thread's processes get the first two (its id and the control socket's path), its tools' server also gets the token that names the thread and, for an agent that ends a long tool call, that limit in `ORCHESTRATOR_TOOL_LIMIT`, and a shell gets `ORCHESTRATOR_PROJECT`. Tests unset them, since a thread of a running app has them |
