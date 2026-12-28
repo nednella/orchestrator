@@ -98,8 +98,9 @@ type Connection interface {
 	// RewindFiles puts the files the agent's turns edited since before the user message id back, or with dryRun only
 	// says what that would change. Files that cannot be put back are the answer's Reason, not an error.
 	RewindFiles(ctx context.Context, id string, dryRun bool) (FileChanges, error)
-	// RewindConversation takes the conversation back; done gets the text of the message it went back to before.
-	RewindConversation(r Rewind, done func(text string, err error)) error
+	// RewindConversation takes the conversation back. done gets the id of the conversation the agent goes on under, ""
+	// when it keeps its own. After an error the agent goes on as before.
+	RewindConversation(r Rewind, done func(conversation string, err error)) error
 	// Usage is the agent's own report of the plan's usage and limits.
 	Usage(ctx context.Context) (json.RawMessage, error)
 }
@@ -126,8 +127,13 @@ type Message struct {
 // Image is one picture of a message: its media type and its base64 data.
 type Image struct{ Mime, Data string }
 
-// Rewind names the user message a conversation goes back to before, and the latest one the host knows of.
-type Rewind struct{ Message, Latest string }
+// Rewind names the user message a conversation goes back to before, and the latest one the host knows of. Reply is the
+// uuid of the agent's last message before Message, "" for none, and Unanswered how many user messages between the two got
+// no reply.
+type Rewind struct {
+	Message, Latest, Reply string
+	Unanswered             int
+}
 
 // FileChanges is what a rewind of the files would change: the files, by absolute path, and the lines it would add and
 // take out. Reason says why the agent cannot rewind them, "" when it can.

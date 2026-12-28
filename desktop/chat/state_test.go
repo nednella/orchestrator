@@ -281,6 +281,8 @@ func TestStateEventForEachKind(t *testing.T) {
 		{"the exit", nil, chatlog.Event{Kind: chatlog.KindExit}, thread.Event{Name: "SessionEnd"}, true},
 		{"a failed exit", nil, chatlog.Event{Kind: chatlog.KindExit, Error: true}, thread.Event{Name: "SessionEnd"}, true},
 		{"the host's start", nil, chatlog.Event{Kind: chatlog.KindStart}, thread.Event{Name: "SessionStart"}, true},
+		{"a rewind into a new conversation", nil, chatlog.Event{Kind: chatlog.KindRewind, ID: "u1", Conversation: "c2"}, thread.Event{Name: thread.Init, Conversation: "c2"}, true},
+		{"a rewind in the same conversation", nil, chatlog.Event{Kind: chatlog.KindRewind, ID: "u1"}, thread.Event{}, false},
 		{"a delta", nil, chatlog.Event{Kind: chatlog.KindDelta, Text: "x"}, thread.Event{}, false},
 		{"a queued message", nil, chatlog.Event{Kind: chatlog.KindQueued, Text: "x"}, thread.Event{}, false},
 	} {

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 )
@@ -48,7 +49,7 @@ const (
 	// that it is done.
 	KindTaskEnd Kind = "task_end"
 	// KindRewind is Claude's conversation taken back to before the user's message ID: the chat drops that message and
-	// everything after it, up to the rewind.
+	// everything after it, up to the rewind. Conversation is the one the agent goes on under.
 	KindRewind Kind = "rewind"
 	KindExit   Kind = "exit"
 	// KindTasks is the whole list of the tasks Claude runs in the background, which Claude sends at each change: Input
@@ -133,6 +134,8 @@ type Event struct {
 	// claude's. ProviderLabel is that agent's name for the owner, so the chat can name an earlier run's agent.
 	Provider      string `json:"provider,omitempty"`
 	ProviderLabel string `json:"providerLabel,omitempty"`
+	// Conversation is a rewind's: the id of the new conversation the agent goes on under, "" when it keeps its own.
+	Conversation string `json:"conversation,omitempty"`
 	// Cut is set on a tool_use or tool_result that the app sent to the window with its text cut short; the log keeps the
 	// whole of it, and it is never written there.
 	Cut bool `json:"cut,omitempty"`
@@ -150,22 +153,41 @@ func (e Event) Persisted() bool {
 	return true
 }
 
-// PromptKinds are the kinds of event that Prompts folds in.
-var PromptKinds = []Kind{KindUser, KindUnsent, KindRewind}
+// ConversationKinds are the kinds of event that a Conversation folds in.
+var ConversationKinds = []Kind{KindUser, KindMessage, KindUnsent, KindRewind}
 
-// Prompts folds e into ids, the user's messages that Claude's conversation holds, oldest first. A message that only
-// denied a tool is not one of them, nor is one that a Claude that failed at its start never read; a rewind takes out
-// the message it names and every one after it.
-func Prompts(ids []string, e Event) []string {
+// Prompt is a message of the user's that the agent's conversation holds, with the words the owner typed as Text. Reply
+// is the uuid of the agent's last message before it, "" for none, and Unanswered how many of the user's messages came
+// after that reply and got none.
+type Prompt struct {
+	ID, Text, Reply string
+	Unanswered      int
+}
+
+// Conversation is what the agent's conversation holds, folded from the chat log. The zero value is an empty one.
+type Conversation struct {
+	// Prompts are the user's messages, oldest first. One that only denied a tool is not one of them, nor is one that an
+	// agent that failed at its start never read; a rewind takes out the message it names and every one after it.
+	Prompts    []Prompt
+	reply      string
+	unanswered int
+}
+
+func (c *Conversation) See(e Event) {
+	at := slices.IndexFunc(c.Prompts, func(p Prompt) bool { return p.ID == e.ID })
 	switch {
-	case e.Kind == KindUser && e.Parent == "" && e.ID != "":
-		return append(ids, e.ID)
-	case e.Kind == KindUnsent && e.Error:
-		return slices.DeleteFunc(ids, func(id string) bool { return id == e.ID })
-	case e.Kind == KindRewind:
-		if i := slices.Index(ids, e.ID); i >= 0 {
-			return ids[:i]
+	case e.Kind == KindUser && e.Agent == "":
+		if e.Parent == "" && e.ID != "" {
+			c.Prompts = append(c.Prompts, Prompt{e.ID, cmp.Or(e.Body, e.Text), c.reply, c.unanswered})
 		}
+		c.unanswered++
+	case e.Kind == KindMessage && e.Agent == "" && e.UUID != "":
+		c.reply, c.unanswered = e.UUID, 0
+	case e.Kind == KindUnsent && e.Error && at >= 0:
+		c.Prompts = slices.Delete(c.Prompts, at, at+1)
+		c.unanswered = max(0, c.unanswered-1)
+	case e.Kind == KindRewind && at >= 0:
+		c.reply, c.unanswered = c.Prompts[at].Reply, c.Prompts[at].Unanswered
+		c.Prompts = c.Prompts[:at]
 	}
-	return ids
 }

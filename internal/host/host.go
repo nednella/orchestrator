@@ -141,8 +141,8 @@ type host struct {
 	// plannedStop is why the app said it stops the host, chat.StopSettle or chat.StopRestart, "" until it says so; the
 	// exit is then logged as that stop, with stopText as its Text, and not as an error.
 	plannedStop, stopText string
-	// prompts are the user's messages that the agent's conversation holds, oldest first, as chat.Prompts folds the log.
-	prompts []string
+	// conversation is what the agent's conversation holds, as the log says.
+	conversation chat.Conversation
 	// rewinding is set while a rewind runs: the host then takes no message and no mode change.
 	rewinding bool
 	// planOnly keeps the agent in plan mode: Config.PlanOnly.
@@ -163,14 +163,14 @@ func Run(ctx context.Context, c Config) error {
 		log.Close()
 		return err
 	}
-	logged, err := chat.ReadLog(c.Log, 0, chat.PromptKinds...)
+	logged, err := chat.ReadLog(c.Log, 0, chat.ConversationKinds...)
 	if err != nil {
 		log.Close()
 		return err
 	}
-	var prompts []string
+	var conversation chat.Conversation
 	for _, e := range logged {
-		prompts = chat.Prompts(prompts, e)
+		conversation.See(e)
 	}
 	ln, err := listen(c.Socket)
 	if err != nil {
@@ -190,15 +190,13 @@ func Run(ctx context.Context, c Config) error {
 		subs:           map[*subscriber]struct{}{},
 		conns:          map[net.Conn]struct{}{},
 		queued:         map[string]message{},
-		prompts:        prompts,
+		conversation:   conversation,
 		planOnly:       c.PlanOnly,
 
 		subagentCalls: map[string]string{},
 	}
 	if c.Launch.Resume != "" && c.Agent.Capabilities().KeepsPrompt {
-		if told := toldMode(c.Log); told != "" {
-			h.noteAccess(told, chat.ModeOf(c.Launch.Access))
-		}
+		h.noteUntold(chat.ModeOf(c.Launch.Access))
 	}
 	defer h.shutdown(ln)
 
@@ -391,7 +389,7 @@ func (h *host) logLocked(e chat.Event) (chat.Event, error) {
 	if err != nil {
 		return chat.Event{}, err
 	}
-	h.prompts = chat.Prompts(h.prompts, e)
+	h.conversation.See(e)
 	h.approvals = chat.Waiting(h.approvals, e, &h.tasks)
 	if task, ok := h.tasks.See(e); ok && task.ReportedAlone(e) {
 		h.turnOpen = true
@@ -877,36 +875,59 @@ func (h *host) noteAccess(was, mode string) {
 	}
 }
 
-// toldMode is the mode the agent of the log at path knows of, "" when none is logged: the one its first run began in,
-// which its system prompt told, or the one the user's latest message found, which told it of every change before. A
+// noteUntold keeps the note of mode for an agent whose conversation knows of another one, and drops any other note.
+func (h *host) noteUntold(mode string) {
+	h.mu.Lock()
+	h.accessNote = ""
+	h.mu.Unlock()
+	if told := toldMode(h.logPath); told != "" {
+		h.noteAccess(told, mode)
+	}
+}
+
+// toldMode is the mode the agent of the log at path knows of, "" when none is logged: the one the user's latest message
+// found, which told it of every change before, or with no message the one the conversation's system prompt told. That is
+// the one the first run began in or, after a rewind to before the first message, the one the run of that rewind did. A
 // message sent before a run has its session comes before the run's mode in the log, and told that mode; a run that never
 // got its session logs none and told nothing.
 func toldMode(path string) string {
-	events, err := chat.ReadLog(path, 0, chat.KindStart, chat.KindMode, chat.KindUser)
+	events, err := chat.ReadLog(path, 0, chat.KindStart, chat.KindMode, chat.KindUser, chat.KindRewind)
 	if err != nil {
 		return ""
 	}
-	told, mode := "", ""
-	opening, early := false, false
+	type message struct{ id, mode string }
+	untold := func(m message) bool { return m.mode == "" }
+	var messages []message
+	prompt, began, mode := "", "", ""
 	for _, e := range events {
 		switch e.Kind {
 		case chat.KindStart:
-			opening, early = true, false
-		case chat.KindUser:
-			if opening {
-				early = true
-			} else {
-				told = mode
-			}
+			began, mode = "", ""
+			messages = slices.DeleteFunc(messages, untold)
 		case chat.KindMode:
 			mode = e.Text
-			if early || told == "" {
-				told = mode
+			began, prompt = cmp.Or(began, mode), cmp.Or(prompt, mode)
+			for i := range messages {
+				messages[i].mode = cmp.Or(messages[i].mode, mode)
 			}
-			opening, early = false, false
+		case chat.KindUser:
+			messages = append(messages, message{e.ID, mode})
+		case chat.KindRewind:
+			at := slices.IndexFunc(messages, func(m message) bool { return m.id == e.ID })
+			if at < 0 {
+				continue
+			}
+			if at == 0 {
+				prompt = began
+			}
+			messages = messages[:at]
 		}
 	}
-	return told
+	messages = slices.DeleteFunc(messages, untold)
+	if len(messages) == 0 {
+		return prompt
+	}
+	return messages[len(messages)-1].mode
 }
 
 // applyFlags asks the agent to merge settings into the ones it runs with. It uses them from its next turn, so a turn that
@@ -916,10 +937,13 @@ func (h *host) applyFlags(settings map[string]any) error {
 		return errors.New("the flags op needs settings")
 	}
 	h.mu.Lock()
-	holding := h.holding
+	holding, rewinding := h.holding, h.rewinding
 	h.mu.Unlock()
-	if holding {
+	switch {
+	case holding:
 		return errRestarting
+	case rewinding:
+		return errRewinding
 	}
 	ctx, cancel := h.waitForReply()
 	defer cancel()
@@ -950,7 +974,7 @@ func (h *host) rewindableLocked(id string) error {
 		return errRewinding
 	case h.busyLocked():
 		return agent.ErrEditDuringTurn
-	case !slices.Contains(h.prompts, id):
+	case !slices.ContainsFunc(h.conversation.Prompts, func(p chat.Prompt) bool { return p.ID == id }):
 		return fmt.Errorf("%s's conversation no longer holds this message", h.agent.Label())
 	}
 	return nil
@@ -1014,9 +1038,11 @@ func (h *host) rewind(id, within string) (string, error) {
 	h.inputMu.Lock()
 	h.mu.Lock()
 	err := h.rewindableLocked(id)
-	latest := ""
+	var to, latest chat.Prompt
 	if err == nil {
-		h.rewinding, latest = true, h.prompts[len(h.prompts)-1]
+		h.rewinding = true
+		prompts := h.conversation.Prompts
+		to, latest = prompts[slices.IndexFunc(prompts, func(p chat.Prompt) bool { return p.ID == id })], prompts[len(prompts)-1]
 	}
 	h.mu.Unlock()
 	h.inputMu.Unlock()
@@ -1030,20 +1056,23 @@ func (h *host) rewind(id, within string) (string, error) {
 		}
 	}
 	type answer struct {
-		text string
-		err  error
+		conversation string
+		err          error
 	}
 	got := make(chan answer, 1)
 	var a answer
-	a.err = h.conn.RewindConversation(agent.Rewind{Message: id, Latest: latest}, func(text string, err error) { got <- answer{text, err} })
-	if a.err == nil {
+	err = h.conn.RewindConversation(agent.Rewind{Message: id, Latest: latest.ID, Reply: to.Reply, Unanswered: to.Unanswered}, func(conversation string, err error) {
+		got <- answer{conversation, err}
+	})
+	if err == nil {
 		select {
 		case a = <-got:
+			err = a.err
 		case <-time.After(h.requestTimeout):
 			go func() {
 				defer h.rewound()
 				if a := <-got; a.err == nil {
-					h.logRewind(id)
+					h.logRewind(id, a.conversation)
 				}
 			}()
 			err := fmt.Errorf("%s has not answered yet; the chat updates when it does", h.agent.Label())
@@ -1055,24 +1084,32 @@ func (h *host) rewind(id, within string) (string, error) {
 	}
 	defer h.rewound()
 	switch {
-	case a.err != nil && within != "":
-		return "", fmt.Errorf("The files were put back, but the conversation was not: %w", a.err)
-	case a.err != nil:
-		return "", a.err
-	}
-	if err := h.logRewind(id); err != nil {
+	case err != nil && within != "":
+		return "", fmt.Errorf("The files were put back, but the conversation was not: %w", err)
+	case err != nil:
 		return "", err
 	}
-	return a.text, nil
+	if err := h.logRewind(id, a.conversation); err != nil {
+		return "", err
+	}
+	return to.Text, nil
 }
 
-// logRewind logs that the agent's conversation went back to before the user message id.
-func (h *host) logRewind(id string) error {
-	_, err := h.publish(chat.Event{Kind: chat.KindRewind, ID: id})
+// logRewind logs that the agent's conversation went back to before the user message id, and goes on as conversation when
+// that is set.
+func (h *host) logRewind(id, conversation string) error {
+	_, err := h.publish(chat.Event{Kind: chat.KindRewind, ID: id, Conversation: conversation})
 	if err != nil {
 		fmt.Fprintf(h.echo, "host: logging the rewind to %s: %v\n", id, err)
+		return err
 	}
-	return err
+	if h.agent.Capabilities().KeepsPrompt {
+		h.mu.Lock()
+		mode := h.mode
+		h.mu.Unlock()
+		h.noteUntold(mode)
+	}
+	return nil
 }
 
 // rewound ends the rewind: the host takes messages again.
