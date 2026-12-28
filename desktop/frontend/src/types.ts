@@ -537,7 +537,12 @@ export type ChatEvent = {
   // older log, where it is Claude.
   provider?: string
   providerLabel?: string
-  // cwd, origin and model are an init's: the folder Claude works in, the folder it started in and the model it runs.
+  // fresh is set on a start that begins a new conversation, as after a change of the thread's agent, and copied on one a
+  // fork has from its source.
+  fresh?: boolean
+  copied?: boolean
+  // cwd, origin and model are an init's: the folder Claude works in, the folder it started in and the model it runs. A
+  // start has the model too when the owner changed the thread to it.
   cwd?: string
   origin?: string
   model?: string

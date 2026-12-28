@@ -1,3 +1,4 @@
+import { began } from './chatTimeline.ts'
 import type { Command } from './chatTimeline'
 import type { ChatEvent, Thread, State } from './types'
 
@@ -19,10 +20,10 @@ export function sideChatQuestion(text: string): string | null {
   return match ? (match[2] ?? '').trim() : null
 }
 
-// ownStart is where a side chat's own chat starts in its events: at its host's first start, since the chat it was
+// ownStart is where a side chat's own chat starts in its events: at its own host's first start, since the chat it was
 // forked with is its thread's. Before that start all of them are the thread's.
 export function ownStart(events: ChatEvent[]): number {
-  const at = events.findIndex((e) => e.kind === 'start')
+  const at = events.findIndex((e) => e.kind === 'start' && !e.copied)
   return at < 0 ? events.length : at
 }
 
@@ -53,7 +54,7 @@ export function sideChatReason(s: Thread | undefined, events?: ChatEvent[]): str
   if (s.parent) return 'Subagent threads cannot start side chats.'
   if (!s.capabilities.fork) return `${s.providerLabel} cannot start side chats.`
   if (!events) return ''
-  const reply = forkableReply(events)
+  const reply = forkableReply(events.slice(began(events, s.provider)))
   if (reply === 'compacted') return "This thread's last reply is from before its chat was compacted. Side chats start after its next reply."
   return reply === 'none' ? 'Side chats start after the first message.' : ''
 }

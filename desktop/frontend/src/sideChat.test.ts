@@ -9,7 +9,7 @@ const log = (...drafts: Draft[]): ChatEvent[] => drafts.map((d, i) => ({ at: (i 
 const user = (id: string, text = 'ask'): Draft => ({ kind: 'user', id, text })
 const reply = (uuid: string, agent?: string): Draft => ({ kind: 'message', id: `msg-${uuid}`, uuid, text: 'answer', ...(agent ? { agent } : {}) })
 const end: Draft = { kind: 'turn_end' }
-const thread = (over: Partial<Thread> = {}) => ({ id: 'shop/abcd2345', parent: '', side: false, providerLabel: 'Claude', capabilities: { fork: true }, ...over }) as Thread
+const thread = (over: Partial<Thread> = {}) => ({ id: 'shop/abcd2345', parent: '', side: false, provider: 'claude', providerLabel: 'Claude', capabilities: { fork: true }, ...over }) as Thread
 
 test('/side and /btw take the rest of the message as the question', () => {
   assert.equal(sideChatQuestion('/side why is the cart slow?'), 'why is the cart slow?')
@@ -28,6 +28,13 @@ test('the slash menu shows why a side chat cannot start in place of what the com
     sideChatCommands('Side chats start after the first message.').map((c) => c.description),
     ['Side chats start after the first message.', 'Side chats start after the first message.'],
   )
+})
+
+test('no side chat starts from a reply of the agent before', () => {
+  const changed = [user('u1'), reply('r1'), end, { kind: 'start', provider: 'other', fresh: true } as Draft]
+  const other = thread({ provider: 'other', providerLabel: 'Other' })
+  assert.equal(sideChatReason(other, log(...changed)), 'Side chats start after the first message.')
+  assert.equal(sideChatReason(other, log(...changed, user('u2'), reply('r2'), end)), '')
 })
 
 test('a side chat starts from a finished reply of the thread', () => {
@@ -53,6 +60,7 @@ test("a side chat's own chat starts at its host's first start", () => {
   const started = log(user('u1'), reply('r1'), end, { kind: 'start' }, { kind: 'commands' })
   assert.equal(ownStart(started), 3)
   assert.equal(sideChatAsked(started), false)
+  assert.equal(ownStart(log({ kind: 'start', copied: true }, user('u1'), { kind: 'start', copied: true }, { kind: 'start' })), 3, "a start of its thread's is not its own")
   assert.equal(sideChatAsked(log(user('u1'), reply('r1'), end, { kind: 'start' }, user('u2'))), true)
   assert.equal(sideChatAsked(log({ kind: 'start' }, { kind: 'user', id: 'u2', text: 'deny', parent: 'req-1' })), false, 'the reason of a denial is no message of its own')
 })

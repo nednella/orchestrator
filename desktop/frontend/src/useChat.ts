@@ -48,7 +48,7 @@ function later(run: () => void): () => void {
 // from. state is the thread's row state: a settled thread that wakes is watched again. A side chat's timeline leaves
 // out the chat it was forked with, which is its thread's. A thread that starts has no host to watch yet: it is watched
 // once starting ends.
-export function useChat({ id, state, providerLabel }: Pick<Thread, 'id' | 'state' | 'providerLabel'>, side = false, starting = false): { timeline: Timeline; events: ChatEvent[]; loading: boolean; error: string } {
+export function useChat({ id, state, provider, providerLabel }: Pick<Thread, 'id' | 'state' | 'provider' | 'providerLabel'>, side = false, starting = false): { timeline: Timeline; events: ChatEvent[]; loading: boolean; error: string } {
   const [view, setView] = useState(() => startOf(id))
   const latest = useLatestOrchestrator()
   const seen = useRef<{ id: string; state: State }>({ id, state })
@@ -61,7 +61,7 @@ export function useChat({ id, state, providerLabel }: Pick<Thread, 'id' | 'state
   const shown = view.id === id ? view : startOf(id)
   const { events, live, thinking } = shown.state
   // A streamed delta logs nothing, so the logged part is built again only when an event is logged.
-  const logged = useMemo(() => loggedTimeline(side ? events.slice(ownStart(events)) : events, providerLabel), [events, side, providerLabel])
+  const logged = useMemo(() => loggedTimeline(side ? events.slice(ownStart(events)) : events, { provider, providerLabel }), [events, side, provider, providerLabel])
   const timeline = useMemo(() => liveTimeline(logged, live, id, thinking), [logged, live, id, thinking])
 
   useEffect(() => {

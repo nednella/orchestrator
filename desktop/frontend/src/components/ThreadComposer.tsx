@@ -3,7 +3,7 @@ import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'r
 import type { Ref, RefObject } from 'react'
 import { useOrchestrator, useOrchestratorSelector } from '../OrchestratorContext'
 import type { ThreadDraft } from '../OrchestratorContext'
-import { ORCHESTRATOR_ACCESS, accessDisabled } from '../access'
+import { ORCHESTRATOR_ACCESS, changeDisabled } from '../access'
 import { api } from '../api'
 import { authCommand, authCommands } from '../auth'
 import { composerAction, replyLabel, replyPrefix, sendText, unseenDrafts } from '../chatComposer'
@@ -11,8 +11,10 @@ import type { ComposerAction, EscapeAction } from '../chatComposer'
 import type { Timeline } from '../chatTimeline'
 import { EMPTY_DRAFT, appendText, draftOf, fromMarkdown } from '../composerMarkdown'
 import { pickCursor, pickListKey } from '../composerPick'
+import { askConfirm } from '../confirm'
 import { fastCommand, fastCommands, fastModeNote } from '../fastMode'
-import { agentNamed, modelAlias, modelName, supportsFast } from '../model'
+import { agentNamed, agentOf, modelAlias, modelName, supportsFast } from '../model'
+import { changeAgentRequest } from '../modelChange'
 import { openSignIn } from '../signInOpen'
 import { signOut } from '../signOut'
 import { sideChatCommands, sideChatQuestion, sideChatReason } from '../sideChat'
@@ -137,12 +139,23 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
   const action = composerAction(timeline, empty, asking !== undefined)
   // A message typed while a descendant's question waits goes to that descendant, and the composer names it.
   const to = asking !== undefined && timeline.pending === null ? asking : null
-  const agent = useOrchestratorSelector((a) => agentNamed(a.agents, thread.provider))
+  const agents = useOrchestratorSelector((a) => a.agents)
+  const agent = agentNamed(agents, thread.provider)
   const hasFast = capabilities.fastMode && supportsFast(agent, thread.model)
   const fastNote = fastModeNote(events, thread.fast && hasFast)
 
   // fast is the mode as the app sets it, so /fast reads it from the row.
   const setFast = (on: boolean) => report(() => api.setFast(id, on))
+
+  const shownModel = modelAlias(agent, thread.model)
+  const setModel = (model: string) =>
+    report(async () => {
+      if (model === shownModel) return
+      const next = agentOf(agents, model)
+      if (next && next.provider !== thread.provider && !(await askConfirm(changeAgentRequest(thread.providerLabel, next, model))).ok) return
+      await api.setModel(id, model)
+    })
+  const busy = [timeline.turnOpen, timeline.pending !== null, timeline.agentsRunning] as const
 
   // /fast sets fast mode through the app and goes to no one else: Claude refuses to turn it on for a host like this one.
   const sendFast = (on: boolean) => {
@@ -300,12 +313,15 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
       right={
         <ComposerModelChip
           agent={thread}
-          model={modelAlias(agent, thread.model)}
+          model={shownModel}
           effort={thread.effort}
           fast={thread.fast}
           access={thread.grant || thread.access}
-          accessOff={thread.grant ? ORCHESTRATOR_ACCESS : accessDisabled(timeline.turnOpen, timeline.pending !== null, timeline.agentsRunning)}
+          accessOff={thread.grant ? ORCHESTRATOR_ACCESS : changeDisabled('access', ...busy)}
+          modelOff={changeDisabled('the model', ...busy)}
+          keepsAgent={embedded}
           grants={thread.grant !== ''}
+          onModel={setModel}
           onEffort={(effort) => report(() => api.setEffort(id, effort))}
           onFast={capabilities.fastMode ? setFast : undefined}
           onAccess={(next) => report(() => setAccess(id, next))}

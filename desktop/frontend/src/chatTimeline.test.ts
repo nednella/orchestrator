@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { EMPTY_CHAT, mergeEvents } from './chatEvents.ts'
-import { agentList, approvalKind, buildTimeline, evidenceOf, liveTimeline, loggedTimeline } from './chatTimeline.ts'
+import { agentList, approvalKind, began, buildTimeline, evidenceOf, liveTimeline, loggedTimeline } from './chatTimeline.ts'
 import type { TimelineItem } from './chatTimeline.ts'
 import type { ChatEvent } from './types.ts'
 
@@ -289,7 +289,7 @@ test('interrupt gives Stopped', () => {
 })
 
 test('an exit names the agent its run started, and the agent of the thread before any start', () => {
-  const texts = (agentLabel: string, ...events: Draft[]) => only(loggedTimeline(log(...events), agentLabel).items, 'notice').map((n) => n.text)
+  const texts = (providerLabel: string, ...events: Draft[]) => only(loggedTimeline(log(...events), { provider: 'other', providerLabel }).items, 'notice').map((n) => n.text)
   const exit: Draft = { kind: 'exit', error: true }
   assert.deepEqual(texts('Other', { kind: 'start', provider: 'claude', providerLabel: 'Claude' }, exit, { kind: 'start', provider: 'other', providerLabel: 'Other' }, exit), ['Claude stopped', 'Other stopped'])
   assert.deepEqual(texts('Other', { kind: 'start' }, exit), ['Claude stopped'], 'a log from before a start named its agent')
@@ -844,6 +844,54 @@ test('a rewind drops its message and everything after it, up to the rewind', () 
   assert.equal(t.turnOpen, false)
   assert.deepEqual(kinds(buildTimeline(log(user('u1', 'First'), turnEnd(), { kind: 'rewind', id: 'u1' }), {}).items), [], 'a rewind to the first message leaves nothing')
   assert.deepEqual(kinds(buildTimeline(log(user('u1', 'First'), turnEnd(), { kind: 'rewind', id: 'u9' }), {}).items), ['user', 'work'], 'a rewind to a message the chat does not show drops nothing')
+})
+
+const claudeRun = (over: Partial<Draft> = {}): Draft => ({ kind: 'start', provider: 'claude', providerLabel: 'Claude', ...over })
+const otherRun = (over: Partial<Draft> = {}): Draft => ({ kind: 'start', provider: 'other', providerLabel: 'Other', ...over })
+const restartExit: Draft = { kind: 'exit', stop: 'restart' }
+const onOther = { provider: 'other', providerLabel: 'Other' }
+const onClaude = { provider: 'claude', providerLabel: 'Claude' }
+const answered = (id: string, uuid: string): Draft[] => [user(id, 'Ask'), { kind: 'message', id: `msg_${uuid}`, uuid, text: 'Answer.' }, turnEnd()]
+
+test('a change of the model is one line that names the agent and the model', () => {
+  const t = loggedTimeline(log(claudeRun(), ...answered('u1', 'r1'), restartExit, otherRun({ fresh: true, model: 'other/one' }), ...answered('u2', 'r2')), onOther)
+  assert.deepEqual(kinds(t.items), ['user', 'work', 'reply', 'nowOn', 'user', 'work', 'reply'])
+  assert.deepEqual(only(t.items, 'nowOn')[0], { kind: 'nowOn', key: 'now-on-6', at: 6000, provider: 'other', providerLabel: 'Other', model: 'other/one' })
+})
+
+test('a change whose agent did not start leaves its reason and no line', () => {
+  const failed = [claudeRun(), ...answered('u1', 'r1'), restartExit, otherRun({ fresh: true, model: 'other/one' })]
+  const asleep: Draft = { kind: 'exit', stop: 'settle' }
+  const refused: Draft = { kind: 'exit', error: true, text: 'Other is not signed in' }
+  const shown = (agent: typeof onOther, ...events: Draft[]) => loggedTimeline(log(...failed, ...events), agent).items.slice(3).map((i) => (i.kind === 'notice' ? i.text : i.kind))
+  assert.deepEqual(shown(onClaude, refused, claudeRun()), ['Other is not signed in'])
+  assert.deepEqual(shown(onClaude, refused), ['Other is not signed in'], 'a thread that slept sleeps on')
+  assert.deepEqual(shown(onClaude, asleep, claudeRun()), ['Asleep'], 'one the app stopped')
+  assert.deepEqual(shown(onClaude, asleep), ['Asleep'])
+  assert.deepEqual(shown(onOther, asleep, otherRun({ fresh: true })), ['nowOn', 'Asleep'], 'a sleep before its first message')
+  assert.deepEqual(shown(onOther, { kind: 'init', id: 'c2' }, { kind: 'exit', error: true }), ['nowOn', 'Other stopped'], 'a crash once it ran')
+  assert.deepEqual(shown(onOther, refused, claudeRun(), restartExit, otherRun({ fresh: true, model: 'other/two' })), ['Other is not signed in', 'nowOn'])
+})
+
+test('no fork and no edit reaches a message from before the change of the agent', () => {
+  const changed = log(claudeRun(), ...answered('u1', 'r1'), restartExit, otherRun({ fresh: true, model: 'other/one' }), ...answered('u2', 'r2'), ...answered('u3', 'r3'))
+  const ids = (events: ChatEvent[], agent: typeof onOther) => loggedTimeline(events, agent).items.flatMap((i) => (i.kind === 'user' ? [[i.uuid, i.forkAt]] : i.kind === 'reply' ? [[i.uuid]] : []))
+  assert.equal(began(changed, 'other'), 5)
+  assert.deepEqual(ids(changed, onOther), [['', ''], [''], ['u2', ''], ['r2'], ['u3', 'r2'], ['r3']])
+  const failed = log(claudeRun(), ...answered('u1', 'r1'), restartExit, otherRun({ fresh: true, model: 'other/one' }), { kind: 'exit', error: true }, claudeRun(), ...answered('u2', 'r2'))
+  assert.equal(began(failed, 'claude'), 0, 'a change that failed leaves the conversation it had')
+  assert.deepEqual(ids(failed, onClaude), [['u1', ''], ['r1'], ['u2', 'r1'], ['r2']])
+})
+
+test('an edit from before the change of the agent stays taken back', () => {
+  const events = log(claudeRun(), ...answered('u1', 'r1'), ...answered('u2', 'r2'), { kind: 'rewind', id: 'u2' }, restartExit, otherRun({ fresh: true, model: 'other/one' }))
+  assert.deepEqual(kinds(loggedTimeline(events, onOther).items), ['user', 'work', 'reply', 'nowOn'])
+})
+
+test('a new agent starts with no commands of the one before', () => {
+  const list: Draft = { kind: 'commands', input: [{ name: 'review', description: '', argumentHint: '' }] }
+  assert.equal(loggedTimeline(log(claudeRun(), list, restartExit, claudeRun({ model: 'haiku' })), onClaude).commands.length, 1)
+  assert.equal(loggedTimeline(log(claudeRun(), list, restartExit, otherRun({ fresh: true, model: 'other/one' })), onOther).commands.length, 0)
 })
 
 test('only a message Claude holds as sent can be rewound to', () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ACCESS_LABEL, ACCESS_NAME, accessDisabled, accessHint, newThreadAccess, showsAccessIcon } from './access.ts'
+import { ACCESS_LABEL, ACCESS_NAME, accessHint, changeDisabled, newThreadAccess, showsAccessIcon } from './access.ts'
 
 test('labels', () => {
   assert.deepEqual(ACCESS_LABEL, { read: 'Read', supervised: 'Write · Supervised', full: 'Write · Full access' })
@@ -28,10 +28,11 @@ test('an icon when the access differs from the default', () => {
   assert.equal(showsAccessIcon('supervised', 'full'), true)
 })
 
-test('accessDisabled during a turn and an approval', () => {
-  assert.equal(accessDisabled(false, false), '')
-  assert.equal(accessDisabled(true, false), 'Change access when the turn ends')
-  assert.equal(accessDisabled(false, true), 'Change access when the turn ends')
-  assert.equal(accessDisabled(true, true), 'Change access when the turn ends')
-  assert.equal(accessDisabled(false, false, true), 'Change access when the subagents end', 'a change restarts Claude, which stops them')
+test('changeDisabled during a turn and an approval', () => {
+  assert.equal(changeDisabled('access', false, false), '')
+  assert.equal(changeDisabled('access', true, false), 'Change access when the turn ends')
+  assert.equal(changeDisabled('access', false, true), 'Change access when the turn ends')
+  assert.equal(changeDisabled('access', true, true), 'Change access when the turn ends')
+  assert.equal(changeDisabled('access', false, false, true), 'Change access when the subagents end', 'a change restarts Claude, which stops them')
+  assert.equal(changeDisabled('the model', true, false), 'Change the model when the turn ends')
 })

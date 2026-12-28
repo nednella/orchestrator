@@ -40,9 +40,9 @@ export function accessHint(access: Access, agentLabel: string): string {
 // ORCHESTRATOR_ACCESS is why an orchestrator's access never changes.
 export const ORCHESTRATOR_ACCESS = 'An orchestrator stays Read, and its children’s access is set when it starts'
 
-// accessDisabled is why a thread's access cannot change now, "" when it can: a turn keeps the access it started with,
+// changeDisabled is why a thread's access or model cannot change now, "" when it can: a turn keeps what it started with,
 // and a change may restart the agent, which would stop the subagents that run.
-export function accessDisabled(turnOpen: boolean, pending: boolean, agentsRunning = false): string {
-  if (turnOpen || pending) return 'Change access when the turn ends'
-  return agentsRunning ? 'Change access when the subagents end' : ''
+export function changeDisabled(what: 'access' | 'the model', turnOpen: boolean, pending: boolean, agentsRunning = false): string {
+  if (turnOpen || pending) return `Change ${what} when the turn ends`
+  return agentsRunning ? `Change ${what} when the subagents end` : ''
 }

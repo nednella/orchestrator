@@ -1,5 +1,5 @@
 import { thoughtLine } from './chatThought.ts'
-import type { Access, ChatEvent, Pending } from './types'
+import type { Access, ChatEvent, Pending, ThreadAgent } from './types'
 
 // Command is one slash command, as Claude lists them in a commands event.
 export type Command = { name: string; description: string; argumentHint: string; builtin?: boolean; aliases?: string[] }
@@ -61,6 +61,8 @@ export type TimelineItem =
   | { kind: 'notice'; key: string; at: number; text: string; error: boolean }
   // restart is the thread starting again with a new access, which the owner asked for.
   | { kind: 'restart'; key: string; at: number; access: Access }
+  // nowOn is a change of the thread's model, which the owner asked for, with the agent that runs it.
+  | { kind: 'nowOn'; key: string; at: number; provider: string; providerLabel: string; model: string }
   | AgentItem
   | ChildItem
   | MediaItem
@@ -82,6 +84,7 @@ export type Timeline = { items: TimelineItem[]; queued: QueuedMessage[]; turnOpe
 
 type Notice = Extract<TimelineItem, { kind: 'notice' }>
 type Restart = Extract<TimelineItem, { kind: 'restart' }>
+type NowOn = Extract<TimelineItem, { kind: 'nowOn' }>
 type ApprovalItem = Extract<TimelineItem, { kind: 'approval' }>
 type AskItem = Extract<TimelineItem, { kind: 'question' | 'plan' }>
 type Reply = { kind: 'reply'; key: string; at: number; id: string; uuid: string; blocks: string[]; apiError?: string }
@@ -188,10 +191,14 @@ export function buildTimeline(events: ChatEvent[], live: Record<string, string>,
   return liveTimeline(loggedTimeline(events), live, thread, thinking)
 }
 
-// loggedTimeline builds the logged part. agentLabel names the thread's agent, which ran what comes before the first
-// start: a fork's chat has none of its source's.
-export function loggedTimeline(events: ChatEvent[], agentLabel = 'Claude'): LoggedTimeline {
-  let runLabel = agentLabel
+// began is where the conversation of the thread's agent begins in its events: at the latest fresh start of that agent, so
+// that a change to another agent that failed does not count, and at 0 in a thread that never changed its agent.
+export const began = (events: ChatEvent[], provider: string): number => Math.max(events.findLastIndex((e) => e.kind === 'start' && e.fresh === true && e.provider === provider), 0)
+
+// loggedTimeline builds the logged part. agent is the thread's, which ran what comes before the first start: a fork's
+// chat may have none of its source's.
+export function loggedTimeline(events: ChatEvent[], agent: Pick<ThreadAgent, 'provider' | 'providerLabel'> = { provider: '', providerLabel: 'Claude' }): LoggedTimeline {
+  let runLabel = agent.providerLabel
   const items: TimelineItem[] = []
   const calls = new Map<string, ToolCall>()
   const asks = new Map<string, AskItem>()
@@ -222,9 +229,12 @@ export function loggedTimeline(events: ChatEvent[], agentLabel = 'Claude'): Logg
   const taskOf = (e: ChatEvent) => tasks.findIndex((t) => (t.call !== '' && t.call === e.parent) || (!!e.id && t.id === e.id))
   const working = () => tasks.some((t) => t.works)
   let held: number | null = null
-  // Claude resumes a compacted conversation from its last compaction and cannot find a message before it, so no fork
-  // ends at one.
-  const compacted = events.findLastIndex((e) => e.kind === 'compact')
+  // Claude resumes a compacted conversation from its last compaction and cannot find a message before it, and an agent
+  // holds none from before the thread changed to it, so no fork ends at one.
+  const lost = Math.max(events.findLastIndex((e) => e.kind === 'compact'), began(events, agent.provider) - 1)
+  const denials = new Set<string>()
+  // The latest change of the model, until its run answers: one that never does did not start.
+  let change: NowOn | null = null
 
   const open = (e: ChatEvent): Turn => {
     held = null
@@ -319,6 +329,12 @@ export function loggedTimeline(events: ChatEvent[], agentLabel = 'Claude'): Logg
     asked.push(a)
   }
 
+  // unchange takes back the change of the model whose run did not start.
+  const unchange = () => {
+    if (change) items.splice(items.indexOf(change), 1)
+    change = null
+  }
+
   events.forEach((e, i) => {
     // A log from before the host named the subagent that asks names only the call.
     const asker = e.kind === 'approval' ? e.agent || agentOfCall.get(e.parent ?? '') : undefined
@@ -342,7 +358,9 @@ export function loggedTimeline(events: ChatEvent[], agentLabel = 'Claude'): Logg
         if (e.id) queued.delete(e.id)
         if (e.id) sending.delete(e.id)
         const forkAt = items.findLast((i): i is ReplyItem => i.kind === 'reply')?.uuid ?? ''
-        const uuid = e.parent || i <= compacted ? '' : (e.id ?? '')
+        const uuid = e.parent || i <= lost ? '' : (e.id ?? '')
+        if (e.parent && e.id) denials.add(e.id)
+        change = null
         items.push(messageItem(e, uuid, forkAt))
         if (!e.agent || running) open(e).approvals.push(...left)
         return
@@ -366,7 +384,7 @@ export function loggedTimeline(events: ChatEvent[], agentLabel = 'Claude'): Logg
       case 'message': {
         const t = open(e)
         const id = e.id || `seq-${e.seq}`
-        const uuid = i > compacted ? (e.uuid ?? '') : ''
+        const uuid = i > lost ? (e.uuid ?? '') : ''
         const reply = t.parts.find((p): p is Reply => p.kind === 'reply' && p.id === id)
         if (reply) {
           reply.blocks.push(e.text ?? '')
@@ -522,6 +540,7 @@ export function loggedTimeline(events: ChatEvent[], agentLabel = 'Claude'): Logg
         return
       }
       case 'exit':
+        if (e.error) unchange()
         interrupted = false
         tasks.length = 0
         stopAgents(e.at)
@@ -541,19 +560,32 @@ export function loggedTimeline(events: ChatEvent[], agentLabel = 'Claude'): Logg
         expireDelegations()
         close(e.at, null, 'stopped')
         for (const [id, q] of sending) items.push(unsent(id, q.text, e.at))
+        // The thread went back to the agent it had.
+        if (change && !e.fresh && change.providerLabel !== runLabel) unchange()
+        if (e.fresh) commands = []
+        if (e.model) {
+          change = { kind: 'nowOn', key: `now-on-${e.seq}`, at: e.at, provider: e.provider ?? '', providerLabel: runLabel, model: e.model }
+          items.push(change)
+        }
+        return
+      case 'init':
+        change = null
         return
       case 'commands':
+        change = null
         commands = Array.isArray(e.input) ? e.input.filter((c): c is Command => typeof c?.name === 'string') : []
         return
       // Claude's conversation went back to before the message: it and everything after it are gone from the chat. A
       // rewind waits for the turn's end, so no turn is open.
       case 'rewind': {
-        const at = items.findIndex((item) => item.kind === 'user' && item.uuid !== '' && item.id === e.id)
+        const at = items.findIndex((item) => item.kind === 'user' && item.id === e.id && !denials.has(item.id))
         if (at >= 0) items.length = at
         return
       }
     }
   })
+
+  if ((change as NowOn | null)?.providerLabel !== agent.providerLabel) unchange()
 
   // A subagent's report is most often its last text, which then shows once.
   for (const a of agents.values()) {
@@ -629,8 +661,9 @@ const exitStatus = /^(exit status|signal:) /
 
 // exitItem is what the chat shows where a run of the agent ended: a quiet line for a settle or a restart the host made
 // itself, and the agent's own failure in red, with its reason when it gave one.
-function exitItem(e: ChatEvent, agentLabel: string): Notice | Restart {
-  if (e.stop === 'restart') return { kind: 'restart', key: `notice-${e.seq}`, at: e.at, access: e.text as Access }
+function exitItem(e: ChatEvent, agentLabel: string): Notice | Restart | null {
+  // A restart with no access is for a change of the model, which the next start says.
+  if (e.stop === 'restart') return !e.text ? null : { kind: 'restart', key: `notice-${e.seq}`, at: e.at, access: e.text as Access }
   if (e.stop === 'settle') return noticeOf(e, 'Asleep', e.error ?? false)
   return noticeOf(e, e.error && e.text && !exitStatus.test(e.text) ? e.text : `${agentLabel} stopped`, e.error ?? false)
 }

@@ -23,6 +23,7 @@ type Backend = {
   SetAccess(id: string, access: Access): Promise<void>
   SetFast(id: string, on: boolean): Promise<void>
   SetEffort(id: string, effort: string): Promise<void>
+  SetModel(id: string, model: string): Promise<void>
   OpenInEditor(id: string, path: string): Promise<void>
   OpenProjectInEditor(project: string, path: string): Promise<void>
   OpenFileInEditor(id: string, path: string, line: number): Promise<void>
@@ -165,7 +166,7 @@ declare global {
 // The Go side binds one service per package; window.go.<namespace>.Service.<Method>.
 const namespaces = {
   projects: ['Snapshot', 'SwitchProject', 'PickFolder', 'AddProjectDir', 'ForgetProject', 'NewProjectOptions', 'GitHubOwner', 'ListFolders', 'CreateProject', 'PublishProject', 'SetUpProject', 'SetProjectColor'],
-  threads: ['NewThread', 'NewOrchestrator', 'RetryThreadStart', 'CancelThreadStart', 'SettleThread', 'DeleteThread', 'DeletePlan', 'Servers', 'Changes', 'PullRequests', 'Viewer', 'StopServer', 'OpenServer', 'WakeThread', 'SetAccess', 'SetFast', 'SetEffort', 'OpenInEditor', 'OpenProjectInEditor', 'OpenFileInEditor', 'RevealInFinder', 'ForkThread', 'SideChatDelete', 'RenameThread', 'PinThread', 'UnpinThread', 'TypeInto', 'RefreshPRs', 'AckPR', 'Cleanup', 'Cleanups', 'ShellNew', 'ShellClose', 'Memory', 'DefaultModel', 'Agents', 'Models'],
+  threads: ['NewThread', 'NewOrchestrator', 'RetryThreadStart', 'CancelThreadStart', 'SettleThread', 'DeleteThread', 'DeletePlan', 'Servers', 'Changes', 'PullRequests', 'Viewer', 'StopServer', 'OpenServer', 'WakeThread', 'SetAccess', 'SetFast', 'SetEffort', 'SetModel', 'OpenInEditor', 'OpenProjectInEditor', 'OpenFileInEditor', 'RevealInFinder', 'ForkThread', 'SideChatDelete', 'RenameThread', 'PinThread', 'UnpinThread', 'TypeInto', 'RefreshPRs', 'AckPR', 'Cleanup', 'Cleanups', 'ShellNew', 'ShellClose', 'Memory', 'DefaultModel', 'Agents', 'Models'],
   chat: ['ChatHistory', 'ChatWatch', 'ChatUnwatch', 'ChatSend', 'SideChatStart', 'ChatInterrupt', 'ChatSendNow', 'ChatAnswer', 'ChatAnswerInput', 'ChatPending', 'ChatFiles', 'RewindFilesOffer', 'RewindPreview', 'RewindTo', 'RewindOff', 'ProjectFiles', 'ProjectCommands', 'ChatReadFile', 'ChatReadImage', 'ProjectReadFile', 'ChatReadOutside', 'ChatFileChips', 'ChatFileTree', 'ProjectFileTree', 'ChatFileDir', 'ProjectFileDir'],
   terminal: ['TermOpen', 'TermWrite', 'TermResize', 'TermClose'],
   issues: ['Issues', 'StartIssue', 'MoveIssue', 'UndoMove', 'IssueDetail'],
@@ -223,6 +224,7 @@ export const api = {
   setAccess: (id: string, access: Access) => backend.SetAccess(id, access),
   setFast: (id: string, on: boolean) => backend.SetFast(id, on),
   setEffort: (id: string, effort: string) => backend.SetEffort(id, effort),
+  setModel: (id: string, model: string) => backend.SetModel(id, model),
   // A path opens that markdown file in the thread's folder, '' the folder itself.
   openInEditor: (id: string, path: string) => backend.OpenInEditor(id, path),
   openProjectInEditor: (project: string, path: string) => backend.OpenProjectInEditor(project, path),

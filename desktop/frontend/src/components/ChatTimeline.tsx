@@ -24,6 +24,7 @@ import { ChatMediaViewer } from './ChatMediaViewer'
 import { ChatMessageActions } from './ChatMessageActions'
 import { ChatMinimap } from './ChatMinimap'
 import { ChatNotice } from './ChatNotice'
+import { ChatNowOn } from './ChatNowOn'
 import { ChatPlanCard } from './ChatPlanCard'
 import { ChatQuestionCard } from './ChatQuestionCard'
 import { ChatQuoteButton } from './ChatQuoteButton'
@@ -105,6 +106,8 @@ function rowOf(items: TimelineItem[], index: number, thread: string, folder: str
       const label: string | undefined = ACCESS_LABEL[item.access]
       return <ChatNotice text={label ? `Restarted with ${label}` : 'Restarted'} error={false} />
     }
+    case 'nowOn':
+      return <ChatNowOn provider={item.provider} providerLabel={item.providerLabel} model={item.model} />
     case 'work': {
       const work = <ChatWorkRow thread={thread} turn={item.key} steps={item.steps} startedAt={item.startedAt} endedAt={item.endedAt} folder={folder} />
       // The reply these tool rows follow shows its actions under them. A turn's fold follows no reply of its own turn.
