@@ -1,5 +1,6 @@
 import { Search } from 'lucide-react'
 import type { KeyboardEvent, RefObject } from 'react'
+import { JUMP_KEYS } from '../modelJump'
 import { FAVORITES } from '../modelMenu'
 import type { ModelTab } from '../modelMenu'
 import type { Model } from '../types'
@@ -71,7 +72,7 @@ export function ModelChoices({ tab, query, list, highlighted, selected, favorite
             selected={model.id === selected}
             favorite={favorites.includes(model.id)}
             starOnHover={tab === FAVORITES && query === ''}
-            jump={off ? null : i + 1}
+            jump={off || i >= JUMP_KEYS ? null : i + 1}
             off={off}
             onPick={() => onPick(model.id)}
             onStar={() => onStar(model.id)}

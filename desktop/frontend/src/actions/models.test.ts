@@ -16,3 +16,7 @@ test('each model has a number shortcut that picks it in the open menu and does n
   actions[0].run()
   assert.deepEqual(jumps, [2, 4])
 })
+
+test('a long list has shortcuts for its first nine models', () => {
+  assert.equal(modelActions([...MOCK_AGENTS, ...MOCK_AGENTS]).at(-1)?.shortcut?.key, '9')
+})
