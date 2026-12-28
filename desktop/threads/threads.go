@@ -1574,7 +1574,12 @@ func (s *Threads) follow(rec thread.Record, turnEnded, toolDone bool) {
 	// Each event moves the row's cost. The event log gets a turn's usage once the turn is over, and the
 	// first refresh's usage at once: it catches up on turns while the app was closed.
 	if turnEnded {
-		time.AfterFunc(s.stopSettle, func() { s.countUsage(rec.Thread, rec, true) })
+		time.AfterFunc(s.stopSettle, func() {
+			s.mu.Lock()
+			now := s.recordOf(rec.Thread) // the thread may have changed its agent since
+			s.mu.Unlock()
+			s.countUsage(rec.Thread, now, true)
+		})
 	} else {
 		go s.countUsage(rec.Thread, rec, !s.loaded)
 	}

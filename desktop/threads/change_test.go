@@ -592,7 +592,7 @@ func TestUsageGoesToTheAgentThatUsedIt(t *testing.T) {
 	wantAgent(t, h, s.ID, "agy", neon)
 
 	tell(t, h, s.ID, "two")
-	want = append(want, neon+"  100")
+	want = append(want, neon+" high 100")
 	check("after agy's turn")
 	h.App.Stop()
 	h = h.Restart(t)
