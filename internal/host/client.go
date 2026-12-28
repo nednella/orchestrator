@@ -56,6 +56,9 @@ var ErrApprovalWaits = &Refused{Reason: "this thread waits on an approval"}
 // runs again under a new host soon.
 var ErrRestarting = &Refused{Reason: "This thread is restarting"}
 
+// ErrRewinding is what an op returns while the host takes the conversation back to before a message.
+var ErrRewinding = &Refused{Reason: "This thread is rewinding"}
+
 // SendMessage gives m to Claude and returns the id the host logged it under. A host from before message ids sends the
 // text and drops the images, so a reply with no id is ErrTooOldForImages when m has images. A host from before From
 // sends the message as the owner's, also while an approval waits.
@@ -300,6 +303,9 @@ func dial(ctx context.Context, socket string, req request, timeout time.Duration
 	}
 	if rep.Restarting {
 		return fail(ErrRestarting)
+	}
+	if rep.Rewinding {
+		return fail(ErrRewinding)
 	}
 	if !rep.OK {
 		return fail(&Refused{Reason: rep.Error, Unsupported: rep.Unsupported})

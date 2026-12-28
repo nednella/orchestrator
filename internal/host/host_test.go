@@ -3275,7 +3275,7 @@ func TestMessageWaitsOutARewind(t *testing.T) {
 		done <- err
 	}()
 	eventually(t, "the conversation rewind", func() bool { return len(rewindRequests(t, h.stdin)) == 1 })
-	if _, err := SendMessage(ctxT(t), h.socket, Message{Text: "three"}); refusal(err) != "This thread is rewinding" {
+	if _, err := SendMessage(ctxT(t), h.socket, Message{Text: "three"}); !errors.Is(err, ErrRewinding) {
 		t.Errorf("send during the rewind: %v", err)
 	}
 	if idle, err := Hold(ctxT(t), h.socket); err != nil || idle {
@@ -3333,7 +3333,7 @@ func TestARewindClaudeConfirmsLateIsLogged(t *testing.T) {
 	if got := logged(t, h.log, chat.KindRewind); len(got) != 0 {
 		t.Fatalf("logged rewinds before Claude answered = %+v", got)
 	}
-	if _, err := SendMessage(ctxT(t), h.socket, Message{Text: "three"}); refusal(err) != "This thread is rewinding" {
+	if _, err := SendMessage(ctxT(t), h.socket, Message{Text: "three"}); !errors.Is(err, ErrRewinding) {
 		t.Errorf("send while Claude has not answered: %v", err)
 	}
 	waitKind(t, events, chat.KindRewind)

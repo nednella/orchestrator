@@ -311,6 +311,46 @@ func waitingWithHeldReview(t *testing.T, h *apptest.Harness) threads.Thread {
 	return s
 }
 
+func TestMessagesThatComeDuringAnEditWaitForItsEnd(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	repoFixture(t, h)
+	s := startIssueThread(h, t, 12)
+	h.GH.SetPR(prJSON("OPEN", false, "[]", 0, 0))
+	h.RefreshPRs()
+	sent, err := h.ChatSend(s.ID, "one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ends := func() int { return turnEnds(h, s.ID) }
+	eventually(t, "the turn's end", func() bool { return ends() > 0 && stateOf(h, s.ID) == "idle" })
+
+	h.RewindAs(t, s.ID, "slow")
+	edited := make(chan error, 1)
+	go func() {
+		_, err := h.RewindTo(s.ID, sent.ID, false)
+		edited <- err
+	}()
+	eventually(t, "the edit", func() bool { return strings.Contains(strings.Join(h.Stdin(t, s.ID), ""), "rewind_conversation") })
+	if msg, err := h.Threads().Tell(s.ID, threads.Told{Text: "a told message"}); err != nil || msg != "" {
+		t.Errorf("Tell = %q, %v; want the message held", msg, err)
+	}
+	h.GH.SetPR(prJSON("OPEN", false, "[]", 1, 0))
+	h.RefreshPRs()
+	time.Sleep(500 * time.Millisecond) // the app offers both to the host meanwhile
+	if got := sentTo(t, h, s.ID); strings.Contains(got, "a told message") || strings.Contains(got, "new comment") {
+		t.Fatal("claude got a message during the edit")
+	}
+	h.RewindAs(t, s.ID, "")
+	if err := <-edited; err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "both messages after the edit", func() bool {
+		got := sentTo(t, h, s.ID)
+		return strings.Count(got, "a told message") == 1 && strings.Count(got, "new comment") == 1
+	})
+}
+
 func TestEveryHeldPromptIsSent(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
