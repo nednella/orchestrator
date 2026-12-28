@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/nednella/orchestrator/internal/chat"
+	"github.com/nednella/orchestrator/internal/usage"
 )
 
 // update is a session/update: a piece of a reply, a tool call or its progress, or news of the session.
@@ -20,6 +21,11 @@ type update struct {
 			Hint string `json:"hint"`
 		} `json:"input"`
 	} `json:"availableCommands"`
+	Meta struct {
+		Antigravity struct {
+			Used *turnUsage `json:"turnUsage"`
+		} `json:"antigravity"`
+	} `json:"_meta"`
 	toolCall
 }
 
@@ -39,6 +45,9 @@ func (c *connection) update(params json.RawMessage) {
 	case "tool_call", "tool_call_update":
 		c.progress(u.toolCall)
 	case "usage_update":
+		if used := u.Meta.Antigravity.Used; used != nil {
+			c.used(*used)
+		}
 		c.closeText()
 		c.rest(true)
 		return
@@ -57,6 +66,28 @@ func (c *connection) update(params json.RawMessage) {
 	}
 	c.rest(false)
 	c.flush()
+}
+
+// turnUsage is what agy used so far for the oldest open prompt, after each of its model calls. agy tells nothing of what
+// its subagents use, nor of a turn it starts itself.
+type turnUsage struct {
+	Input      int64 `json:"inputTokens"`
+	Output     int64 `json:"outputTokens"` // thinking included
+	CacheRead  int64 `json:"cachedReadTokens"`
+	CacheWrite int64 `json:"cachedWriteTokens"`
+	Thinking   int64 `json:"thoughtTokens"`
+}
+
+// used tells of the tokens agy used since it last said. The plan pays for them, so they have no price.
+func (c *connection) used(u turnUsage) {
+	total := usage.Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, Thinking: u.Thinking}
+	total.Unpriced = total.Total()
+	call := total.Sub(c.spent)
+	if call.Total() <= 0 {
+		return
+	}
+	c.spent = total
+	c.host.Event(chat.Event{Kind: chat.KindUsage, Model: modelPrefix + c.model, Input: encode(call)})
 }
 
 // text is a block of a reply or of thinking that agy still writes. It is shown once it holds more than white space.

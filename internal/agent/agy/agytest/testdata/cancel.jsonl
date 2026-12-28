@@ -1,15 +1,15 @@
 {"dir":"out","msg":{"id":4,"method":"session/prompt","params":{"prompt":[{"type":"text","text":"Run exactly this shell command once, then reply \"done\": touch held.txt"}]}}}
 {"dir":"in","msg":{"method":"session/update","params":{"update":{"sessionUpdate":"usage_update","used":0,"size":1048576}}}}
-{"dir":"in","msg":{"method":"session/update","params":{"update":{"sessionUpdate":"usage_update","used":13040,"size":1048576}}}}
+{"dir":"in","msg":{"method":"session/update","params":{"update":{"sessionUpdate":"usage_update","used":13040,"size":1048576,"_meta":{"antigravity":{"turnUsage":{"inputTokens":12969,"outputTokens":71,"cachedReadTokens":0,"cachedWriteTokens":0,"thoughtTokens":27,"totalTokens":13040}}}}}}}
 {"dir":"in","msg":{"method":"session/update","params":{"update":{"sessionUpdate":"tool_call","toolCallId":"call_1","name":"run_command","status":"in_progress","kind":"execute","title":"touch held.txt","rawInput":{"CommandLine":"touch held.txt","WaitMsBeforeAsync":5000,"toolSummary":"Create held.txt file"}}}}}
 {"dir":"in","msg":{"method":"session/update","params":{"update":{"sessionUpdate":"tool_call_update","toolCallId":"call_1","name":"run_command","status":"pending","kind":"execute","title":"touch held.txt","rawInput":{"CommandLine":"touch held.txt","WaitMsBeforeAsync":5000,"toolSummary":"Create held.txt file"}}}}}
 {"dir":"in","msg":{"method":"session/request_permission","params":{"toolCall":{"sessionUpdate":"tool_call","toolCallId":"call_1","name":"run_command","status":"pending","kind":"execute","title":"touch held.txt","rawInput":{"CommandLine":"touch held.txt","WaitMsBeforeAsync":5000,"toolSummary":"Create held.txt file"}},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"},{"optionId":"deny","name":"Deny","kind":"reject_once"}]},"id":"1"}}
 {"dir":"out","msg":{"method":"session/cancel","params":{}}}
 {"dir":"in","msg":{"method":"session/update","params":{"update":{"sessionUpdate":"tool_call_update","toolCallId":"call_1","name":"run_command","status":"in_progress","kind":"execute","title":"touch held.txt","rawInput":{"CommandLine":"touch held.txt","WaitMsBeforeAsync":5000,"toolSummary":"Create held.txt file"}}}}}
 {"dir":"in","msg":{"method":"session/update","params":{"update":{"sessionUpdate":"tool_call_update","toolCallId":"call_1","name":"run_command","status":"failed","kind":"execute","title":"touch held.txt","rawInput":{"CommandLine":"touch held.txt","WaitMsBeforeAsync":5000,"toolSummary":"Create held.txt file"},"rawOutput":{"output":""},"content":[{"type":"content","content":{"type":"text","text":""}}]}}}}
-{"dir":"in","msg":{"result":{"stopReason":"cancelled"},"id":4}}
+{"dir":"in","msg":{"result":{"stopReason":"cancelled","usage":{"inputTokens":12969,"outputTokens":71,"cachedReadTokens":0,"cachedWriteTokens":0,"thoughtTokens":27,"totalTokens":13040}},"id":4}}
 {"dir":"out","msg":{"id":"1","result":{"outcome":{"outcome":"cancelled"}}}}
 {"dir":"out","msg":{"id":5,"method":"session/prompt","params":{"prompt":[{"type":"text","text":"Reply with the word MANGO only."}]}}}
 {"dir":"in","msg":{"method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"MANGO"},"messageId":"step-4"}}}}
-{"dir":"in","msg":{"method":"session/update","params":{"update":{"sessionUpdate":"usage_update","used":13161,"size":1048576}}}}
-{"dir":"in","msg":{"result":{"stopReason":"end_turn"},"id":5}}
+{"dir":"in","msg":{"method":"session/update","params":{"update":{"sessionUpdate":"usage_update","used":13161,"size":1048576,"_meta":{"antigravity":{"turnUsage":{"inputTokens":2366,"outputTokens":26,"cachedReadTokens":10769,"cachedWriteTokens":0,"thoughtTokens":23,"totalTokens":13161}}}}}}}
+{"dir":"in","msg":{"result":{"stopReason":"end_turn","usage":{"inputTokens":2366,"outputTokens":26,"cachedReadTokens":10769,"cachedWriteTokens":0,"thoughtTokens":23,"totalTokens":13161}},"id":5}}

@@ -144,7 +144,7 @@ func (r *run) untilKind(kind chat.Kind) ([]string, chat.Event) {
 func lineOf(e chat.Event) string {
 	words := []string{string(e.Kind)}
 	switch e.Kind {
-	case chat.KindStart, chat.KindInit, chat.KindMode, chat.KindDelta, chat.KindThinking, chat.KindCommands:
+	case chat.KindStart, chat.KindInit, chat.KindMode, chat.KindDelta, chat.KindThinking, chat.KindCommands, chat.KindUsage:
 		return ""
 	case chat.KindToolUse, chat.KindApproval, chat.KindTaskStart:
 		words = append(words, e.Tool)

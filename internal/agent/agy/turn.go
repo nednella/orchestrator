@@ -11,6 +11,7 @@ import (
 	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/prompts"
+	"github.com/nednella/orchestrator/internal/usage"
 )
 
 const (
@@ -33,6 +34,8 @@ type turn struct {
 	prompts []*prompt
 	// worked is set once agy does something for the turn's first prompt. A second one sent before may overtake it.
 	worked bool
+	// spent is what agy said it used so far for the oldest prompt.
+	spent usage.Tokens
 	// held are the prompts that wait to be sent.
 	held []*prompt
 	// busy is set while a prompt that agy refused waits to be sent again.
@@ -132,7 +135,7 @@ func (c *connection) prompt(p *prompt) {
 	c.halted = false
 	c.prompts = append(c.prompts, p)
 	if len(c.prompts) == 1 {
-		c.worked, c.own = false, false
+		c.worked, c.own, c.spent = false, false, usage.Tokens{}
 		c.taken(p)
 	}
 	c.call("session/prompt", map[string]any{"sessionId": c.session, "prompt": p.blocks}, func(r result, err error) { c.responded(p, r, err) })
@@ -181,6 +184,7 @@ func (c *connection) responded(p *prompt, r result, err error) {
 		if err != nil {
 			c.logf("agy answered an earlier message: %v", err)
 		}
+		c.spent = usage.Tokens{}
 		if c.prompts[0] == c.overtaken {
 			c.endTurn("", true)
 		}
