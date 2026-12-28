@@ -118,7 +118,9 @@ Every thread runs its agent, `claude` or `agy`, under `orchestrator host`, and t
 A thread on Antigravity needs `agy` on PATH, 1.5.26 or newer, and signed in. Without that its start fails and says what to do: install agy, run `agy update`, or run `agy login` in a terminal; orchestrator never signs in for you. What differs from a thread on Claude:
 
 - Its row shows its tokens and no cost, since agy gives none and your Google plan pays for its models. A sum with such tokens in it says that they have no known price. agy does not tell what its subagents use, nor a turn it starts itself, so those tokens are not counted.
-- Fork, side chats, Edit from here and fast mode are off.
+- Fast mode is off.
+- Edit from here does not put files back: agy cannot undo them, and the confirm says so.
+- An agy older than 1.5.28 cannot fork from the middle of a chat, which Edit from here needs too, so the app refuses both and says why.
 - The Usage window shows the limits of its plan beside Claude's, from `agy usage --json`, which uses no quota. The app asks when you open the window and the values are over 5 minutes old, and every 5 minutes while a thread on agy runs.
 - A Supervised thread asks for every command, since agy has no list of commands to allow; only `gh issue create`, `gh issue comment`, `gh issue edit` and, for a thread with a browser, `agent-browser`, each as one plain command with no shell syntax, and orchestrator's own tools run unasked. A change of access needs no restart, also to and from Full.
 - agy never asks for an edit in the thread's own temp folder (`TMPDIR`), so also a Read thread writes there.
