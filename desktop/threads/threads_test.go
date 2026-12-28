@@ -18,7 +18,7 @@ import (
 
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
 	"github.com/nednella/orchestrator/desktop/threads"
-	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/bus"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/environ"
@@ -299,7 +299,7 @@ func TestClaudeThatDoesNotKnowTheThinkingFlagStillWorks(t *testing.T) {
 	before := log.Writer()
 	log.SetOutput(logged)
 	t.Cleanup(func() { log.SetOutput(before) })
-	h := apptest.NewWith(t, apptest.Options{ClaudeRejects: agent.ThinkingDisplay})
+	h := apptest.NewWith(t, apptest.Options{ClaudeRejects: claude.ThinkingDisplay})
 	replied := func(id, prompt string) func() bool {
 		chatLog, _ := hostFiles(h, id)
 		return func() bool {
@@ -316,11 +316,11 @@ func TestClaudeThatDoesNotKnowTheThinkingFlagStillWorks(t *testing.T) {
 	if n := h.Refused(t, first.ID); n != 1 {
 		t.Errorf("claude failed on the flag %d times, want once", n)
 	}
-	if args := claudeArgs(t, h, first.ID); slices.Contains(args, agent.ThinkingDisplay) {
+	if args := claudeArgs(t, h, first.ID); slices.Contains(args, claude.ThinkingDisplay) {
 		t.Errorf("claude runs with %q", args)
 	}
 	eventually(t, "the app to learn claude does not know the flag", func() bool {
-		return strings.Contains(logged.String(), "claude does not know "+agent.ThinkingDisplay)
+		return strings.Contains(logged.String(), "claude does not know "+claude.ThinkingDisplay)
 	})
 
 	second, err := h.NewThread("second", "hello again", "", "", "supervised")
@@ -338,14 +338,14 @@ func TestClaudeThatDoesNotKnowTheThinkingFlagStillWorks(t *testing.T) {
 
 func TestARefusedFlagIsLeftOutOnlyInTheAppRunThatSawIt(t *testing.T) {
 	t.Parallel()
-	first := apptest.NewWith(t, apptest.Options{ClaudeRejects: agent.ThinkingDisplay})
+	first := apptest.NewWith(t, apptest.Options{ClaudeRejects: claude.ThinkingDisplay})
 	old, err := first.NewThread("old", "hello", "", "", "supervised")
 	if err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "claude started again without the flag", func() bool {
 		args := first.Args(t, old.ID)
-		return first.Refused(t, old.ID) == 1 && len(args) > 0 && !slices.Contains(args, agent.ThinkingDisplay)
+		return first.Refused(t, old.ID) == 1 && len(args) > 0 && !slices.Contains(args, claude.ThinkingDisplay)
 	})
 	first.App.Stop()
 
@@ -661,7 +661,7 @@ func TestUsageIsCountedOnceAfterTheTurn(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			transcript := agent.Claude{ConfigDir: h.ClaudeConfigDir()}.Transcript(folder, "fake-session")
+			transcript := claude.Provider{ConfigDir: h.ClaudeConfigDir()}.Transcript(folder, "fake-session")
 			if err := os.MkdirAll(filepath.Dir(transcript), 0o700); err != nil {
 				t.Fatal(err)
 			}

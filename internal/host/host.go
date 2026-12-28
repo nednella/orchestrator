@@ -25,7 +25,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/folder"
 	"github.com/nednella/orchestrator/internal/mcp"
@@ -222,8 +222,8 @@ func Run(ctx context.Context, c Config) error {
 	h.handlers.Add(1)
 	go h.serve(ln)
 	err = run.wait(h)
-	if ctx.Err() == nil && h.refused(run, agent.ThinkingDisplay) {
-		run, err = h.startAgain(ctx, c, agent.WithoutFlag(c.Argv, agent.ThinkingDisplay), agent.ThinkingDisplay)
+	if ctx.Err() == nil && h.refused(run, claude.ThinkingDisplay) {
+		run, err = h.startAgain(ctx, c, claude.WithoutFlag(c.Argv, claude.ThinkingDisplay), claude.ThinkingDisplay)
 		if err == nil {
 			err = run.wait(h)
 		}

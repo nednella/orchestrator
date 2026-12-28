@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/prompts"
@@ -28,7 +28,7 @@ func (f fakeBrowsers) AgentDaemon(string) (int, time.Time)       { return 0, tim
 
 // commandFor is the argv claude starts with.
 func (s *Threads) commandFor(proj project.Project, model project.Model, conversation, brief, handover string, access thread.Access) []string {
-	return agent.Claude{}.Command(launchFor(model, conversation, brief, handover, access, "", s.hasBrowser(proj, brief), forkStart{}, "", 0, false))
+	return claude.Provider{}.Command(launchFor(model, conversation, brief, handover, access, "", s.hasBrowser(proj, brief), forkStart{}, "", 0, false))
 }
 
 // allowedTools is the --allowedTools value in argv, "" when there is none.
@@ -167,7 +167,7 @@ func TestCommandStartsAReadThreadInPlanModeWithTheBrowser(t *testing.T) {
 func TestLaunchForTellsAThreadOnATemporaryBranch(t *testing.T) {
 	t.Parallel()
 	for _, tempBranch := range []bool{true, false} {
-		argv := agent.Claude{}.Command(launchFor(project.Model{}, "", "", "", thread.Supervised, "", false, forkStart{}, "", 0, tempBranch))
+		argv := claude.Provider{}.Command(launchFor(project.Model{}, "", "", "", thread.Supervised, "", false, forkStart{}, "", 0, tempBranch))
 		i := slices.Index(argv, "--append-system-prompt")
 		if i < 0 {
 			t.Fatalf("argv = %q", argv)

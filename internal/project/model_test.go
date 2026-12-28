@@ -5,12 +5,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 )
 
 func TestPick(t *testing.T) {
 	plan := Action{Name: "Plan", Model: "opus"}
-	claude := agent.Claude{}.ValidModel
+	claude := claude.Provider{}.ValidModel
 	noHaiku := func(model, effort string) error {
 		if model == "haiku" {
 			return errors.New("no haiku")

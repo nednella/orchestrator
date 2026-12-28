@@ -11,7 +11,7 @@ import (
 
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
 	"github.com/nednella/orchestrator/desktop/threads"
-	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/project"
 	"github.com/nednella/orchestrator/internal/prompts"
@@ -25,7 +25,7 @@ func withConversation(t *testing.T, h *apptest.Harness, id string) {
 	h.Observe(t, id, "Stop", fmt.Sprintf(`{"session_id":"abc","transcript_path":%q}`, writtenTranscript(t)))
 	if ch, err := h.Threads().ChatOf(id); err == nil {
 		if folder, err := filepath.EvalSymlinks(ch.Dir); err == nil {
-			standIn := agent.Claude{ConfigDir: h.ClaudeConfigDir()}.Transcript(folder, "fake-session")
+			standIn := claude.Provider{ConfigDir: h.ClaudeConfigDir()}.Transcript(folder, "fake-session")
 			if err := os.MkdirAll(filepath.Dir(standIn), 0o700); err != nil {
 				t.Fatal(err)
 			}

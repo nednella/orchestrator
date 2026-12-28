@@ -33,6 +33,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/internal/warn"
 	"github.com/nednella/orchestrator/internal/activity"
 	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/agents"
 	"github.com/nednella/orchestrator/internal/atomicfile"
 	"github.com/nednella/orchestrator/internal/bus"
@@ -4188,7 +4189,7 @@ func (s *Threads) changeMode(name thread.Name, access thread.Access) error {
 	}
 	socket, err := s.readyHost(name)
 	if err == nil {
-		err = host.SetMode(s.context(), socket, agent.PermissionMode(access))
+		err = host.SetMode(s.context(), socket, claude.PermissionMode(access))
 	}
 	if err != nil {
 		if undo := s.liveAccess(name, before); undo != nil {
@@ -4215,7 +4216,7 @@ func (s *Threads) withoutRefused(argv []string) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for flag := range s.refused {
-		argv = agent.WithoutFlag(argv, flag)
+		argv = claude.WithoutFlag(argv, flag)
 	}
 	return argv
 }
@@ -4225,7 +4226,7 @@ func (s *Threads) withoutRefused(argv []string) []string {
 // after the owner approved its plan (planApproved), as Claude leaves plan mode to carry the plan out; any other mode,
 // plan mode in a Full thread among them, leaves the access as it is.
 func (s *Threads) AccessChanged(id, mode string, planApproved bool) {
-	access, ok := agent.AccessOfMode(mode)
+	access, ok := claude.AccessOfMode(mode)
 	name, err := thread.ParseName(id)
 	if !ok || err != nil {
 		log.Printf("orchestrator: thread %s reports a permission mode orchestrator does not know: %q", id, mode)

@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 )
 
 func TestCheckInstalled(t *testing.T) {
@@ -30,7 +30,7 @@ func TestCheckInstalled(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			err := Registry{Env: tt.env}.CheckInstalled(agent.Claude{})
+			err := Registry{Env: tt.env}.CheckInstalled(claude.Provider{})
 			if got := fmt.Sprint(err); (err == nil) != (tt.want == "") || err != nil && got != tt.want {
 				t.Errorf("CheckInstalled = %v, want %q", err, tt.want)
 			}
@@ -52,7 +52,7 @@ func TestRegistryProvider(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			got := Registry{Dirs: []string{"/d"}, Env: tt.env}.Provider()
-			if want := (agent.Claude{ConfigDir: tt.want, Dirs: []string{"/d"}}); !reflect.DeepEqual(got, want) {
+			if want := (claude.Provider{ConfigDir: tt.want, Dirs: []string{"/d"}}); !reflect.DeepEqual(got, want) {
 				t.Errorf("Provider() = %#v, want %#v", got, want)
 			}
 		})

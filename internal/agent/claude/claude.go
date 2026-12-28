@@ -1,4 +1,5 @@
-package agent
+// Package claude is Claude Code as orchestrator runs it.
+package claude
 
 import (
 	"encoding/json"
@@ -9,6 +10,8 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/environ"
 	"github.com/nednella/orchestrator/internal/mcp"
 	"github.com/nednella/orchestrator/internal/thread"
 	"github.com/nednella/orchestrator/internal/usage"
@@ -25,14 +28,14 @@ const browserTool = "Bash(agent-browser:*)"
 // may take.
 const toolTimeout = "3700000"
 
-// Claude runs Claude Code. ConfigDir holds the user's own settings.json and the transcripts. Dirs are the app's own
+// Provider runs Claude Code. ConfigDir holds the user's own settings.json and the transcripts. Dirs are the app's own
 // folders, which the agent may use without asking, so a fresh claude install does not prompt for them.
-type Claude struct {
+type Provider struct {
 	ConfigDir string
 	Dirs      []string
 }
 
-func (c Claude) Name() string { return "claude" }
+func (c Provider) Name() string { return "claude" }
 
 // headless makes claude read user messages as stream-json on stdin and write its turns as stream-json on stdout,
 // partial messages too, echo each user message back when claude takes it in, and ask for each permission with a control request on stdout.
@@ -78,7 +81,7 @@ func EffortSettings(effort string) map[string]any {
 }
 
 // Command is claude's command line, run headless for orchestrator host.
-func (c Claude) Command(l Launch) []string {
+func (c Provider) Command(l agent.Launch) []string {
 	type permissions struct {
 		AdditionalDirectories []string `json:"additionalDirectories,omitempty"`
 	}
@@ -155,7 +158,7 @@ func AccessOfMode(mode string) (thread.Access, bool) {
 
 // Env sets claude's temp folder to the thread's own, names the script its shell runs first, lets an orchestrator tool call run as long as a wait may, and keeps a
 // checkpoint of the files each message's turn edits, which claude records only while it runs with the setting.
-func (c Claude) Env(l Launch) []string {
+func (c Provider) Env(l agent.Launch) []string {
 	env := []string{"CLAUDE_CODE_TMPDIR=" + l.TmpDir, "MCP_TOOL_TIMEOUT=" + toolTimeout, "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1"}
 	if l.ShellFile != "" {
 		env = append(env, "CLAUDE_ENV_FILE="+l.ShellFile)
@@ -172,34 +175,34 @@ var claudeEfforts = []string{"low", "medium", "high", "xhigh", "max", Ultracode}
 
 // Models are claude's aliases. claude has no command that lists its models, so a full id, which starts with
 // "claude-", is taken without a list: a new model works before orchestrator knows of it.
-func (c Claude) Models() []Model {
-	models := make([]Model, len(claudeAliases))
+func (c Provider) Models() []agent.Model {
+	models := make([]agent.Model, len(claudeAliases))
 	for i, alias := range claudeAliases {
-		models[i] = Model{ID: alias, Efforts: claudeEfforts}
+		models[i] = agent.Model{ID: alias, Efforts: claudeEfforts}
 	}
 	return models
 }
 
 // ValidModel takes an alias or a full id, either with the [1m] that asks for the long context.
-func (c Claude) ValidModel(model, effort string) error {
+func (c Provider) ValidModel(model, effort string) error {
 	model = strings.TrimSuffix(model, "[1m]")
 	models := c.Models()
 	if strings.HasPrefix(model, "claude-") {
-		models = append(models, Model{ID: model, Efforts: claudeEfforts})
+		models = append(models, agent.Model{ID: model, Efforts: claudeEfforts})
 	}
-	return checkModel("claude", models, model, effort)
+	return agent.CheckModel("claude", models, model, effort)
 }
 
-func (c Claude) Prepare(Launch) error { return nil }
+func (c Provider) Prepare(agent.Launch) error { return nil }
 
-func (c Claude) Usage(from usage.Mark) usage.Reader { return usage.NewCursor(from) }
+func (c Provider) Usage(from usage.Mark) usage.Reader { return usage.NewCursor(from) }
 
 // maxFolderName is how long the name of a project's folder in claude's config may be before claude cuts it.
 const maxFolderName = 200
 
 // Transcript is the file claude writes the conversation to, "" with no config folder. The folder is named from the
 // folder claude started in, not the one it works in now, which a cd changes.
-func (c Claude) Transcript(origin, conversation string) string {
+func (c Provider) Transcript(origin, conversation string) string {
 	if c.ConfigDir == "" || origin == "" || conversation == "" {
 		return ""
 	}
@@ -287,7 +290,7 @@ func newerModelID(a, b string) bool {
 // Fill reads claude's settings files, the project's local and shared ones before the user's, so the first
 // that sets a value wins. A model's own effort in modelSettings wins over effortLevel. A file that is
 // missing or not JSON is skipped.
-func (c Claude) Fill(dir string, l Launch) Launch {
+func (c Provider) Fill(dir string, l agent.Launch) agent.Launch {
 	paths := []string{filepath.Join(dir, ".claude", "settings.local.json"), filepath.Join(dir, ".claude", "settings.json")}
 	if c.ConfigDir != "" {
 		paths = append(paths, filepath.Join(c.ConfigDir, "settings.json"))
@@ -319,4 +322,16 @@ func (c Claude) Fill(dir string, l Launch) Launch {
 		}
 	}
 	return l
+}
+
+// ConfigDir is where claude keeps the user's settings in the environment env, "" when there is no home.
+func ConfigDir(env []string) string {
+	if dir := environ.Get(env, "CLAUDE_CONFIG_DIR"); dir != "" {
+		return dir
+	}
+	home := environ.Get(env, "HOME")
+	if home == "" {
+		return ""
+	}
+	return filepath.Join(home, ".claude")
 }
