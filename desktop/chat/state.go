@@ -74,7 +74,7 @@ func stateEvent(e chatlog.Event, t *turn) (thread.Event, bool) {
 		}
 		t.approvals[e.ID] = callOf(e.Tool, e.Input)
 		ev.Name, ev.NotificationType = "Notification", "permission_prompt"
-		ev.Message = oneLine(strings.TrimSpace(e.Tool+" "+ToolSummary(e.Tool, e.Input)), 120)
+		ev.Message = oneLine(strings.TrimSpace(e.Tool+" "+chatlog.ToolSummary(e.Tool, e.Input)), 120)
 		ev.Detail = ev.Message
 	case chatlog.KindAnswer:
 		// The tool goes on, or Claude goes on without it: the thread works again once no approval waits.

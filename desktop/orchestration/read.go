@@ -9,7 +9,6 @@ import (
 	"log"
 	"strings"
 
-	"github.com/nednella/orchestrator/desktop/chat"
 	"github.com/nednella/orchestrator/desktop/evidence"
 	"github.com/nednella/orchestrator/desktop/threads"
 	chatlog "github.com/nednella/orchestrator/internal/chat"
@@ -137,7 +136,7 @@ func entries(events []chatlog.Event, activity bool) []entry {
 				continue
 			}
 			text := e.Tool
-			if summary := chat.ToolSummary(e.Tool, e.Input); summary != "" {
+			if summary := chatlog.ToolSummary(e.Tool, e.Input); summary != "" {
 				text += ": " + summary
 			}
 			calls[e.ID] = len(out)
