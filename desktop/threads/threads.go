@@ -3523,11 +3523,19 @@ func toHost(ctx context.Context, socket string, m host.Message, wait time.Durati
 	return err
 }
 
-// send gives text to the thread through its host.
-func (s *Threads) send(ctx context.Context, name thread.Name, text string) {
-	if err := toHost(ctx, s.hostSocket(name), host.Message{Text: text}, hostStarting); err != nil {
+// send gives text to the thread through its host, and reports whether the host takes it only later.
+func (s *Threads) send(ctx context.Context, name thread.Name, text string) (later bool) {
+	err := toHost(ctx, s.hostSocket(name), host.Message{Text: text}, hostStarting)
+	if err != nil && !takesLater(err) {
 		log.Printf("orchestrator: thread %s did not get a prompt: %v", name, err)
 	}
+	return takesLater(err)
+}
+
+// takesLater says whether a host refused a message only for now: while an approval waits, while it is held for a
+// restart, or while the conversation goes back to before a message. The message is then held.
+func takesLater(err error) bool {
+	return errors.Is(err, host.ErrApprovalWaits) || errors.Is(err, host.ErrRestarting) || errors.Is(err, host.ErrRewinding)
 }
 
 // wake sends the prompt to the thread once its turn is over and it is not waiting on the user:
@@ -3542,15 +3550,23 @@ func (s *Threads) wake(ctx context.Context, t target, prompt string) {
 		return
 	}
 	s.mu.Lock()
-	if holdsPrompts(s.stateOf(t.id)) {
-		if h := (heldPrompt{Told: Told{Text: prompt}, command: true}); !slices.Contains(s.wakes[t.id], h) {
-			s.wakes[t.id] = append(s.wakes[t.id], h)
-		}
-		s.mu.Unlock()
-		return
+	held := holdsPrompts(s.stateOf(t.id))
+	if held {
+		s.holdCommand(t.id, prompt)
 	}
 	s.mu.Unlock()
-	s.send(ctx, name, prompt)
+	if !held && s.send(ctx, name, prompt) {
+		s.mu.Lock()
+		s.holdCommand(t.id, prompt)
+		s.mu.Unlock()
+	}
+}
+
+// holdCommand holds the prompt for the thread, once. It needs mu.
+func (s *Threads) holdCommand(id, prompt string) {
+	if h := (heldPrompt{Told: Told{Text: prompt}, command: true}); !slices.Contains(s.wakes[id], h) {
+		s.wakes[id] = append(s.wakes[id], h)
+	}
 }
 
 // wakeFor wakes the settled thread of t for a pull request's command and says whether it runs. A thread with an issue
@@ -3689,8 +3705,7 @@ func (s *Threads) deliverWakes() {
 }
 
 // deliverHeld sends the prompts deliverWakes took for the thread, in order, waking it first when it is not live. A
-// message its host refuses while an approval waits, or while it is held for a restart, goes back to be held, with every
-// prompt after it.
+// message its host takes only later goes back to be held, with every prompt after it.
 func (s *Threads) deliverHeld(ctx context.Context, id string, live bool, now []heldPrompt) {
 	refused := false
 	defer func() { s.doneDelivering(id, refused) }()
@@ -3722,16 +3737,17 @@ func (s *Threads) deliverHeld(ctx context.Context, id string, live bool, now []h
 		now = told
 	}
 	for i, h := range now {
+		var err error
 		if h.command {
-			s.send(ctx, name, h.Text)
-			continue
+			refused = s.send(ctx, name, h.Text)
+		} else {
+			_, err = s.deliverRanked(name, h.Told)
+			refused = takesLater(err)
 		}
-		_, err := s.deliverRanked(name, h.Told)
 		var ranked *outranked
 		switch {
-		case errors.Is(err, host.ErrApprovalWaits), errors.Is(err, host.ErrRestarting):
+		case refused:
 			s.hold(id, now[i:]...)
-			refused = true
 			return
 		case errors.As(err, &ranked):
 			log.Printf("orchestrator: dropped a message held for thread %s from %s: %v", id, h.From, err)
@@ -3791,7 +3807,7 @@ func (m Told) gone(err error) {
 
 // Tell gives m to the thread id and returns the id its host logged it under, "" while it is held. A settled thread is
 // woken for it, but for a child's result while a clean-up of it is due or runs: that waits for its next wake. A thread that waits on the owner's answer to an approval holds it until the answer, so it never denies
-// the approval, and one whose host is held for a restart until it runs again; one with messages held, or being sent,
+// the approval, one whose host is held for a restart until it runs again, and one whose conversation goes back to before a message until it has; one with messages held, or being sent,
 // holds it after them. A working thread's host queues it, for the
 // turn's next step or, with Steer, at once. A thread that is deleted or being deleted takes none.
 func (s *Threads) Tell(id string, m Told) (string, error) {
@@ -3835,7 +3851,7 @@ func (s *Threads) Tell(id string, m Told) (string, error) {
 	s.delivering[id] = true
 	s.mu.Unlock()
 	msg, err := s.deliverRanked(name, m)
-	refused := errors.Is(err, host.ErrApprovalWaits) || errors.Is(err, host.ErrRestarting)
+	refused := takesLater(err)
 	if refused {
 		s.hold(id, heldPrompt{Told: m})
 		msg, err = "", nil
@@ -4065,7 +4081,7 @@ func (s *Threads) dropResultsOf(child string) {
 	}
 }
 
-// hold puts what a host refused while an approval waited back before what is held for the thread. It takes mu.
+// hold puts what a host takes only later back before what is held for the thread. It takes mu.
 func (s *Threads) hold(id string, hs ...heldPrompt) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -4074,15 +4090,15 @@ func (s *Threads) hold(id string, hs ...heldPrompt) {
 
 // deliver gives m to the live thread's host and returns the id it logged it under. With Steer, the turn that runs
 // takes it in now; a message that started a turn of its own was not queued, and needs no steer. It is
-// host.ErrApprovalWaits when an approval waits that the recorded state did not show yet, and host.ErrRestarting while the
-// host is held for a restart.
+// host.ErrApprovalWaits when an approval waits that the recorded state did not show yet, host.ErrRestarting while the
+// host is held for a restart, and host.ErrRewinding while the conversation goes back to before a message.
 func (s *Threads) deliver(name thread.Name, m Told) (string, error) {
 	socket, err := s.readyHost(name)
 	var msg string
 	if err == nil {
 		msg, err = host.SendMessage(s.context(), socket, host.Message{Text: m.Text, From: m.From, Body: m.Body, Result: m.Result})
 	}
-	if errors.Is(err, host.ErrApprovalWaits) || errors.Is(err, host.ErrRestarting) {
+	if takesLater(err) {
 		return "", err
 	}
 	if err != nil {

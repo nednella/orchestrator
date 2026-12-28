@@ -1330,7 +1330,7 @@ func writeReply(conn net.Conn, id string, err error) error {
 // writeAnswer writes rep, or in its place a refusal with err, which says so when the agent did not know a request.
 func writeAnswer(conn net.Conn, rep reply, err error) error {
 	if err != nil {
-		rep = reply{Error: err.Error(), Unsupported: errors.As(err, new(*agent.Unsupported)), Approval: errors.Is(err, errApprovalWaits), Restarting: errors.Is(err, errRestarting)}
+		rep = reply{Error: err.Error(), Unsupported: errors.As(err, new(*agent.Unsupported)), Approval: errors.Is(err, errApprovalWaits), Restarting: errors.Is(err, errRestarting), Rewinding: errors.Is(err, errRewinding)}
 	}
 	rep.OK = err == nil
 	return writeJSON(conn, rep)

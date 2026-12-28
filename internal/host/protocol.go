@@ -63,6 +63,8 @@ type reply struct {
 	Approval bool `json:"approval,omitempty"`
 	// Restarting is a refusal while the host is held for a restart, as for a change of access.
 	Restarting bool `json:"restarting,omitempty"`
+	// Rewinding is a refusal while the conversation goes back to before a message.
+	Rewinding bool `json:"rewinding,omitempty"`
 }
 
 const maxRequest = 1 << 20

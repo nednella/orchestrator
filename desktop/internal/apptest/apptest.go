@@ -1010,7 +1010,8 @@ func CLIPath(t *testing.T) string {
 func (h *Harness) ClaudeDir() string { return h.claudeDir }
 
 // RewindAs makes the thread's stand-in claude answer its rewinds so: "" as Claude Code does, "stale" holding a later
-// message than any named, "nocheckpoint" as a Claude started without file checkpoints and "unsupported" as one that
+// message than any named, "slow" with no answer to a rewind of the conversation until RewindAs is called again,
+// "nocheckpoint" as a Claude started without file checkpoints and "unsupported" as one that
 // knows neither request. A rewind of the files changes files.
 func (h *Harness) RewindAs(t *testing.T, id, mode string, files ...string) {
 	t.Helper()
@@ -1249,6 +1250,9 @@ while IFS= read -r line; do
 		*'"subtype":"rewind_files"'*)
 			cat "$f.rewind-files" 2>/dev/null | while IFS= read -r file; do printf before > "$file"; done
 			answer '{"canRewind":true,"skippedLinks":0}' ;;
+		slow:*)
+			while [ "$(cat "$f.rewind")" = slow ]; do sleep 0.05; done
+			answer '{"rewound":true}' ;;
 		stale:*) answer '{"rewound":false,"error":"stale target","reason":"stale_target"}' ;;
 		*)
 			target=$(printf '%s' "$line" | sed -n 's/.*"target_message_uuid":"\([^"]*\)".*/\1/p')
