@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/nednella/orchestrator/desktop/threads"
+	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/host"
 )
@@ -72,12 +74,47 @@ func (a *asker) count() int {
 
 const weekly96 = `{"rate_limits":{"five_hour":null,"seven_day":{"utilization":96,"resets_at":"2026-11-30T22:59:59.804611+00:00"}}}`
 
-// tracker is a Tracker on fakeThreads, ask and start, at a clock the test moves, that records what it emits.
-func tracker(t *testing.T, th Threads, ask Asker, start Starter) (*Tracker, *clock, func() []Limits) {
+// plan is Claude, whose threads tell the limits, with an answer of its own to Limits, which it gives after delay.
+type plan struct {
+	claude.Provider
+	windows []agent.Window
+	err     error
+	delay   time.Duration
+
+	mu                  sync.Mutex
+	asks, running, most int
+}
+
+func (p *plan) Limits(context.Context, string) ([]agent.Window, error) {
+	p.mu.Lock()
+	p.asks++
+	p.running++
+	p.most = max(p.most, p.running)
+	p.mu.Unlock()
+	time.Sleep(p.delay)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.running--
+	return p.windows, p.err
+}
+
+func (p *plan) asked() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.asks
+}
+
+// silent is an agent whose threads tell nothing of the limits.
+type silent struct{ agent.Provider }
+
+var weekly = []agent.Window{{Name: "seven_day", Label: "Weekly", Left: 4, ResetsAt: 1796079599804}}
+
+// tracker is a Tracker of p on fakeThreads and ask, at a clock the test moves, that records what it emits.
+func tracker(t *testing.T, p agent.Provider, th Threads, ask Asker) (*Tracker, *clock, func() []Limits) {
 	t.Helper()
 	var mu sync.Mutex
 	var emitted []Limits
-	tr := New(th, ask, start, filepath.Join(t.TempDir(), "usage-probe"), func(name string, payload any) {
+	tr := NewTracker(p, th, ask, filepath.Join(t.TempDir(), "usage-probe"), func(name string, payload any) {
 		if name != "limits" {
 			t.Errorf("emitted %q", name)
 		}
@@ -94,62 +131,26 @@ func tracker(t *testing.T, th Threads, ask Asker, start Starter) (*Tracker, *clo
 	}
 }
 
-func TestParseUsage(t *testing.T) {
-	t.Parallel()
-	for _, tt := range []struct {
-		name   string
-		answer string
-		want   []Window
-		err    bool
-	}{
-		{"the recorded answer", weekly96, []Window{{Name: "seven_day", Label: "Weekly", Left: 4, ResetsAt: 1796079599804}}, false},
-		{"every window", `{"rate_limits":{
-			"five_hour":{"utilization":25.5,"resets_at":"2026-11-26T15:00:00Z"},
-			"seven_day":{"utilization":40,"resets_at":"2026-11-30T23:00:00Z"},
-			"model_scoped":[{"display_name":"Fable","utilization":10,"resets_at":"2026-11-30T23:00:00Z"},{"display_name":"","utilization":5}],
-			"extra_usage":{"is_enabled":true,"utilization":30}}}`, []Window{
-			{Name: "five_hour", Label: "Session", Left: 74.5, ResetsAt: 1795705200000},
-			{Name: "seven_day", Label: "Weekly", Left: 60, ResetsAt: 1796079600000},
-			{Name: "model:Fable", Label: "Weekly · Fable", Left: 90, ResetsAt: 1796079600000},
-			{Name: "spend", Label: "Monthly spend", Left: 70},
-		}, false},
-		{"spend that is off", `{"rate_limits":{"extra_usage":{"is_enabled":false,"utilization":null}}}`, nil, false},
-		{"over the limit", `{"rate_limits":{"seven_day":{"utilization":104,"resets_at":"bad"}}}`, []Window{{Name: "seven_day", Label: "Weekly", Left: 0}}, false},
-		{"no plan limits", `{"rate_limits_available":false}`, nil, false},
-		{"not JSON", `{`, nil, true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := parseUsage(json.RawMessage(tt.answer))
-			if (err != nil) != tt.err {
-				t.Fatalf("err = %v, want an error: %v", err, tt.err)
-			}
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("windows = %+v, want %+v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestRateLimitEventUpdatesAWindow(t *testing.T) {
 	t.Parallel()
-	session := Window{Name: "five_hour", Label: "Session", Left: 80, ResetsAt: 1795705200000}
-	weekly := Window{Name: "seven_day", Label: "Weekly", Left: 60, ResetsAt: 1796079600000}
+	session := agent.Window{Name: "five_hour", Label: "Session", Left: 80, ResetsAt: 1795705200000}
+	weekly := agent.Window{Name: "seven_day", Label: "Weekly", Left: 60, ResetsAt: 1796079600000}
 	for _, tt := range []struct {
 		name string
 		info string
-		want []Window
+		want []agent.Window
 	}{
 		{"the recorded event", `{"status":"allowed_warning","resetsAt":1796079600,"rateLimitType":"seven_day","utilization":0.96,"unifiedWindows":{"seven_day":{"utilization":0.96,"resetsAt":1796079600,"status":"allowed_warning"}}}`,
-			[]Window{session, {Name: "seven_day", Label: "Weekly", Left: 4, ResetsAt: 1796079600000}}},
+			[]agent.Window{session, {Name: "seven_day", Label: "Weekly", Left: 4, ResetsAt: 1796079600000}}},
 		{"no unified windows", `{"rateLimitType":"five_hour","utilization":0.5,"resetsAt":1796140800}`,
-			[]Window{{Name: "five_hour", Label: "Session", Left: 50, ResetsAt: 1796140800000}, weekly}},
+			[]agent.Window{{Name: "five_hour", Label: "Session", Left: 50, ResetsAt: 1796140800000}, weekly}},
 		{"a window the modal does not show", `{"rateLimitType":"overage","utilization":0.5,"resetsAt":1796140800}`, nil},
 		{"no utilization", `{"rateLimitType":"seven_day","resetsAt":1796140800}`, nil},
 		{"not JSON", `{`, nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			a := &asker{answer: `{"rate_limits":{"five_hour":{"utilization":20,"resets_at":"2026-11-26T15:00:00Z"},"seven_day":{"utilization":40,"resets_at":"2026-11-30T23:00:00Z"}}}`}
-			tr, c, emitted := tracker(t, oneLive, a.ask, nil)
+			tr, c, emitted := tracker(t, &plan{}, oneLive, a.ask)
 			if _, err := tr.Refresh(context.Background()); err != nil {
 				t.Fatal(err)
 			}
@@ -176,7 +177,7 @@ func TestRateLimitEventUpdatesAWindow(t *testing.T) {
 func TestLimitsRefreshAtMostEveryFiveMinutes(t *testing.T) {
 	t.Parallel()
 	a := &asker{answer: weekly96}
-	tr, c, _ := tracker(t, oneLive, a.ask, nil)
+	tr, c, _ := tracker(t, &plan{}, oneLive, a.ask)
 	ctx := context.Background()
 	steps := []struct {
 		name  string
@@ -218,7 +219,7 @@ func TestAFailedAskWaitsFiveMinutesToo(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			a := &asker{answer: tt.answer, err: tt.err}
-			tr, c, _ := tracker(t, oneLive, a.ask, nil)
+			tr, c, _ := tracker(t, &plan{}, oneLive, a.ask)
 			for range 5 {
 				if err := tr.read(context.Background(), false); err != nil {
 					t.Fatal(err)
@@ -235,7 +236,7 @@ func TestAFailedAskWaitsFiveMinutesToo(t *testing.T) {
 func TestRunAsksAtOnceAndStopsWithItsContext(t *testing.T) {
 	t.Parallel()
 	a := &asker{answer: weekly96}
-	tr, _, _ := tracker(t, oneLive, a.ask, nil)
+	tr, _, _ := tracker(t, &plan{}, oneLive, a.ask)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -272,13 +273,13 @@ func TestAReadThatFailsKeepsTheWindows(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			a := &asker{answer: tt.answer, err: tt.err}
-			tr, _, _ := tracker(t, oneLive, a.ask, nil)
+			tr, _, _ := tracker(t, &plan{}, oneLive, a.ask)
 			tr.Seen("claude", chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(`{"rateLimitType":"seven_day","utilization":0.5,"resetsAt":1796079600}`)})
 			got, err := tr.Refresh(context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := []Window{{Name: "seven_day", Label: "Weekly", Left: 50, ResetsAt: 1796079600000}}
+			want := []agent.Window{{Name: "seven_day", Label: "Weekly", Left: 50, ResetsAt: 1796079600000}}
 			if got.Unsupported != tt.unsupported || got.Error != tt.errText || !reflect.DeepEqual(got.Windows, want) {
 				t.Errorf("limits = %+v, want unsupported %v, error %q and the stream's window", got, tt.unsupported, tt.errText)
 			}
@@ -293,7 +294,7 @@ func TestAnotherAgentsThreadTellsNothingOfTheLimits(t *testing.T) {
 	t.Parallel()
 	other := threads.Chat{ID: "main/otherone", Socket: "/tmp/other.sock", Live: true, Agent: threads.Agent{Provider: "other"}}
 	a := &asker{answer: weekly96}
-	tr, _, emitted := tracker(t, fakeThreads{other, oneLive[0]}, a.ask, nil)
+	tr, _, emitted := tracker(t, &plan{}, fakeThreads{other, oneLive[0]}, a.ask)
 	event := chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(`{"rateLimitType":"five_hour","utilization":0.5,"resetsAt":1796079600}`)}
 	tr.Seen("other", event)
 	if got := emitted(); len(got) != 0 {
@@ -310,12 +311,12 @@ func TestAnotherAgentsThreadTellsNothingOfTheLimits(t *testing.T) {
 		t.Errorf("windows = %+v, want the one of a run whose start names no agent too", got)
 	}
 
-	f := &fakeClaude{reply: usageReply}
-	tr, _, _ = tracker(t, fakeThreads{other}, a.ask, f.start)
+	p := &plan{windows: weekly}
+	tr, _, _ = tracker(t, p, fakeThreads{other}, a.ask)
 	if got, err := tr.Refresh(context.Background()); err != nil || got.Provider != "claude" || got.Unsupported || len(got.Windows) != 1 {
 		t.Errorf("limits = %+v, %v; want the probe's answer", got, err)
 	}
-	if starts, _, _, _ := f.seen(); starts != 1 {
+	if starts := p.asked(); starts != 1 {
 		t.Errorf("%d probes, want one with only another agent's thread live", starts)
 	}
 }
@@ -323,7 +324,7 @@ func TestAnotherAgentsThreadTellsNothingOfTheLimits(t *testing.T) {
 func TestAGoodReadClearsAnError(t *testing.T) {
 	t.Parallel()
 	a := &asker{answer: weekly96, onceErr: errors.New("refused")}
-	tr, _, _ := tracker(t, oneLive, a.ask, nil)
+	tr, _, _ := tracker(t, &plan{}, oneLive, a.ask)
 	if l, _ := tr.Refresh(context.Background()); l.Error != "refused" {
 		t.Fatalf("limits = %+v, want the error", l)
 	}
@@ -334,7 +335,7 @@ func TestAGoodReadClearsAnError(t *testing.T) {
 
 func TestRefreshWaitsOnlyAsLongAsItsContext(t *testing.T) {
 	t.Parallel()
-	tr, _, _ := tracker(t, fakeThreads{}, nil, nil)
+	tr, _, _ := tracker(t, &plan{}, fakeThreads{}, nil)
 	tr.reading <- struct{}{}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
@@ -345,7 +346,7 @@ func TestRefreshWaitsOnlyAsLongAsItsContext(t *testing.T) {
 
 func TestLimitsAreNeverNil(t *testing.T) {
 	t.Parallel()
-	tr, _, _ := tracker(t, fakeThreads{}, nil, nil)
+	tr, _, _ := tracker(t, &plan{}, fakeThreads{}, nil)
 	if got := tr.Limits(); got.Windows == nil || len(got.Windows) != 0 {
 		t.Errorf("windows = %#v, want []", got.Windows)
 	}
@@ -353,7 +354,7 @@ func TestLimitsAreNeverNil(t *testing.T) {
 
 func TestLimitsNameTheirProvider(t *testing.T) {
 	t.Parallel()
-	tr, _, _ := tracker(t, fakeThreads{}, nil, nil)
+	tr, _, _ := tracker(t, &plan{}, fakeThreads{}, nil)
 	if got := tr.Limits(); got.Provider != "claude" || got.ProviderLabel != "Claude" {
 		t.Errorf("provider = %q, %q, want claude, Claude", got.Provider, got.ProviderLabel)
 	}
@@ -362,13 +363,13 @@ func TestLimitsNameTheirProvider(t *testing.T) {
 func TestANullAnswerKeepsTheStreamsWindows(t *testing.T) {
 	t.Parallel()
 	a := &asker{answer: `{"rate_limits":{"five_hour":null,"seven_day":null,"model_scoped":[],"extra_usage":{"is_enabled":false}}}`}
-	tr, _, _ := tracker(t, oneLive, a.ask, nil)
+	tr, _, _ := tracker(t, &plan{}, oneLive, a.ask)
 	tr.Seen("claude", chat.Event{Kind: chat.KindRateLimit, Input: json.RawMessage(`{"rateLimitType":"seven_day","utilization":0.5,"resetsAt":1796079600}`)})
 	got, err := tr.Refresh(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Window{{Name: "seven_day", Label: "Weekly", Left: 50, ResetsAt: 1796079600000}}
+	want := []agent.Window{{Name: "seven_day", Label: "Weekly", Left: 50, ResetsAt: 1796079600000}}
 	if !reflect.DeepEqual(got.Windows, want) || got.Error != "" || got.Unsupported {
 		t.Errorf("limits = %+v, want the stream's window kept", got)
 	}
@@ -388,8 +389,8 @@ func TestAnOlderHostIsPassedOver(t *testing.T) {
 		}
 		return json.RawMessage(weekly96), nil
 	}
-	f := &fakeClaude{reply: usageReply}
-	tr, _, _ := tracker(t, two, ask, f.start)
+	p := &plan{windows: weekly}
+	tr, _, _ := tracker(t, p, two, ask)
 	got, err := tr.Refresh(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -397,23 +398,23 @@ func TestAnOlderHostIsPassedOver(t *testing.T) {
 	if len(got.Windows) != 1 || got.Error != "" || !reflect.DeepEqual(asked, []string{"/tmp/old.sock", "/tmp/new.sock"}) {
 		t.Errorf("limits = %+v after asking %q, want the second host's answer", got, asked)
 	}
-	if starts, _, _, _ := f.seen(); starts != 0 {
+	if starts := p.asked(); starts != 0 {
 		t.Errorf("%d probes, want none while a host answers", starts)
 	}
 
 	// With every live host too old, the owner's ask probes.
-	tr, _, _ = tracker(t, fakeThreads{two[0]}, ask, f.start)
+	tr, _, _ = tracker(t, p, fakeThreads{two[0]}, ask)
 	if got, err := tr.Refresh(context.Background()); err != nil || len(got.Windows) != 1 || got.Error != "" {
 		t.Errorf("limits = %+v, %v; want the probe's answer", got, err)
 	}
-	if starts, _, _, _ := f.seen(); starts != 1 {
+	if starts := p.asked(); starts != 1 {
 		t.Errorf("%d probes, want one", starts)
 	}
 }
 
 func TestLimitsEventsComeInOrder(t *testing.T) {
 	t.Parallel()
-	tr, _, emitted := tracker(t, fakeThreads{}, nil, nil)
+	tr, _, emitted := tracker(t, &plan{}, fakeThreads{}, nil)
 	var wg sync.WaitGroup
 	for i := range 50 {
 		wg.Go(func() {
@@ -425,5 +426,154 @@ func TestLimitsEventsComeInOrder(t *testing.T) {
 	sent := emitted()
 	if len(sent) != 50 || !reflect.DeepEqual(sent[len(sent)-1], tr.Limits()) {
 		t.Errorf("the last of %d limits events is %+v, want the limits as they are, %+v", len(sent), sent[len(sent)-1], tr.Limits())
+	}
+}
+
+func TestTheAgentIsAskedOnlyWhenItsValuesAreOld(t *testing.T) {
+	t.Parallel()
+	live := oneLive
+	asleep := fakeThreads{{ID: "main/settled", Socket: "/tmp/s.sock", Agent: runsClaude}}
+	type step struct {
+		name  string
+		after time.Duration
+		owner bool
+		asks  int
+	}
+	for _, tt := range []struct {
+		name    string
+		threads fakeThreads
+		tells   bool // whether its threads tell the limits
+		steps   []step
+	}{
+		{"no thread runs", asleep, true, []step{
+			{"the owner's first ask", 0, true, 1},
+			{"the owner's ask four minutes on", 4 * time.Minute, true, 1},
+			{"the loop, values stale", 2 * time.Minute, false, 1},
+			{"the owner's ask, values stale", 0, true, 2},
+		}},
+		{"a thread runs that tells nothing", live, false, []step{
+			{"the loop's first look", 0, false, 1},
+			{"the loop four minutes on", 4 * time.Minute, false, 1},
+			{"the owner's ask while fresh", 0, true, 1},
+			{"the loop five minutes on", time.Minute, false, 2},
+			{"the owner's ask, values stale", 6 * time.Minute, true, 3},
+			{"the loop after the owner's ask", time.Minute, false, 3},
+		}},
+		{"no thread runs of one whose threads tell nothing", asleep, false, []step{
+			{"the loop", 0, false, 0},
+			{"the owner's ask", 0, true, 1},
+			{"the loop, values stale", time.Hour, false, 1},
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := &plan{windows: weekly}
+			var of agent.Provider = p
+			if !tt.tells {
+				of = silent{p}
+			}
+			tr, c, _ := tracker(t, of, tt.threads, nil)
+			for _, s := range tt.steps {
+				c.add(s.after)
+				if err := tr.read(t.Context(), s.owner); err != nil {
+					t.Fatal(err)
+				}
+				if got := p.asked(); got != s.asks {
+					t.Fatalf("%s: asked %d times, want %d", s.name, got, s.asks)
+				}
+			}
+			if got := tr.Limits(); !reflect.DeepEqual(got.Windows, weekly) {
+				t.Errorf("windows = %+v, want the agent's", got.Windows)
+			}
+		})
+	}
+}
+
+func TestAFailureIsAskedAgainAndKeepsTheLastValues(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name        string
+		err         error
+		errText     string
+		unsupported bool
+	}{
+		{"an error", errors.New("not signed in"), "not signed in", false},
+		{"an agent that does not tell its limits", &agent.Unsupported{Reason: "too old"}, "", true},
+		{"no windows", nil, "", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := &plan{windows: weekly}
+			tr, c, _ := tracker(t, silent{p}, oneLive, nil)
+			first, _ := tr.Refresh(t.Context())
+			p.windows, p.err = nil, tt.err
+			c.add(every)
+			for range 2 {
+				got, err := tr.Refresh(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(got.Windows, weekly) || got.At != first.At || got.Error != tt.errText || got.Unsupported != tt.unsupported {
+					t.Errorf("limits = %+v, want the last values, error %q, unsupported %v", got, tt.errText, tt.unsupported)
+				}
+			}
+			if p.asked() != 3 {
+				t.Errorf("asked %d times, want again at each ask of the owner's", p.asked())
+			}
+			for range 4 {
+				c.add(time.Minute)
+				if err := tr.read(t.Context(), false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if p.asked() != 3 {
+				t.Errorf("asked %d times, want the loop to wait five minutes after a failure", p.asked())
+			}
+		})
+	}
+}
+
+func TestALiveThreadIsAskedSoonAfterAFailedProbe(t *testing.T) {
+	t.Parallel()
+	a := &asker{answer: weekly96}
+	live := fakeThreads{{ID: "main/abcdefgh", Socket: "/tmp/h.sock", Agent: runsClaude}}
+	tr, c, _ := tracker(t, &plan{err: errors.New("no answer")}, live, a.ask)
+	if got, _ := tr.Refresh(t.Context()); got.Error != "no answer" {
+		t.Fatalf("limits = %+v, want the probe's failure", got)
+	}
+	live[0].Live = true
+	c.add(time.Minute)
+	if err := tr.read(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	if got := tr.Limits(); a.count() != 1 || got.Error != "" || !reflect.DeepEqual(got.Windows, weekly) {
+		t.Errorf("limits = %+v after %d asks, want the thread's answer", got, a.count())
+	}
+}
+
+func TestOneAskAtATime(t *testing.T) {
+	t.Parallel()
+	p := &plan{windows: weekly, delay: 100 * time.Millisecond}
+	tr, _, _ := tracker(t, p, fakeThreads{}, nil)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if _, err := tr.Refresh(context.Background()); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if p.asks != 1 || p.most != 1 {
+		t.Errorf("asked %d times, %d at once; want one, the others taking its answer", p.asks, p.most)
+	}
+}
+
+func TestTheWindowsComeByGroup(t *testing.T) {
+	t.Parallel()
+	first := agent.Window{Group: "A models", Name: "five_hour", Label: "Session", Left: 1}
+	second := agent.Window{Group: "A models", Name: "seven_day", Label: "Weekly", Left: 2}
+	third := agent.Window{Group: "B models", Name: "five_hour", Label: "Session", Left: 3}
+	tr, _, _ := tracker(t, silent{&plan{windows: []agent.Window{third, second, first}}}, fakeThreads{}, nil)
+	if got, _ := tr.Refresh(t.Context()); !reflect.DeepEqual(got.Windows, []agent.Window{first, second, third}) {
+		t.Errorf("windows = %+v, want each group's together, the session first", got.Windows)
 	}
 }

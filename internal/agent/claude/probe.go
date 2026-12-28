@@ -1,4 +1,4 @@
-package limits
+package claude
 
 import (
 	"bufio"
@@ -15,10 +15,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/nednella/orchestrator/internal/agent/claude"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/environ"
-	"github.com/nednella/orchestrator/internal/host"
 )
 
 const (
@@ -58,7 +56,7 @@ func execIn(ctx context.Context, env []string, dir string, argv []string) (io.Wr
 	}
 	cmd := exec.CommandContext(ctx, program, argv[1:]...)
 	cmd.Dir = dir
-	cmd.Env = claude.Headless.Env(env)
+	cmd.Env = Headless.Env(env)
 	if dir != "" {
 		cmd.Env = append(cmd.Env, "TMPDIR="+dir, "CLAUDE_CODE_TMPDIR="+dir)
 	}
@@ -105,7 +103,7 @@ func (e *ExitError) Unwrap() error { return e.Err }
 // probe starts Claude in dir, emptied first, sends it only the get_usage control request and returns its answer. It
 // reads Claude's lines until the answer, for at most 15 s, then closes Claude's stdin, waits for its exit and empties
 // dir again. Every probe runs in the same folder, so a Claude Code that keeps a record of each folder it ran in keeps
-// one. A Claude that does not know get_usage gives host.ErrNoUsage.
+// one. A Claude that does not know get_usage gives errNoUsage.
 func probe(ctx context.Context, start Starter, dir string) (json.RawMessage, error) {
 	if err := os.RemoveAll(dir); err != nil {
 		return nil, fmt.Errorf("empty the probe's folder: %w", err)
@@ -123,7 +121,7 @@ func probe(ctx context.Context, start Starter, dir string) (json.RawMessage, err
 	answered := make(chan answer, 1)
 	go func() { answered <- readAnswer(stdout) }()
 	var a answer
-	if _, err := stdin.Write(claude.GetUsage(probeRequest)); err != nil {
+	if _, err := stdin.Write(GetUsage(probeRequest)); err != nil {
 		a.err = fmt.Errorf("ask the usage probe: %w", err)
 	} else {
 		select {
@@ -154,9 +152,9 @@ func readAnswer(stdout io.Reader) answer {
 	r := bufio.NewReader(stdout)
 	for {
 		line, err := r.ReadBytes('\n')
-		if events, perr := claude.Parse(line); perr == nil {
+		if events, perr := Parse(line); perr == nil {
 			for _, e := range events {
-				if e.Kind == claude.KindReply && e.ID == probeRequest {
+				if e.Kind == KindReply && e.ID == probeRequest {
 					return replied(e)
 				}
 			}
@@ -169,8 +167,8 @@ func readAnswer(stdout io.Reader) answer {
 
 func replied(e chat.Event) answer {
 	switch {
-	case e.Error && claude.UnknownRequest(e.Text):
-		return answer{err: fmt.Errorf("the usage probe: %w", host.ErrNoUsage)}
+	case e.Error && UnknownRequest(e.Text):
+		return answer{err: fmt.Errorf("the usage probe: %w", errNoUsage)}
 	case e.Error:
 		return answer{err: fmt.Errorf("the usage probe: %s", cmp.Or(e.Text, "Claude did not report its usage"))}
 	case len(e.Input) == 0:

@@ -53,7 +53,7 @@ func TestTheDefaultAgent(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			got := New([]string{"/d"}, tt.env).Default()
-			if want := (claude.Provider{ConfigDir: tt.want, Dirs: []string{"/d"}}); !reflect.DeepEqual(got, want) {
+			if want := (claude.Provider{ConfigDir: tt.want, Dirs: []string{"/d"}, Environ: tt.env}); !reflect.DeepEqual(got, want) {
 				t.Errorf("Default() = %#v, want %#v", got, want)
 			}
 		})

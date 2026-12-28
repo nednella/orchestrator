@@ -33,7 +33,7 @@ func New(dirs, env []string) Registry {
 	if env == nil {
 		env = os.Environ()
 	}
-	return Registry{Providers: []agent.Provider{claude.Provider{ConfigDir: claude.ConfigDir(env), Dirs: dirs}, agy.New(env)}, Env: env}
+	return Registry{Providers: []agent.Provider{claude.Provider{ConfigDir: claude.ConfigDir(env), Dirs: dirs, Environ: env}, agy.New(env)}, Env: env}
 }
 
 // Default is the agent that runs a thread for which nothing picks one.

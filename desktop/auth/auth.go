@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nednella/orchestrator/desktop/limits"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 )
 
 const (
@@ -59,7 +59,7 @@ type session struct {
 
 // Service signs the owner in and out, and tells the front end of a sign-in's progress as the auth:login event.
 type Service struct {
-	start   limits.Starter
+	start   claude.Starter
 	emit    func(event string, payload any)
 	ctx     func() context.Context
 	timeout time.Duration
@@ -68,7 +68,7 @@ type Service struct {
 	login *session
 }
 
-func NewService(start limits.Starter, emit func(string, any), ctx func() context.Context) *Service {
+func NewService(start claude.Starter, emit func(string, any), ctx func() context.Context) *Service {
 	return &Service{start: start, emit: emit, ctx: ctx, timeout: loginTimeout}
 }
 
@@ -248,7 +248,7 @@ func loginURL(output string) string {
 
 // failure is what Claude said on stderr when the sign-in failed, as that its code was not accepted.
 func failure(err error) string {
-	var exit *limits.ExitError
+	var exit *claude.ExitError
 	if !errors.As(err, &exit) || exit.Stderr == "" {
 		return "The sign-in failed"
 	}
