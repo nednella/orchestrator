@@ -50,6 +50,8 @@ var (
 	orchestrator string
 	//go:embed plan-only.md
 	planOnly string
+	//go:embed read-refused.md
+	readRefused string
 	//go:embed delegated.md
 	delegated string
 	//go:embed from-thread.md
@@ -163,6 +165,9 @@ func Orchestrator(grant string) string {
 
 // PlanOnly is the reason the host refuses a plan-only thread's ExitPlanMode with.
 func PlanOnly() string { return body(planOnly) }
+
+// ReadRefused is why a Read thread's edit is refused, for an agent whose own plan mode does not refuse it.
+func ReadRefused() string { return body(readRefused) }
 
 // Delegated is the first message of a child thread: the task that the thread called parent gave it.
 func Delegated(parent, task string) string {
