@@ -3,6 +3,7 @@ package project
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/nednella/orchestrator/internal/agent/claude"
@@ -16,6 +17,12 @@ func TestPick(t *testing.T) {
 			return errors.New("no haiku")
 		}
 		return claude(model, effort)
+	}
+	perAgent := func(model, effort string) error {
+		if strings.HasPrefix(model, "other/") && effort != "" && effort != "low" {
+			return errors.New("other takes low")
+		}
+		return nil
 	}
 	tests := []struct {
 		name    string
@@ -36,6 +43,8 @@ func TestPick(t *testing.T) {
 		}},
 		{"a label the provider rejects is skipped", plan, []string{"model:haiku", "effort:high"}, noHaiku, Model{Model: "opus", Effort: "high"}, []string{"model:haiku is ignored: no haiku"}},
 		{"a model of another provider is skipped", plan, []string{"model:other-model"}, claude, Model{Model: "opus", Effort: ""}, []string{`model:other-model is ignored: claude has no model "other-model"`}},
+		{"an effort is one of the picked model's agent", plan, []string{"effort:high", "model:other/x"}, perAgent, Model{Model: "other/x"}, []string{"effort:high is ignored: other takes low"}},
+		{"the action's effort goes with a model that does not take it", Action{Name: "Plan", Model: "opus", Effort: "high"}, []string{"model:other/x"}, perAgent, Model{Model: "other/x"}, nil},
 	}
 	for _, tt := range tests {
 		got, ignored := Pick(tt.action, tt.labels, tt.valid)

@@ -116,7 +116,7 @@ func LoadEnv(env []string) (Config, error) {
 	if real, err := filepath.EvalSymlinks(binary); err == nil {
 		binary = real
 	}
-	return Config{Registry: projects.NewRegistry(path, cfg), Project: current, StateDir: stateDir, Machine: machine, DataDir: dataDir, LocalDir: localDir, DataDirFixed: override != "", Tmux: tmux, Agents: agents.Registry{Dirs: slices.Compact([]string{dataDir, localDir}), Env: env}, Binary: binary, Env: env, GitHubToken: token}, nil
+	return Config{Registry: projects.NewRegistry(path, cfg), Project: current, StateDir: stateDir, Machine: machine, DataDir: dataDir, LocalDir: localDir, DataDirFixed: override != "", Tmux: tmux, Agents: agents.New(slices.Compact([]string{dataDir, localDir}), env), Binary: binary, Env: env, GitHubToken: token}, nil
 }
 
 // ConfigPath is the config file: ORCHESTRATOR_CONFIG, else the one in home's config folder.
