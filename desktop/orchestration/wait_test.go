@@ -170,7 +170,7 @@ func TestWaitReturnsAtItsLimit(t *testing.T) {
 	if took := time.Since(begin); took < time.Second || took > 2*time.Second {
 		t.Errorf("the slice of 1 s took %v", took)
 	}
-	if a.Done || a.Text != "Thread "+c+" still runs." {
+	if a.Done || a.Text != "Thread "+c+" still runs. Call `wait` again to go on waiting." {
 		t.Errorf("wait answered %+v, want not done and the thread still running", a)
 	}
 }

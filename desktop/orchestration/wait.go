@@ -427,7 +427,7 @@ func (c *Commands) answer(ch threads.Chat, t turn, outcome string) waited {
 	var head string
 	switch outcome {
 	case "":
-		w.Text = fmt.Sprintf("Thread %s still runs.", id)
+		w.Text = fmt.Sprintf("Thread %s still runs. Call `wait` again to go on waiting.", id)
 		if t.asks {
 			w.Text = fmt.Sprintf("Thread %s still runs: it waits for the owner to answer an approval.", id)
 		}

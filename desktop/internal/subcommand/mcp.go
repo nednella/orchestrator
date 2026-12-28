@@ -22,6 +22,8 @@ const (
 	waitSliceCall    = 65 * time.Second
 	defaultWaitLimit = 300
 	maxWaitLimit     = 3600
+	// limitMargin is how long before the agent ends a wait itself the wait answers.
+	limitMargin = 15 * time.Second
 	// browserTimeoutMs is how long the app may spend on a browser call: a page load can take 30 seconds.
 	browserTimeoutMs = 75_000
 	// An answer that comes well before its slice ends, as while the app starts, is asked again after a pause that
@@ -42,13 +44,17 @@ func newMCPCmd() *cobra.Command {
 			socket := os.Getenv(mcp.ControlEnv)
 			// The token comes from the environment of this process only; Claude's own environment never holds it.
 			token := os.Getenv(mcp.TokenEnv)
+			limit, _ := time.ParseDuration(os.Getenv(mcp.LimitEnv))
 			call := func(ctx context.Context, tool string, input json.RawMessage) (string, error) {
 				if token == "" || socket == "" {
 					return "", errors.New(notInAThread)
 				}
 				switch tool {
 				case "wait":
-					return waitInSlices(ctx, socket, token, input)
+					return waitInSlices(ctx, socket, token, input, limit)
+				case "delegate", "issue", "send":
+					// They may make a worktree and start or wake an agent, which takes its time to begin a session.
+					return orchestrate(ctx, socket, token, tool, input, nil, control.MaxTimeout)
 				case "browser":
 					return orchestrate(ctx, socket, token, tool, input, nil, browserTimeoutMs*time.Millisecond)
 				}
@@ -79,8 +85,9 @@ func orchestrate(ctx context.Context, socket, token, tool string, input json.Raw
 }
 
 // waitInSlices asks the app to wait one slice at a time until the thread is done or the limit passes,
-// so no control call outlasts control.MaxTimeout.
-func waitInSlices(ctx context.Context, socket, token string, input json.RawMessage) (string, error) {
+// so no control call outlasts control.MaxTimeout. With a limit, how long the agent lets the call run, it answers before
+// that.
+func waitInSlices(ctx context.Context, socket, token string, input json.RawMessage, limit time.Duration) (string, error) {
 	var in struct {
 		TimeoutSeconds int `json:"timeout_seconds"`
 	}
@@ -93,7 +100,11 @@ func waitInSlices(ctx context.Context, socket, token string, input json.RawMessa
 	if in.TimeoutSeconds > maxWaitLimit {
 		return "", errors.New("timeout_seconds is at most 3600")
 	}
-	deadline := time.Now().Add(time.Duration(in.TimeoutSeconds) * time.Second)
+	timeout := time.Duration(in.TimeoutSeconds) * time.Second
+	if limit > 0 {
+		timeout = min(timeout, limit-limitMargin)
+	}
+	deadline := time.Now().Add(timeout)
 	pause := waitPauseFirst
 	for {
 		if err := ctx.Err(); err != nil {

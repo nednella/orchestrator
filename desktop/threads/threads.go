@@ -3047,7 +3047,7 @@ func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name
 	if err != nil {
 		return err
 	}
-	if err := s.mintToken(name); err != nil {
+	if err := s.mintToken(name, p.Capabilities().ToolLimit); err != nil {
 		return err
 	}
 	defer func() {
@@ -3125,14 +3125,17 @@ func (s *Threads) mcpConfigPath(name thread.Name) string {
 }
 
 // mintToken makes a new token for the thread's host and writes the MCP config that hands it to the orchestrator server,
-// in the host's private folder, so it is in no command line and in no environment but the server's. It takes mu.
-func (s *Threads) mintToken(name thread.Name) error {
+// in the host's private folder, so it is in no command line and in no environment but the server's. limit is how long the
+// agent lets a call of the server's tools run, 0 for long enough. It takes mu.
+func (s *Threads) mintToken(name thread.Name, limit time.Duration) error {
 	raw := make([]byte, 32)
 	rand.Read(raw)
 	token := base64.RawURLEncoding.EncodeToString(raw)
-	data, err := json.Marshal(mcpConfig{Servers: map[string]mcpServer{
-		mcp.Server: {Command: s.binary, Args: []string{"mcp"}, Env: map[string]string{mcp.TokenEnv: token, mcp.ControlEnv: control.SocketPath(s.stateDir)}},
-	}})
+	env := map[string]string{mcp.TokenEnv: token, mcp.ControlEnv: control.SocketPath(s.stateDir)}
+	if limit > 0 {
+		env[mcp.LimitEnv] = limit.String()
+	}
+	data, err := json.Marshal(mcpConfig{Servers: map[string]mcpServer{mcp.Server: {Command: s.binary, Args: []string{"mcp"}, Env: env}}})
 	if err != nil {
 		return err
 	}

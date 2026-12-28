@@ -93,7 +93,7 @@ func TestMCPBrowserCallGetsTheBrowsersTime(t *testing.T) {
 	}{
 		{"browser", `{"action":"open","url":"http://127.0.0.1:18001/"}`, browserTimeoutMs},
 		{"note", `{"text":"slow build"}`, 0},
-		{"delegate", `{"task":"fix it"}`, 0},
+		{"delegate", `{"task":"fix it"}`, 120_000},
 	}
 	for _, tt := range tests {
 		t.Run(tt.tool, func(t *testing.T) {
@@ -180,6 +180,42 @@ func TestMCPWaitStopsAtItsTimeout(t *testing.T) {
 	}
 	if text != "Thread demo/x1 still runs." || isErr || calls.Load() < 2 {
 		t.Errorf("result = %q, error %v, app calls %d; want the last answer's text after more than one slice", text, isErr, calls.Load())
+	}
+}
+
+func TestMCPWaitAnswersBeforeItsAgentEndsTheCall(t *testing.T) {
+	var until atomic.Int64
+	fakeApp(t, func(_ context.Context, req control.Request) control.Response {
+		ms, _ := strconv.ParseInt(req.Opts["until_ms"], 10, 64)
+		until.Store(ms)
+		time.Sleep(10 * time.Millisecond)
+		return control.Response{OK: true, Out: `{"done":false,"text":"Thread demo/x1 still runs."}`}
+	})
+	t.Setenv(mcp.TokenEnv, "tok-1")
+	t.Setenv(mcp.LimitEnv, (limitMargin + time.Second).String())
+	begin := time.Now()
+	text, isErr := callTool(t, "wait", `{"thread":"demo/x1","timeout_seconds":3600}`)
+	if took := time.Since(begin); took < time.Second || took > 3*time.Second || text != "Thread demo/x1 still runs." || isErr {
+		t.Errorf("the wait = %q, error %v after %v, want the answer after 1 s", text, isErr, took)
+	}
+	if left := time.UnixMilli(until.Load()).Sub(begin); left > 2*time.Second {
+		t.Errorf("the app holds the wait for %v", left)
+	}
+}
+
+// agy, the agent with a limit, ends a call after 3 minutes.
+func TestMCPCallsThatStartAnAgentEndBeforeTheLimit(t *testing.T) {
+	var got control.Request
+	fakeApp(t, func(_ context.Context, req control.Request) control.Response {
+		got = req
+		return control.Response{OK: true, Out: "ok"}
+	})
+	t.Setenv(mcp.TokenEnv, "tok-1")
+	for _, tool := range []string{"delegate", "issue", "send", "browser"} {
+		callTool(t, tool, `{}`)
+		if d := got.Timeout(); d <= control.DefaultTimeout || d >= 3*time.Minute {
+			t.Errorf("%s may take %v", tool, d)
+		}
 	}
 }
 
@@ -277,7 +313,7 @@ func TestMCPCancelledWaitStopsAtOnce(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	errc := make(chan error, 1)
 	go func() {
-		_, err := waitInSlices(ctx, socket, "tok-1", json.RawMessage(`{"thread":"demo/x1"}`))
+		_, err := waitInSlices(ctx, socket, "tok-1", json.RawMessage(`{"thread":"demo/x1"}`), 0)
 		errc <- err
 	}()
 	for requests.Load() == 0 {
