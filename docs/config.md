@@ -109,7 +109,7 @@ agy takes the models `agy models` lists for your account, as `agy/<family>` with
 
 A new thread, or one started from a note, has no action and no labels. A thread started from a note gets the note's text as its first message. When nothing sets a value, no flag is passed and the agent uses its own default.
 
-The row shows that choice at first. A thread on Antigravity with no picked level shows the level its session runs at as soon as the session opens. From claude's first turn on, the row shows what claude used last: the model and effort on the newest line of its transcript, read at the end of each turn, so a `/model` change inside the thread shows. The state file keeps them, so a restart of the app shows them without a new turn. The usage events keep the model each turn ran on.
+The row shows that choice at first. A thread on Antigravity with no picked level shows the level its session runs at as soon as the session opens. From claude's first turn on, the row shows what claude used last: the model and effort on the newest line of its transcript, read at the end of each turn, so a `/model` change inside the thread shows. The state file keeps them, so a restart of the app shows them without a new turn. The usage events keep the model each turn ran on. You change a thread's model in the menu of its composer, also to a model of another agent: that agent then starts a new session, and its first message carries the thread's chat as text, at most the newest 100 KB. A slash command sent as that first message reaches the agent as plain text and does not run; the next one does.
 
 ### What a thread runs
 
