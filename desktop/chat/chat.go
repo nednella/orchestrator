@@ -32,19 +32,19 @@ const (
 var ErrThreadGone = errors.New("the thread no longer runs")
 
 // Threads are the threads whose agents run under a host. Observe takes in the changes of a thread's state that its
-// stream shows, each once, as the seq of the event says; TranscriptPath is where Claude writes a conversation, for a Claude started
-// in the folder origin. Wake starts a settled one again under its id, and AccessChanged follows the permission mode its Claude reports, saying whether the owner approved its plan just before.
-// FlagRefused says that a thread's Claude did not know flag, so its host started it without. FilesRewind says where a
+// stream shows, each once, as the seq of the event says; TranscriptPath is where the agent provider writes a conversation,
+// for one started in the folder origin. Wake starts a settled one again under its id, and AccessChanged follows the permission mode its Claude reports, saying whether the owner approved its plan just before.
+// FlagRefused says that a thread's agent provider did not know flag, so its host started it without. FilesRewind says where a
 // rewind may put a thread's files back, as Threads.FilesRewind does. BackgroundChanged says what a thread's Claude
 // does beside its turns.
 type Threads interface {
 	ChatOf(id string) (threads.Chat, error)
 	Chats() []threads.Chat
 	Observe(id string, evs ...thread.Event)
-	TranscriptPath(origin, conversation string) string
+	TranscriptPath(provider, origin, conversation string) string
 	BackgroundChanged(id string, b threads.Background)
 	AccessChanged(id, mode string, planApproved bool)
-	FlagRefused(flag string)
+	FlagRefused(provider, flag string)
 	NextTurn(id string)
 	Wake(id string) (threads.Chat, error)
 	FilesRewind(id string) (dir string, inProject bool, reason string)
@@ -434,7 +434,7 @@ func (f *follower) run(ctx context.Context) {
 			exit = nil
 			mode.started, mode.text = true, ""
 			if e.Text != "" && e.At >= f.chats.since {
-				f.chats.threads.FlagRefused(e.Text)
+				f.chats.threads.FlagRefused(e.Provider, e.Text)
 			}
 		case chatlog.KindMode:
 			if mode.started {
@@ -540,7 +540,7 @@ func (f *follower) take(e chatlog.Event) {
 		f.chats.commands.keep(f.chat.Project, e)
 	case chatlog.KindStart:
 		if e.Text != "" {
-			f.chats.threads.FlagRefused(e.Text)
+			f.chats.threads.FlagRefused(e.Provider, e.Text)
 		}
 		f.chats.threads.NextTurn(f.chat.ID)
 	case chatlog.KindUser:

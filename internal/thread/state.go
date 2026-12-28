@@ -46,13 +46,16 @@ type Identity struct {
 	Issue  int    `json:"issue,omitempty"`
 	Access Access `json:"access,omitempty"`
 	Action string `json:"action,omitempty"`
-	Model  string `json:"model,omitempty"`
-	Effort string `json:"effort,omitempty"`
-	Fast   bool   `json:"fast,omitempty"` // the agent runs in its faster mode
-	Path   string `json:"path,omitempty"`
-	Fork   string `json:"fork,omitempty"`   // the thread a fork was forked from
-	ForkAt string `json:"forkAt,omitempty"` // the uuid of the reply the fork's chat was cut at
-	Side   bool   `json:"side,omitempty"`   // the fork is a side chat of the thread Fork names
+	// Provider is the agent the thread's latest run started, "" in a state file from before orchestrator kept it, which
+	// names claude.
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
+	Effort   string `json:"effort,omitempty"`
+	Fast     bool   `json:"fast,omitempty"` // the agent runs in its faster mode
+	Path     string `json:"path,omitempty"`
+	Fork     string `json:"fork,omitempty"`   // the thread a fork was forked from
+	ForkAt   string `json:"forkAt,omitempty"` // the uuid of the reply the fork's chat was cut at
+	Side     bool   `json:"side,omitempty"`   // the fork is a side chat of the thread Fork names
 	// Grant is set only for an orchestrator, which runs Read itself: the most access a thread it starts, wakes or
 	// messages may have.
 	Grant   Access `json:"grant,omitempty"`

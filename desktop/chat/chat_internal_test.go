@@ -87,10 +87,10 @@ type modeThread struct {
 func (m modeThread) ChatOf(string) (threads.Chat, error)          { return m.chat, nil }
 func (m modeThread) Chats() []threads.Chat                        { return []threads.Chat{m.chat} }
 func (m modeThread) Observe(string, ...thread.Event)              {}
-func (m modeThread) TranscriptPath(string, string) string         { return "" }
+func (m modeThread) TranscriptPath(string, string, string) string { return "" }
 func (m modeThread) BackgroundChanged(string, threads.Background) {}
 func (m modeThread) AccessChanged(_, mode string, _ bool)         { m.modes <- mode }
-func (m modeThread) FlagRefused(string)                           {}
+func (m modeThread) FlagRefused(string, string)                   {}
 func (m modeThread) NextTurn(string)                              {}
 func (m modeThread) Wake(string) (threads.Chat, error)            { return m.chat, nil }
 func (m modeThread) FilesRewind(string) (string, bool, string)    { return "", true, "" }

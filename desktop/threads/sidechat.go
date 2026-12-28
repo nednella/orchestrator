@@ -59,6 +59,10 @@ func (s *Threads) StartSideChat(parent string) (Thread, error) {
 	case conversation == "":
 		return Thread{}, errSideBeforeReply
 	}
+	p, err := s.agents.Named(in.Provider)
+	if err != nil {
+		return Thread{}, err
+	}
 	events, err := chat.ReadLog(s.chatLogPath(in.Name), 0)
 	if err != nil {
 		log.Printf("orchestrator: reading the chat log of %s: %v", parent, err)
@@ -76,7 +80,7 @@ func (s *Threads) StartSideChat(parent string) (Thread, error) {
 	}
 	fork := forkStart{of: parent, title: cmp.Or(in.Title, defaultTitle), conversation: conversation, at: events[cut].UUID, events: events[:cut+1], side: true}
 	model := modelOf(in)
-	return s.createIn(proj, sideChatTitle, "", 0, "", s.handoverOf(parent), "", fork, StartOptions{Model: model, Access: in.Access, Place: InProject, dir: in.Path})
+	return s.createIn(proj, sideChatTitle, "", 0, "", s.handoverOf(parent), "", fork, StartOptions{Provider: p.Name(), Model: model, Access: in.Access, Place: InProject, dir: in.Path})
 }
 
 // latestReply is the index in a thread's chat log of the last block of its own latest reply that a turn's end follows,

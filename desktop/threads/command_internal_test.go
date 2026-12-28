@@ -123,7 +123,7 @@ func TestHostedRefusesASocketPathTooLong(t *testing.T) {
 		t.Fatalf("socket path is %d bytes, want 103", got)
 	}
 	long := &Threads{stateDir: filepath.Join(t.TempDir(), strings.Repeat("s", 100)), agents: agents.Registry{}}
-	_, err := long.hosted(name, []string{"claude"}, false)
+	_, err := long.hosted(name, "claude", []string{"claude"}, false)
 	if err == nil || !strings.HasPrefix(err.Error(), "the thread socket path is too long: ") {
 		t.Errorf("err = %v", err)
 	}

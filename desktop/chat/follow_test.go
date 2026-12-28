@@ -31,10 +31,10 @@ type oneThread struct{ chat threads.Chat }
 func (o oneThread) ChatOf(string) (threads.Chat, error)          { return o.chat, nil }
 func (o oneThread) Chats() []threads.Chat                        { return []threads.Chat{o.chat} }
 func (o oneThread) Observe(string, ...thread.Event)              {}
-func (o oneThread) TranscriptPath(string, string) string         { return "" }
+func (o oneThread) TranscriptPath(string, string, string) string { return "" }
 func (o oneThread) BackgroundChanged(string, threads.Background) {}
 func (o oneThread) AccessChanged(string, string, bool)           {}
-func (o oneThread) FlagRefused(string)                           {}
+func (o oneThread) FlagRefused(string, string)                   {}
 func (o oneThread) NextTurn(string)                              {}
 func (o oneThread) Wake(string) (threads.Chat, error)            { return o.chat, nil }
 func (o oneThread) FilesRewind(string) (string, bool, string)    { return "", true, "" }
