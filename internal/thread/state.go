@@ -30,6 +30,7 @@ type Record struct {
 	Conversation string    `json:"conversation,omitempty"` // the agent's id for its conversation, to resume it
 	Transcript   string    `json:"transcript,omitempty"`   // the file the agent writes its conversation to
 	AgentModel   string    `json:"agentModel,omitempty"`   // the model the agent says it runs, when its stream says; prices a transcript that names none
+	AgentEffort  string    `json:"agentEffort,omitempty"`  // the effort the agent says it runs at, "" when it does not say; the row shows it when no effort is picked
 	Changes      []Change  `json:"changes,omitempty"`      // the latest state changes, oldest first, so the timeline outlives the app
 	Observed     int64     `json:"observed,omitempty"`     // the latest seq of the chat log whose event the state holds, so a restart folds in each only once
 

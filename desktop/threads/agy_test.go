@@ -75,6 +75,85 @@ func params(t *testing.T, h *apptest.Harness, id, method string) string {
 	return string(requests[len(requests)-1].Params)
 }
 
+func TestARowShowsTheEffortAgyPicks(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s, err := h.NewThread("work", "hello", neon, "", "supervised")
+	if err != nil {
+		t.Fatal(err)
+	}
+	effortIs := func(want, picked string) {
+		t.Helper()
+		eventually(t, "the effort "+want, func() bool {
+			row, _ := h.Thread(s.ID)
+			rec, _ := bus.ReadState(h.State, s.ID)
+			return row.Effort == want && rec.Effort == picked
+		})
+	}
+	levels := func() (sent []string) {
+		t.Helper()
+		for _, r := range h.AgyRequests(t, s.ID, "session/set_config_option") {
+			var p struct{ ConfigID, Value string }
+			if err := json.Unmarshal(r.Params, &p); err != nil {
+				t.Fatal(err)
+			}
+			if p.ConfigID == "thought_level" {
+				sent = append(sent, p.Value)
+			}
+		}
+		return sent
+	}
+	// A wake returns before agy has its session, whose options are set once a reply comes.
+	wakeAndSay := func(text string) {
+		t.Helper()
+		wake(t, h, s.ID)
+		if _, err := h.ChatSend(s.ID, text); err != nil {
+			t.Fatal(err)
+		}
+		said(t, h, s.ID, "You said: "+text)
+	}
+	effortIs("high", "")
+	said(t, h, s.ID, "You said: hello")
+
+	sleep(t, h, s.ID)
+	effortIs("high", "")
+	wakeAndSay("again")
+	effortIs("high", "")
+	if got := levels(); len(got) > 0 {
+		t.Errorf("agy got the levels %q, want none: nobody picked one", got)
+	}
+
+	if err := h.SetEffort(s.ID, "low"); err != nil {
+		t.Fatal(err)
+	}
+	effortIs("low", "low")
+	sleep(t, h, s.ID)
+	wakeAndSay("once more")
+	effortIs("low", "low")
+	if got := levels(); !slices.Equal(got, []string{"low", "low"}) {
+		t.Errorf("agy got the levels %q, want the picked one at the change and at the wake", got)
+	}
+}
+
+func TestAWakeLeavesOutAnEffortTheModelNoLongerTakes(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	// Any effort passes until agy has listed its models.
+	s, err := h.NewThread("work", "hello", neon, "medium", "supervised")
+	if err != nil {
+		t.Fatal(err)
+	}
+	said(t, h, s.ID, "You said: hello")
+	if _, err := h.Models("agy"); err != nil {
+		t.Fatal(err)
+	}
+	sleep(t, h, s.ID)
+	wake(t, h, s.ID)
+	if rec, _ := bus.ReadState(h.State, s.ID); rec.Effort != "" {
+		t.Errorf("the thread woke with the effort %q, which its model does not take", rec.Effort)
+	}
+}
+
 func TestAnAntigravityThreadKeepsItsConversationOverASleep(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)

@@ -120,11 +120,12 @@ type Event struct {
 	// APIError is set on a message that is Claude's report of a failed API call, not a reply: the reason it gives, as
 	// authentication_failed when the owner is not signed in.
 	APIError string `json:"apiError,omitempty"`
-	// Cwd, Origin and Model are an init's: the folder Claude works in, the folder it started in, which names its
-	// transcript's folder, and the model it runs. Its Text is the reason Claude gives for running without fast mode.
+	// Cwd, Origin, Model and Effort are an init's: the folder Claude works in, the folder it started in, which names its
+	// transcript's folder, the model it runs, and its effort when the agent's stream says. Its Text is the reason Claude gives for running without fast mode.
 	Cwd    string `json:"cwd,omitempty"`
 	Origin string `json:"origin,omitempty"`
 	Model  string `json:"model,omitempty"`
+	Effort string `json:"effort,omitempty"`
 	// Provider is a start's: the agent of the run it begins, "" in a log from before orchestrator kept it, which is
 	// claude's. ProviderLabel is that agent's name for the owner, so the chat can name an earlier run's agent.
 	Provider      string `json:"provider,omitempty"`

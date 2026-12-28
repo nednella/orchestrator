@@ -47,7 +47,7 @@ func stateEvent(e chatlog.Event, t *turn) (thread.Event, bool) {
 		ev.Name = "SessionStart"
 	case chatlog.KindInit:
 		ev.Name = thread.Init
-		ev.Conversation, ev.Cwd, ev.Model = e.ID, e.Cwd, e.Model
+		ev.Conversation, ev.Cwd, ev.Model, ev.Effort = e.ID, e.Cwd, e.Model, e.Effort
 		ev.Transcript = t.transcript(t.provider, e.Origin, e.ID)
 	case chatlog.KindUser:
 		// A message that only denies an approval starts no turn.

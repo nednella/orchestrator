@@ -301,7 +301,7 @@ func TestASessionStartsWithItsLaunch(t *testing.T) {
 	r := start(t, launch, replied(4, 1, "OK"))
 	r.send("hi")
 	_, first := r.untilKind(chat.KindInit)
-	if first.ID != fakeSession || first.Model != "agy/gemini-helium" {
+	if first.ID != fakeSession || first.Model != "agy/gemini-helium" || first.Effort != "low" {
 		t.Errorf("init = %+v", first)
 	}
 	if _, mode := r.untilKind(chat.KindMode); mode.Text != "default" {
@@ -345,6 +345,19 @@ func TestASessionStartsWithItsLaunch(t *testing.T) {
 		options = append(options, m.Params.ConfigID+" "+m.Params.Value+m.Params.ModeID)
 	}
 	same(t, "options", options, []string{"model gemini-helium", "thought_level low", " default"})
+}
+
+func TestAnInitNamesTheEffortAgyPicks(t *testing.T) {
+	t.Parallel()
+	r := start(t, agent.Launch{Model: "agy/gemini-helium"}, nil)
+	if _, init := r.untilKind(chat.KindInit); init.Model != "agy/gemini-helium" || init.Effort != "high" {
+		t.Errorf("init = %+v, want agy's own level", init)
+	}
+	c := &connection{effort: "high"}
+	c.readOptions(result(`{"configOptions":[{"id":"model","currentValue":"gemini-pro-orchestrator"},{"id":"mode","currentValue":"default"}]}`))
+	if c.model != "gemini-pro-orchestrator" || c.effort != "" {
+		t.Errorf("a model with no levels: %q at %q", c.model, c.effort)
+	}
 }
 
 func TestAResumeKeepsTheSystemPromptItHas(t *testing.T) {

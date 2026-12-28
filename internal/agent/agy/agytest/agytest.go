@@ -88,7 +88,7 @@ func Run() {
 		}
 		steps = read(string(data))
 	}
-	f := &fakeAgy{asked: make(chan Msg, 1024), replies: map[string]Msg{}, ids: map[string]json.RawMessage{}, term: make(chan os.Signal, 1), ending: make(chan struct{}), server: Server}
+	f := &fakeAgy{asked: make(chan Msg, 1024), replies: map[string]Msg{}, ids: map[string]json.RawMessage{}, term: make(chan os.Signal, 1), ending: make(chan struct{}), server: Server, model: "gemini-4-neon", effort: "high"}
 	signal.Notify(f.term, syscall.SIGTERM)
 	if !slices.ContainsFunc(steps, func(s step) bool { return s.Dir == "term" }) {
 		go func() {
@@ -176,6 +176,8 @@ type fakeAgy struct {
 	replied *sync.Cond
 	replies map[string]Msg
 	server  string
+	model   string
+	effort  string
 	// ids are the client's ids of the recorded requests.
 	ids map[string]json.RawMessage
 }
@@ -356,19 +358,31 @@ func (f *fakeAgy) take(m Msg) {
 		if p.Session == "" && os.Getenv("FAKE_AGY_SCRIPT") == "" {
 			session = uuid()
 		}
-		f.send(Msg{"id": m["id"], "result": json.RawMessage(`{"sessionId":"` + session + `","configOptions":[{"id":"model","currentValue":"gemini-4-neon"},{"id":"thought_level","currentValue":"high"}]}`)})
-	case "session/set_config_option", "session/set_mode":
-		if method == "session/set_mode" {
-			f.modes++
-			if f.modes > 1 && os.Getenv("FAKE_AGY_MODES") != "" {
-				f.asked <- m
-				return
-			}
+		f.send(Msg{"id": m["id"], "result": json.RawMessage(`{"sessionId":"` + session + `",` + f.options() + `}`)})
+	case "session/set_config_option":
+		var p struct{ ConfigID, Value string }
+		_ = json.Unmarshal(m["params"], &p)
+		if p.ConfigID == "model" {
+			f.model = p.Value
+		} else {
+			f.effort = p.Value
+		}
+		f.send(Msg{"id": m["id"], "result": json.RawMessage(`{` + f.options() + `}`)})
+	case "session/set_mode":
+		f.modes++
+		if f.modes > 1 && os.Getenv("FAKE_AGY_MODES") != "" {
+			f.asked <- m
+			return
 		}
 		f.send(Msg{"id": m["id"], "result": json.RawMessage(`{}`)})
 	default:
 		f.asked <- m
 	}
+}
+
+// options are the session's options. A model takes over the level of the one before.
+func (f *fakeAgy) options() string {
+	return fmt.Sprintf(`"configOptions":[{"id":"model","currentValue":%q},{"id":"thought_level","currentValue":%q}]`, f.model, f.effort)
 }
 
 func uuid() string {

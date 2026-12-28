@@ -171,27 +171,18 @@ func (c *connection) openSession() {
 			return
 		}
 		var session struct {
-			ID      string `json:"sessionId"`
-			Options []struct {
-				ID    string          `json:"id"`
-				Value json.RawMessage `json:"currentValue"`
-			} `json:"configOptions"`
+			ID string `json:"sessionId"`
 		}
 		if err := json.Unmarshal(r, &session); err != nil {
 			c.fail(fmt.Errorf("Antigravity's session: %w", err))
 			return
 		}
 		c.session = cmp.Or(launch.Resume, session.ID)
-		model := strings.TrimPrefix(launch.Model, modelPrefix)
-		for _, o := range session.Options {
-			if o.ID == modelOption && model == "" {
-				_ = json.Unmarshal(o.Value, &c.model)
-			}
-		}
-		c.model = cmp.Or(model, c.model)
-		// The effort comes after the model, which sets one of its own. Neither they nor the mode outlive agy's process.
+		c.readOptions(r)
+		// The effort comes after the model, which may not take the one before. Neither they nor the mode outlive agy's
+		// process.
 		options := []option{}
-		if model != "" {
+		if model := strings.TrimPrefix(launch.Model, modelPrefix); model != "" {
 			options = append(options, option{modelOption, model})
 		}
 		if launch.Effort != "" {
@@ -256,17 +247,41 @@ type option struct {
 	value any
 }
 
+// readOptions keeps the model and the effort of a reply that lists the session's options. A model with no levels has no
+// option for them.
+func (c *connection) readOptions(r result) {
+	var reply struct {
+		Options []struct {
+			ID    string          `json:"id"`
+			Value json.RawMessage `json:"currentValue"`
+		} `json:"configOptions"`
+	}
+	if json.Unmarshal(r, &reply) != nil || reply.Options == nil {
+		return
+	}
+	c.effort = ""
+	for _, o := range reply.Options {
+		switch o.ID {
+		case modelOption:
+			_ = json.Unmarshal(o.Value, &c.model)
+		case effortOption:
+			_ = json.Unmarshal(o.Value, &c.effort)
+		}
+	}
+}
+
 // setOptions sets the options one after another, up to the first agy refuses.
 func (c *connection) setOptions(options []option, done func(error)) {
 	if len(options) == 0 {
 		done(nil)
 		return
 	}
-	c.call("session/set_config_option", map[string]any{"sessionId": c.session, "configId": options[0].id, "value": options[0].value}, func(_ result, err error) {
+	c.call("session/set_config_option", map[string]any{"sessionId": c.session, "configId": options[0].id, "value": options[0].value}, func(r result, err error) {
 		if err != nil {
 			done(err)
 			return
 		}
+		c.readOptions(r)
 		c.setOptions(options[1:], done)
 	})
 }
@@ -288,7 +303,7 @@ func (c *connection) begin() {
 	}
 	c.ready = true
 	c.answered.Store(true)
-	c.host.Event(chat.Event{Kind: chat.KindInit, ID: c.session, Cwd: c.start.Dir, Origin: c.start.Dir, Model: modelPrefix + c.model})
+	c.host.Event(chat.Event{Kind: chat.KindInit, ID: c.session, Cwd: c.start.Dir, Origin: c.start.Dir, Model: modelPrefix + c.model, Effort: c.effort})
 	c.host.Event(chat.Event{Kind: chat.KindMode, Text: chat.ModeOf(c.access)})
 	later := c.later
 	c.later = nil

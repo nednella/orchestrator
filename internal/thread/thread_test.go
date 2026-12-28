@@ -263,9 +263,9 @@ func TestInitTellsTheConversationAndChangesNothingElse(t *testing.T) {
 	for _, state := range []State{Idle, Working, Waiting} {
 		t.Run(string(state), func(t *testing.T) {
 			prev := Record{Thread: "demo/abcdefgh", State: state, Event: "PreToolUse", At: at, Detail: "Bash make", Tool: "Bash", Command: "make", Changes: []Change{{State: state, At: 1}}, Observed: 4}
-			got := Apply("demo/abcdefgh", prev, Event{Name: Init, Conversation: "c1", Cwd: "/w", Transcript: "/t/c1.jsonl", Model: "claude-haiku-5-5", Seq: 5}, at.Add(time.Second))
+			got := Apply("demo/abcdefgh", prev, Event{Name: Init, Conversation: "c1", Cwd: "/w", Transcript: "/t/c1.jsonl", Model: "claude-haiku-5-5", Effort: "low", Seq: 5}, at.Add(time.Second))
 			want := prev
-			want.At, want.Conversation, want.Cwd, want.Transcript, want.AgentModel, want.Observed = at.Add(time.Second), "c1", "/w", "/t/c1.jsonl", "claude-haiku-5-5", 5
+			want.At, want.Conversation, want.Cwd, want.Transcript, want.AgentModel, want.AgentEffort, want.Observed = at.Add(time.Second), "c1", "/w", "/t/c1.jsonl", "claude-haiku-5-5", "low", 5
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("Apply = %+v, want %+v", got, want)
 			}
