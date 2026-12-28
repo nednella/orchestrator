@@ -43,7 +43,8 @@ type Provider interface {
 	// a model of one name. ValidModel, Fill and Usage take and give the same ids.
 	Models(ctx context.Context) ([]Model, error)
 	// ValidModel reports a model or effort the agent would not accept; an empty value is accepted. It may take a model that
-	// Models leaves out, and it never waits on the agent.
+	// Models leaves out, and it never waits on the agent: while the agent's models are not known it takes any well-formed
+	// value, and the agent itself refuses a wrong one at its start.
 	ValidModel(model, effort string) error
 	// FastSettings and EffortSettings are what Connection.SetOptions gives a running agent to turn its faster mode on or
 	// off and to change its effort.
@@ -78,14 +79,21 @@ type Effort struct {
 	Label string `json:"label"`
 }
 
-// modelName keeps a value from being read as a flag when it reaches the agent's command line.
-var modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/\[\]-]*$`)
+// argument keeps a value from being read as a flag when it reaches the agent's command line.
+var argument = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/\[\]-]*$`)
 
 // CheckModel reports a model that models leave out, or an effort the model does not take; with no model, an effort
-// that none of them takes, named in the order the models give them. An empty value passes.
+// that none of them takes, named in the order the models give them. An empty value passes. No models are a list that is
+// not known: any well-formed value passes.
 func CheckModel(agent string, models []Model, model, effort string) error {
-	if model != "" && !modelName.MatchString(model) {
+	if model != "" && !argument.MatchString(model) {
 		return fmt.Errorf("model %q is not a model name", model)
+	}
+	if len(models) == 0 {
+		if effort != "" && !argument.MatchString(effort) {
+			return fmt.Errorf("effort %q is not an effort name", effort)
+		}
+		return nil
 	}
 	var efforts []string
 	if model == "" {
