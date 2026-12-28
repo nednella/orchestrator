@@ -73,7 +73,9 @@ func recordedLog(t *testing.T) []logged {
 }
 
 func claudeTranscripts() *turn {
-	return newTurn(claude.Provider{ConfigDir: configDir}.Transcript)
+	return newTurn(func(_, origin, conversation string) string {
+		return claude.Provider{ConfigDir: configDir}.Transcript(origin, conversation)
+	})
 }
 
 func TestStateFollowsTheStream(t *testing.T) {
@@ -313,5 +315,21 @@ func TestEveryStateEventCarriesItsSeq(t *testing.T) {
 	}
 	if !slices.IsSorted(seqs) || len(slices.Compact(slices.Clone(seqs))) != len(seqs) {
 		t.Errorf("seqs %v are not strictly increasing", seqs)
+	}
+}
+
+func TestTheTranscriptIsOfTheAgentTheRunsStartNames(t *testing.T) {
+	t.Parallel()
+	var asked []string
+	state := newTurn(func(provider, _, _ string) string {
+		asked = append(asked, provider)
+		return ""
+	})
+	for _, provider := range []string{"", "other", "claude"} { // a log from before a start named its agent has none
+		stateEvent(chatlog.Event{Kind: chatlog.KindStart, Provider: provider}, state)
+		stateEvent(chatlog.Event{Kind: chatlog.KindInit, ID: "abc"}, state)
+	}
+	if want := []string{"", "other", "claude"}; !slices.Equal(asked, want) {
+		t.Errorf("transcripts asked of %q, want %q", asked, want)
 	}
 }

@@ -272,7 +272,7 @@ func TestClaudeRunsUnderTheHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := apptest.CLIPath(t) + " host --log " + chatLog + " --socket " + socket + " -- claude "
+	want := apptest.CLIPath(t) + " host --log " + chatLog + " --socket " + socket + " --provider claude -- claude "
 	if got := strings.TrimSpace(string(out)); !strings.HasPrefix(got, want) {
 		t.Errorf("pane runs %s\nwant it to start with %s", got, want)
 	}

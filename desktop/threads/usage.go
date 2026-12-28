@@ -50,7 +50,11 @@ func (s *Threads) countUsage(id, transcript, model string, record bool) {
 	s.mu.Unlock()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	p := s.Provider()
+	p, err := s.agents.Named(in.Provider)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "orchestrator: reading the usage of %s: %v\n", id, err)
+		return
+	}
 	var before usage.Tokens
 	name, nameErr := thread.ParseName(id)
 	if r.cursor == nil {

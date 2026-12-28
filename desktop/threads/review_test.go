@@ -40,6 +40,7 @@ case " $* " in
     if [ -e %[1]s/fail-slow-list ]; then out=$(%[2]s "$@"); rc=$?; sleep 0.4; printf '%%s\n' "$out"; exit $rc; fi
     if [ -e %[1]s/fail-cut-list ]; then out=$(%[2]s "$@"); rc=$?; printf '%%s\n' "$out" | awk -F'\t' -v id="$(cat %[1]s/fail-cut-list)" 'BEGIN{OFS="\t"} $1==id {print $1,$2,$3,$4,$5,$6,""; next} {print}'; exit $rc; fi ;;
   *"@orchestrator-issue"*) if [ -e %[1]s/fail-issue ]; then echo "no space for the option" >&2; exit 1; fi ;;
+  *"@orchestrator-provider"*) if [ -e %[1]s/fail-provider ]; then echo "no space for the option" >&2; exit 1; fi ;;
   *"@orchestrator-access"*) if [ -e %[1]s/fail-access ]; then echo "no space for the option" >&2; exit 1; fi ;;
   *" kill-session "*)
     if [ -e %[1]s/fail-kill ]; then echo "no server running" >&2; exit 1; fi

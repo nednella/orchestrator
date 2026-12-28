@@ -178,10 +178,10 @@ func (f folderThread) ChatOf(id string) (threads.Chat, error) {
 }
 func (folderThread) Chats() []threads.Chat                        { return nil }
 func (folderThread) Observe(string, ...thread.Event)              {}
-func (folderThread) TranscriptPath(string, string) string         { return "" }
+func (folderThread) TranscriptPath(string, string, string) string { return "" }
 func (folderThread) BackgroundChanged(string, threads.Background) {}
 func (folderThread) AccessChanged(string, string, bool)           {}
-func (folderThread) FlagRefused(string)                           {}
+func (folderThread) FlagRefused(string, string)                   {}
 func (folderThread) NextTurn(string)                              {}
 func (folderThread) Wake(string) (threads.Chat, error)            { return threads.Chat{}, nil }
 func (folderThread) FilesRewind(string) (string, bool, string)    { return "", true, "" }

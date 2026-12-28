@@ -213,7 +213,7 @@ type Threads struct {
 	idling     map[string]bool         // the threads SettleIdle puts to sleep now: what they are told waits until they sleep
 	keepWindow map[string]bool         // the threads SettleIdle put to sleep, until sync sees them go: their browser window stays open for the owner
 	tokens     map[string]string       // the SHA-256, in hex, of the token each thread's host was last started with
-	refused    map[string]bool         // the flags Claude did not know in this run of the app, which it now starts without
+	refused    map[refusedFlag]bool    // the flags an agent did not know in this run of the app, which it now starts without
 	restarting map[string]bool         // the threads settled for a change of access until they wake again: they keep their servers
 	background map[string]Background   // what each live thread's Claude does beside its turns, as its host's chat log says
 	memory     Memory
@@ -358,7 +358,7 @@ func newThreads(o Options) *Threads {
 		spent:      map[string]usage.Tokens{},
 		held:       map[string]int64{},
 		tokens:     map[string]string{},
-		refused:    map[string]bool{},
+		refused:    map[refusedFlag]bool{},
 		background: map[string]Background{},
 		stateRead:  map[string]fileStamp{},
 		sentShells: map[string][]Shell{},
@@ -549,7 +549,7 @@ func (e *endedThread) record() thread.Record {
 
 // identityOf is what the thread was started as, with its tmux session's start as both its first and latest start.
 func identityOf(in term.Info) thread.Identity {
-	id := thread.Identity{Title: in.Title, Access: in.Access, Action: in.Action, Model: in.Model, Effort: in.Effort, Fast: in.Fast, Path: in.Path, Fork: in.Fork, Side: in.Side, Grant: in.Grant, Branch: in.Branch, Parent: in.Parent}
+	id := thread.Identity{Title: in.Title, Access: in.Access, Action: in.Action, Provider: in.Provider, Model: in.Model, Effort: in.Effort, Fast: in.Fast, Path: in.Path, Fork: in.Fork, Side: in.Side, Grant: in.Grant, Branch: in.Branch, Parent: in.Parent}
 	id.Issue, _ = strconv.Atoi(in.Issue)
 	if !in.Created.IsZero() {
 		id.Created = in.Created.UnixMilli()
@@ -636,7 +636,7 @@ func (s *Threads) adoptEnded(name string, rec thread.Record) {
 		return
 	}
 	stale := rec.SettledAt == 0 || rec.State != thread.Settled
-	info := term.Info{Name: n, Title: rec.Title, Path: rec.Path, Model: rec.Model, Effort: rec.Effort, Fast: rec.Fast, Access: thread.StoredAccess(string(rec.Access)), Action: rec.Action, Fork: rec.Fork, Side: rec.Side, Grant: thread.StoredGrant(string(rec.Grant)), Branch: rec.Branch, Parent: rec.Parent}
+	info := term.Info{Name: n, Title: rec.Title, Path: rec.Path, Provider: rec.Provider, Model: rec.Model, Effort: rec.Effort, Fast: rec.Fast, Access: thread.StoredAccess(string(rec.Access)), Action: rec.Action, Fork: rec.Fork, Side: rec.Side, Grant: thread.StoredGrant(string(rec.Grant)), Branch: rec.Branch, Parent: rec.Parent}
 	if rec.Issue > 0 {
 		info.Issue = strconv.Itoa(rec.Issue)
 	}
@@ -2077,8 +2077,10 @@ type StartOptions struct {
 	Grant  thread.Access
 	Place  Place
 	Asker  string
-	Parent string
-	Base   string
+	// Provider is the agent a fork goes on with, its source's; "" leaves it to the model.
+	Provider string
+	Parent   string
+	Base     string
 	// Later lists the thread at once and starts it after: its worktree, its host, its agent and its first message,
 	// each of which may take seconds, come after the call returns, and the thread's row says how far they have got.
 	Later bool
@@ -2301,7 +2303,10 @@ func (s *Threads) startAgain(name thread.Name, handover string) error {
 		return fmt.Errorf("Thread %d is being cleaned up; wake it when that ends", n)
 	}
 
-	p := s.Provider()
+	p, err := s.agents.Named(in.Provider)
+	if err != nil {
+		return err
+	}
 	if err := s.agents.CheckInstalled(p); err != nil {
 		return err
 	}
@@ -2314,7 +2319,7 @@ func (s *Threads) startAgain(name thread.Name, handover string) error {
 		return fmt.Errorf("%s is gone, so this thread cannot start there", dir)
 	}
 	model := fill(p, proj.Dir, modelOf(in))
-	in.Created, in.Model, in.Effort = time.Now(), model.Model, model.Effort
+	in.Created, in.Provider, in.Model, in.Effort = time.Now(), p.Name(), model.Model, model.Effort
 	s.mu.Lock()
 	rec, before := s.woken(id, in), e.record()
 	s.mu.Unlock()
@@ -2647,9 +2652,6 @@ func (s *Threads) titleOf(id string) string {
 	return cmp.Or(rec.Title, defaultTitle)
 }
 
-// Provider is the provider every thread starts with.
-func (s *Threads) Provider() agent.Provider { return s.agents.Default() }
-
 // createForIssue starts a thread for the issue, in place or where placeFor says, unless the project has a live one for
 // it, which it names, or a settled one, which it wakes with the handover and gives text to, and names.
 func (s *Threads) createForIssue(proj project.Project, title, text string, issue int, model project.Model, handover string, access thread.Access, action, asker string, place Place, images []media.Image, later bool) (Thread, IssueStart, error) {
@@ -2745,7 +2747,10 @@ func (s *Threads) DefaultModel(model string) project.Model {
 	if proj.Dir == "" {
 		return project.Model{}
 	}
-	p := s.Provider()
+	p, err := s.agents.Of(model)
+	if err != nil {
+		return project.Model{Model: model}
+	}
 	return fill(p, proj.Dir, project.Model{Model: model})
 }
 
@@ -2781,6 +2786,10 @@ func (s *Threads) Fork(id, at string) (Thread, error) {
 	case s.life.CleaningUp(id):
 		return Thread{}, fmt.Errorf("Thread %d is being cleaned up; fork it when that ends", s.Number(id))
 	}
+	p, err := s.agents.Named(in.Provider)
+	if err != nil {
+		return Thread{}, err
+	}
 	events, err := chat.ReadLog(s.chatLogPath(in.Name), 0)
 	if err != nil {
 		log.Printf("orchestrator: reading the chat log of %s: %v", id, err)
@@ -2808,7 +2817,7 @@ func (s *Threads) Fork(id, at string) (Thread, error) {
 	issue, _ := strconv.Atoi(in.Issue)
 	title, model := cmp.Or(in.Title, defaultTitle)+" (fork)", modelOf(in)
 	fork := forkStart{of: id, title: cmp.Or(in.Title, defaultTitle), conversation: conversation, at: at, events: events[:cut+1]}
-	return s.createIn(proj, title, "", issue, "", s.handoverOf(id), "", fork, StartOptions{Model: model, Access: in.Access, Grant: in.Grant, Place: InProject, dir: in.Path})
+	return s.createIn(proj, title, "", issue, "", s.handoverOf(id), "", fork, StartOptions{Provider: p.Name(), Model: model, Access: in.Access, Grant: in.Grant, Place: InProject, dir: in.Path})
 }
 
 // copyChat writes the fork's chat log before the fork's host opens it: the source's events, with the turn they stop in
@@ -2937,7 +2946,7 @@ func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name
 		return err
 	}
 	env = append(env, p.Env(l)...)
-	argv, err := s.hosted(name, s.withoutRefused(p.Command(l)), grant != "")
+	argv, err := s.hosted(name, p.Name(), s.withoutRefused(p.Name(), p.Command(l)), grant != "")
 	if err != nil {
 		return err
 	}
@@ -2951,7 +2960,7 @@ func (s *Threads) launch(ctx context.Context, p agent.Provider, name thread.Name
 			s.mu.Unlock()
 		}
 	}()
-	return s.start(ctx, name, title, dir, branch, env, argv, issue, model, access, grant, action, fork, parent)
+	return s.start(ctx, p.Name(), name, title, dir, branch, env, argv, issue, model, access, grant, action, fork, parent)
 }
 
 // reachGitHub is env with the way of the thread id to GitHub, whose gh goes first on its PATH.
@@ -2980,10 +2989,10 @@ func (s *Threads) regrantGitHub() {
 	}
 }
 
-// hosted is argv run under this app's own host command, with the thread's chat log and socket, and kept in plan mode
+// hosted is argv run under this app's own host command as the agent provider, with the thread's chat log and socket, and kept in plan mode
 // when planOnly. It makes the socket's folder private, as the host asks; a folder an older run made may be wider, and
 // it is the app's own.
-func (s *Threads) hosted(name thread.Name, argv []string, planOnly bool) ([]string, error) {
+func (s *Threads) hosted(name thread.Name, provider string, argv []string, planOnly bool) ([]string, error) {
 	socket := s.hostSocket(name)
 	if len(socket) > host.MaxSocketPath {
 		return nil, fmt.Errorf("the thread socket path is too long: %d bytes, over the %d a unix socket takes", len(socket), host.MaxSocketPath)
@@ -2995,7 +3004,7 @@ func (s *Threads) hosted(name thread.Name, argv []string, planOnly bool) ([]stri
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("making the thread's socket folder private: %w", err)
 	}
-	cmd := []string{s.binary, "host", "--log", s.chatLogPath(name), "--socket", socket}
+	cmd := []string{s.binary, "host", "--log", s.chatLogPath(name), "--socket", socket, "--provider", provider}
 	if planOnly {
 		cmd = append(cmd, "--plan-only")
 	}
@@ -3095,7 +3104,7 @@ func (s *Threads) ThreadOfToken(token string) (string, bool) {
 
 // register adds the new thread, which runs in work, to the list and returns its row. fork is what it was forked from
 // and parent the thread that delegated to it, if any. It takes mu.
-func (s *Threads) register(name thread.Name, title string, work workPlace, issue int, model project.Model, created time.Time, access, grant thread.Access, action string, fork forkStart, parent string) Thread {
+func (s *Threads) register(name thread.Name, title string, work workPlace, issue int, provider string, model project.Model, created time.Time, access, grant thread.Access, action string, fork forkStart, parent string) Thread {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if fork.at != "" {
@@ -3108,7 +3117,7 @@ func (s *Threads) register(name thread.Name, title string, work workPlace, issue
 		}
 		s.records[rec.Thread] = rec
 	}
-	in := term.Info{Name: name, Title: title, Path: work.dir, Branch: work.branch, Model: model.Model, Effort: model.Effort, Fast: model.Fast, Access: access, Action: action, Fork: fork.of, Side: fork.side, Grant: grant, Parent: parent, Created: created}
+	in := term.Info{Name: name, Title: title, Path: work.dir, Branch: work.branch, Provider: provider, Model: model.Model, Effort: model.Effort, Fast: model.Fast, Access: access, Action: action, Fork: fork.of, Side: fork.side, Grant: grant, Parent: parent, Created: created}
 	if issue > 0 {
 		in.Issue = strconv.Itoa(issue)
 	}
@@ -3128,7 +3137,7 @@ func (s *Threads) register(name thread.Name, title string, work workPlace, issue
 	return Thread{}
 }
 
-func (s *Threads) start(ctx context.Context, name thread.Name, title, dir, branch string, env, argv []string, issue int, model project.Model, access, grant thread.Access, action string, fork forkStart, parent string) error {
+func (s *Threads) start(ctx context.Context, provider string, name thread.Name, title, dir, branch string, env, argv []string, issue int, model project.Model, access, grant thread.Access, action string, fork forkStart, parent string) error {
 	if err := s.tmux.NewSession(ctx, name, title, dir, env, argv, startCols, startRows); err != nil {
 		return err
 	}
@@ -3146,6 +3155,10 @@ func (s *Threads) start(ctx context.Context, name thread.Name, title, dir, branc
 		if err := tag(s.tmux.SetIssue(ctx, name, issue)); err != nil {
 			return err
 		}
+	}
+	// The access tag makes the session a thread, so the agent comes before it: without its agent it would be taken for Claude's.
+	if err := tag(s.tmux.SetProvider(ctx, name, provider)); err != nil {
+		return err
 	}
 	if err := tag(s.tmux.SetAccess(ctx, name, access)); err != nil {
 		return err
@@ -4199,23 +4212,34 @@ func (s *Threads) changeMode(name thread.Name, access thread.Access) error {
 	return nil
 }
 
-// FlagRefused leaves flag out of every Claude this run of the app starts from now on: a thread's Claude did not know it.
-func (s *Threads) FlagRefused(flag string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.refused[flag] {
+// refusedFlag is a flag of the agent named provider, which the agent did not know.
+type refusedFlag struct{ provider, flag string }
+
+// FlagRefused leaves flag out of every run of the agent provider this run of the app starts from now on: a thread's
+// agent did not know it.
+func (s *Threads) FlagRefused(provider, flag string) {
+	p, err := s.agents.Named(provider)
+	if err != nil {
 		return
 	}
-	s.refused[flag] = true
-	log.Printf("orchestrator: claude does not know %s, so threads start without it", flag)
-}
-
-// withoutRefused is argv without the flags Claude did not know.
-func (s *Threads) withoutRefused(argv []string) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for flag := range s.refused {
-		argv = agent.WithoutFlag(argv, flag)
+	r := refusedFlag{p.Name(), flag}
+	if s.refused[r] {
+		return
+	}
+	s.refused[r] = true
+	log.Printf("orchestrator: %s does not know %s, so threads start without it", r.provider, flag)
+}
+
+// withoutRefused is argv of the agent provider without the flags it did not know.
+func (s *Threads) withoutRefused(provider string, argv []string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for r := range s.refused {
+		if r.provider == provider {
+			argv = agent.WithoutFlag(argv, r.flag)
+		}
 	}
 	return argv
 }
@@ -4548,9 +4572,13 @@ func (s *Threads) observe(id string, ev thread.Event) bool {
 	return true
 }
 
-// TranscriptPath is the file the agent writes the conversation to, for an agent started in the folder origin.
-func (s *Threads) TranscriptPath(origin, conversation string) string {
-	p := s.Provider()
+// TranscriptPath is the file the agent provider writes the conversation to, for one started in the folder origin; "" for
+// an agent this build does not know.
+func (s *Threads) TranscriptPath(provider, origin, conversation string) string {
+	p, err := s.agents.Named(provider)
+	if err != nil {
+		return ""
+	}
 	return p.Transcript(origin, conversation)
 }
 

@@ -246,6 +246,36 @@ func TestSideTag(t *testing.T) {
 	}
 }
 
+func TestProviderTag(t *testing.T) {
+	tmux := newTestTmux(t)
+	ctx := context.Background()
+	tagged, old := thread.Name{Project: "demo", Token: "a1"}, thread.Name{Project: "demo", Token: "b2"}
+	for _, n := range []thread.Name{tagged, old} {
+		if err := tmux.NewSession(ctx, n, "title", t.TempDir(), nil, []string{"sleep", "60"}, 100, 30); err != nil {
+			t.Fatal(err)
+		}
+		if err := tmux.SetAccess(ctx, n, thread.Read); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tmux.SetProvider(ctx, tagged, "other"); err != nil {
+		t.Fatal(err)
+	}
+	infos, err := list(tmux, ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[thread.Name]string{tagged: "other", old: ""}
+	if len(infos) != len(want) {
+		t.Errorf("listed %d sessions, want %d", len(infos), len(want))
+	}
+	for _, in := range infos {
+		if in.Provider != want[in.Name] {
+			t.Errorf("%s: provider %q, want %q", in.Name, in.Provider, want[in.Name])
+		}
+	}
+}
+
 func TestGrantTag(t *testing.T) {
 	tmux := newTestTmux(t)
 	ctx := context.Background()

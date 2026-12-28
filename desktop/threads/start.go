@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/nednella/orchestrator/desktop/internal/media"
-	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/bus"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/host"
@@ -47,7 +46,7 @@ type starting struct {
 	action          string
 	fork            forkStart
 	o               StartOptions
-	p               agent.Provider
+	provider        string // the agent the thread starts with
 	model           project.Model
 	created         time.Time
 	app             context.Context // the app's, which the first message and the watchers outlive a retry on
@@ -97,7 +96,7 @@ func (st *starting) shownFiles() []string {
 }
 
 func (st *starting) placeholder() term.Info {
-	in := term.Info{Name: st.name, Title: st.title, Model: st.model.Model, Effort: st.model.Effort, Fast: st.model.Fast, Access: st.o.Access, Action: st.action, Fork: st.fork.of, Side: st.fork.side, Grant: st.o.Grant, Parent: st.o.Parent, Created: st.created}
+	in := term.Info{Name: st.name, Title: st.title, Provider: st.provider, Model: st.model.Model, Effort: st.model.Effort, Fast: st.model.Fast, Access: st.o.Access, Action: st.action, Fork: st.fork.of, Side: st.fork.side, Grant: st.o.Grant, Parent: st.o.Parent, Created: st.created}
 	if st.issue > 0 {
 		in.Issue = strconv.Itoa(st.issue)
 	}
@@ -113,7 +112,13 @@ func (st *starting) placeholder() term.Info {
 
 // begin makes the record of a thread to start: its title, its model and its name.
 func (s *Threads) begin(proj project.Project, title, text string, issue int, brief, handover, action string, fork forkStart, o StartOptions) (*starting, error) {
-	p := s.Provider()
+	p, err := s.agents.Of(o.Model.Model)
+	if o.Provider != "" {
+		p, err = s.agents.Named(o.Provider)
+	}
+	if err != nil {
+		return nil, err
+	}
 	if err := s.agents.CheckInstalled(p); err != nil {
 		return nil, err
 	}
@@ -124,7 +129,7 @@ func (s *Threads) begin(proj project.Project, title, text string, issue int, bri
 	}
 	return &starting{
 		proj: proj, name: name, rawTitle: title, title: cmp.Or(strings.TrimSpace(title), defaultTitle), text: text, files: files, issue: issue,
-		brief: brief, handover: handover, action: action, fork: fork, o: o, p: p, model: fill(p, proj.Dir, o.Model), created: time.Now(), app: app,
+		brief: brief, handover: handover, action: action, fork: fork, o: o, provider: p.Name(), model: fill(p, proj.Dir, o.Model), created: time.Now(), app: app,
 		restore: func() {},
 	}, nil
 }
@@ -545,6 +550,10 @@ func (s *Threads) boot(ctx context.Context, st *starting) error {
 		s.createMu.Lock()
 		defer s.createMu.Unlock()
 	}
+	p, err := s.agents.Named(st.provider)
+	if err != nil {
+		return err
+	}
 	tctx, cancel := context.WithTimeout(ctx, tmuxTimeout)
 	defer cancel()
 	if st.note != "" && !st.noted {
@@ -554,7 +563,7 @@ func (s *Threads) boot(ctx context.Context, st *starting) error {
 		s.progress(st, func() { st.noted = true })
 	}
 	title := s.titleOfStart(st)
-	if err := s.launch(tctx, st.p, st.name, title, st.proj, st.work.dir, st.work.branch, st.issue, st.model, st.fork.conversation, st.brief, st.handover, st.o.Access, st.o.Grant, st.action, st.fork, st.o.Parent); err != nil {
+	if err := s.launch(tctx, p, st.name, title, st.proj, st.work.dir, st.work.branch, st.issue, st.model, st.fork.conversation, st.brief, st.handover, st.o.Access, st.o.Grant, st.action, st.fork, st.o.Parent); err != nil {
 		// A stop may have cut tmux off after it made the session.
 		if ctx.Err() != nil {
 			killCtx, kill := context.WithTimeout(context.WithoutCancel(ctx), tmuxTimeout)
@@ -563,7 +572,7 @@ func (s *Threads) boot(ctx context.Context, st *starting) error {
 		}
 		return err
 	}
-	s.register(st.name, title, st.work, st.issue, st.model, st.created, st.o.Access, st.o.Grant, st.action, st.fork, st.o.Parent)
+	s.register(st.name, title, st.work, st.issue, p.Name(), st.model, st.created, st.o.Access, st.o.Grant, st.action, st.fork, st.o.Parent)
 	s.mu.Lock()
 	renamed := st.title
 	s.mu.Unlock()

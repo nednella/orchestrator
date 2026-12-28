@@ -35,6 +35,7 @@ type startRecord struct {
 	Brief    string         `json:"brief"`
 	Handover string         `json:"handover"`
 	Action   string         `json:"action"`
+	Provider string         `json:"provider,omitempty"` // "" in a record from before orchestrator kept it, which is claude's
 	Model    project.Model  `json:"model"`
 	Access   thread.Access  `json:"access"`
 	Grant    thread.Access  `json:"grant,omitempty"`
@@ -71,7 +72,7 @@ func (s *Threads) keepStarts() {
 		}
 		data, err := json.Marshal(startRecord{
 			Name: id, Number: s.nums[id], RawTitle: st.rawTitle, Title: st.title, Text: st.text, Files: st.files, Issue: st.issue,
-			Brief: st.brief, Handover: st.handover, Action: st.action, Model: st.model, Access: st.o.Access, Grant: st.o.Grant, Place: st.o.Place,
+			Brief: st.brief, Handover: st.handover, Action: st.action, Provider: st.provider, Model: st.model, Access: st.o.Access, Grant: st.o.Grant, Place: st.o.Place,
 			Base: st.o.Base, Parent: st.o.Parent, Created: st.created.UnixMilli(), Branch: st.branch,
 			WorkDir: st.work.dir, WorkRef: st.work.branch, Made: st.work.made, Making: st.making, Placed: st.placed, Launched: st.launched, Note: st.note, Noted: st.noted,
 			Done: st.delivered, Sending: st.sending, Before: st.sentBefore, Queue: st.queue, Status: st.status, Failure: st.failure,
@@ -155,7 +156,7 @@ func (s *Threads) restoreStart(proj project.Project, name thread.Name) bool {
 	st := &starting{
 		proj: proj, name: name, rawTitle: rec.RawTitle, title: rec.Title, text: rec.Text, files: rec.Files, issue: rec.Issue,
 		brief: rec.Brief, handover: rec.Handover, action: rec.Action, o: StartOptions{Model: rec.Model, Access: rec.Access, Grant: thread.StoredGrant(string(rec.Grant)), Place: rec.Place, Base: rec.Base, Parent: rec.Parent, Later: true},
-		p: s.Provider(), model: rec.Model, created: time.UnixMilli(rec.Created), app: s.ctx, restore: func() {},
+		provider: rec.Provider, model: rec.Model, created: time.UnixMilli(rec.Created), app: s.ctx, restore: func() {},
 		branch: rec.Branch, work: workPlace{dir: rec.WorkDir, branch: rec.WorkRef, made: rec.Made}, placed: rec.Placed, making: rec.Making, launched: live, note: rec.Note, noted: rec.Noted,
 		delivered: rec.Done, sending: rec.Sending, sentBefore: rec.Before, queue: rec.Queue, status: rec.Status, failure: rec.Failure,
 		saved: data,

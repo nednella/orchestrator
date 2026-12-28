@@ -12,7 +12,8 @@ import (
 // turn is what stateEvent keeps of the events of a run before the one it reads: the tools called and not yet answered,
 // the approvals that wait, and the thread's own latest reply in the turn.
 type turn struct {
-	transcript func(origin, conversation string) string
+	transcript func(provider, origin, conversation string) string
+	provider   string          // the agent of the run, as its start names it
 	tools      map[string]call // by the tool use's id
 	approvals  map[string]call // the thread's own approvals that wait, by their request's id
 	reply      string
@@ -25,7 +26,7 @@ func callOf(tool string, input json.RawMessage) call {
 	return call{tool, commandOf(input), oneLine(toolDetail(tool, input), 120)}
 }
 
-func newTurn(transcript func(origin, conversation string) string) *turn {
+func newTurn(transcript func(provider, origin, conversation string) string) *turn {
 	return &turn{transcript: transcript, tools: map[string]call{}, approvals: map[string]call{}}
 }
 
@@ -42,11 +43,12 @@ func stateEvent(e chatlog.Event, t *turn) (thread.Event, bool) {
 	switch e.Kind {
 	case chatlog.KindStart:
 		t.reset()
+		t.provider = e.Provider
 		ev.Name = "SessionStart"
 	case chatlog.KindInit:
 		ev.Name = thread.Init
 		ev.Conversation, ev.Cwd, ev.Model = e.ID, e.Cwd, e.Model
-		ev.Transcript = t.transcript(e.Origin, e.ID)
+		ev.Transcript = t.transcript(t.provider, e.Origin, e.ID)
 	case chatlog.KindUser:
 		// A message that only denies an approval starts no turn.
 		if e.Parent != "" {
