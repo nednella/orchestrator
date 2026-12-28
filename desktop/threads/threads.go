@@ -138,6 +138,39 @@ func (s *Threads) agentOf(name string) Agent {
 	return Agent{Provider: p.Name(), Label: p.Label(), Capabilities: p.Capabilities()}
 }
 
+// Agents are the agents a thread can run, the default first.
+func (s *Threads) Agents() []Agent {
+	list := make([]Agent, len(s.agents.Providers))
+	for i, p := range s.agents.Providers {
+		list[i] = s.agentOf(p.Name())
+	}
+	return list
+}
+
+// modelsWait is how long an agent may take to give its models.
+const modelsWait = 5 * time.Second
+
+// Models are the models the model menu offers for the agent provider. They come one agent at a time, so a slow agent
+// holds up no other, and one that fails is not taken for one with no models.
+func (s *Threads) Models(ctx context.Context, provider string) ([]agent.Model, error) {
+	p, err := s.agents.Named(provider)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, modelsWait)
+	defer cancel()
+	models, err := p.Models(ctx)
+	if err != nil {
+		log.Printf("orchestrator: the models of %s: %v", p.Label(), err)
+		return nil, fmt.Errorf("%s did not give its models", p.Label())
+	}
+	models = append([]agent.Model{}, models...)
+	for i, m := range models {
+		models[i].Efforts = append([]agent.Effort{}, m.Efforts...)
+	}
+	return models, nil
+}
+
 // Project is a project as the front end sees it.
 type Project struct {
 	Key   string `json:"key"` // the project's key, as in the project field of events and in thread ids

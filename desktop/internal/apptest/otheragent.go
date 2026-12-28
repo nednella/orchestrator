@@ -21,9 +21,11 @@ import (
 
 // OtherAgent is an agent beside Claude, other by name: it runs as the stand-in claude does, its models' ids start with
 // "other/", it says of no file that it writes the conversation to it, and it has the features of Can.
+// NoModels is why it cannot give its models, nil when it can.
 type OtherAgent struct {
 	claude.Provider
-	Can agent.Capabilities
+	Can      agent.Capabilities
+	NoModels error
 }
 
 func (OtherAgent) Name() string                       { return "other" }
@@ -32,6 +34,9 @@ func (o OtherAgent) Capabilities() agent.Capabilities { return o.Can }
 func (OtherAgent) Transcript(string, string) string   { return "" }
 
 func (o OtherAgent) Models(ctx context.Context) ([]agent.Model, error) {
+	if o.NoModels != nil {
+		return nil, o.NoModels
+	}
 	models, err := o.Provider.Models(ctx)
 	models = slices.Clone(models)
 	for i := range models {

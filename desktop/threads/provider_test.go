@@ -1,6 +1,7 @@
 package threads_test
 
 import (
+	"errors"
 	"os/exec"
 	"slices"
 	"strings"
@@ -17,6 +18,43 @@ import (
 func withOther(t *testing.T) *apptest.Harness {
 	t.Helper()
 	return apptest.NewWith(t, apptest.Options{OtherAgent: &apptest.OtherAgent{Can: claude.Provider{}.Capabilities()}})
+}
+
+func TestEachAgentStatesItsModels(t *testing.T) {
+	t.Parallel()
+	h := withOther(t)
+	list := h.Agents()
+	if len(list) != 2 || list[0].Provider != "claude" || list[0].Label != "Claude" || !list[0].Capabilities.FastMode || list[1].Provider != "other" {
+		t.Fatalf("agents = %+v, want claude and then other", list)
+	}
+	ids := func(provider string) (ids []string) {
+		models, err := h.Models(provider)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range models {
+			ids = append(ids, m.ID)
+		}
+		return ids
+	}
+	claudes := ids("claude")
+	if want := []string{"fable", "opus", "claude-opus-5-5", "sonnet", "claude-sonnet-5-5", "haiku"}; !slices.Equal(claudes, want) {
+		t.Errorf("claude's models = %q, want %q", claudes, want)
+	}
+	if others := ids("other"); len(others) != len(claudes) || others[2] != "other/claude-opus-5-5" {
+		t.Errorf("the other agent's models = %q", others)
+	}
+}
+
+func TestAnAgentThatCannotGiveItsModelsIsNotOneWithNone(t *testing.T) {
+	t.Parallel()
+	h := apptest.NewWith(t, apptest.Options{OtherAgent: &apptest.OtherAgent{NoModels: errors.New("signed out")}})
+	if models, err := h.Models("other"); err == nil || err.Error() != "Other did not give its models" {
+		t.Errorf("Models(other) = %v, %v", models, err)
+	}
+	if models, err := h.Models("claude"); err != nil || len(models) == 0 {
+		t.Errorf("Models(claude) = %v, %v", models, err)
+	}
 }
 
 func providerTag(t *testing.T, h *apptest.Harness, id string) string {

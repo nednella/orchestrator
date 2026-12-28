@@ -38,8 +38,8 @@ type Provider interface {
 	Env(l Launch) []string
 	// Fill sets the model and effort l leaves empty to what the agent's own settings for dir choose.
 	Fill(dir string, l Launch) Launch
-	// Models are the models the model menu offers, in its order. An agent may have to ask its command for them, which
-	// ctx bounds. Every agent but the default one starts its models' ids with its name and "/", since two agents may have
+	// Models are the models the model menu offers, in its order. An agent may have to ask its command for them: it returns
+	// once ctx ends, and with an error when it could not read them, since an empty list says that it has none. Every agent but the default one starts its models' ids with its name and "/", since two agents may have
 	// a model of one name. ValidModel, Fill and Usage take and give the same ids.
 	Models(ctx context.Context) ([]Model, error)
 	// ValidModel reports a model or effort the agent would not accept; an empty value is accepted. It may take a model that

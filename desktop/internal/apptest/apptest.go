@@ -41,6 +41,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/terminal"
 	"github.com/nednella/orchestrator/desktop/threads"
 	"github.com/nednella/orchestrator/internal/activity"
+	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/bus"
 	chatlog "github.com/nednella/orchestrator/internal/chat"
 	ctl "github.com/nednella/orchestrator/internal/control"
@@ -1455,6 +1456,10 @@ func (h *Harness) SetEffort(id, effort string) error { return h.threads.SetEffor
 func (h *Harness) NewThreadIn(title, prompt, access, place string) (threads.Thread, error) {
 	return h.started(h.threads.NewThread(title, prompt, "", "", false, access, place, nil))
 }
+
+func (h *Harness) Agents() []threads.Agent { return h.threads.Agents() }
+
+func (h *Harness) Models(provider string) ([]agent.Model, error) { return h.threads.Models(provider) }
 
 func (h *Harness) DefaultModel(model string) threads.ModelChoice {
 	return h.threads.DefaultModel(model)
