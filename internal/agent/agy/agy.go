@@ -15,6 +15,7 @@ import (
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/mcp"
 	"github.com/nednella/orchestrator/internal/thread"
+	"github.com/nednella/orchestrator/internal/usage"
 )
 
 const (
@@ -27,8 +28,14 @@ const (
 // toolPrefix starts the name the connection gives each tool of the orchestrator server.
 const toolPrefix = "mcp__" + mcp.Server + "__"
 
+// toolLimit is how long agy lets a call of an MCP tool run. Nothing makes it longer.
+const toolLimit = 3 * time.Minute
+
 // Provider runs Antigravity. The durations are for tests to shorten: zero is the default of each.
 type Provider struct {
+	// environ is the environment agy is found and run in to list its models, which catalog keeps.
+	environ []string
+	catalog *catalog
 	// handshake is how long agy may take until its session is ready.
 	handshake time.Duration
 	// quiet is how long a turn agy started by itself lasts after a reply of it ended, since agy does not say when such a
@@ -48,13 +55,18 @@ type Provider struct {
 	busyRetry time.Duration
 }
 
+// New is the agent whose command is found in env.
+func New(env []string) Provider { return Provider{environ: env, catalog: &catalog{}} }
+
 func (p Provider) Name() string { return name }
 
 func (p Provider) Label() string { return label }
 
-// Capabilities are none yet: agy can fork a conversation, but this connection does not. Full needs no restart, since the
-// connection answers agy's asks itself.
-func (p Provider) Capabilities() agent.Capabilities { return agent.Capabilities{} }
+// Capabilities: agy can fork a conversation, but this connection does not yet. Full needs no restart, since the connection
+// answers agy's asks itself.
+func (p Provider) Capabilities() agent.Capabilities {
+	return agent.Capabilities{LaunchFile: true, SessionFirst: true, KeepsPrompt: true, ToolLimit: toolLimit}
+}
 
 // OrchestratorTool trusts the prefix: the connection gives it to the tools of its own server alone.
 func (p Provider) OrchestratorTool(tool string) string {
@@ -65,9 +77,31 @@ func (p Provider) OrchestratorTool(tool string) string {
 	return name
 }
 
+// Command takes nothing of the launch: agy acp has no flags for it, so the launch file carries it.
+func (p Provider) Command(agent.Launch) []string { return []string{name, "acp"} }
+
+func (p Provider) Env(agent.Launch) []string { return nil }
+
+func (p Provider) AskTool() string { return questionTool }
+
+// Fill leaves an empty effort to agy, which has one of its own for each model.
+func (p Provider) Fill(_ string, l agent.Launch) agent.Launch { return l }
+
+func (p Provider) FastSettings(bool) map[string]any { return nil }
+
 func (p Provider) EffortSettings(effort string) map[string]any {
 	return map[string]any{effortOption: effort}
 }
+
+func (p Provider) Prepare(agent.Launch) error { return nil }
+
+// Transcript is "": agy keeps a conversation in a database of its own.
+func (p Provider) Transcript(string, string) string { return "" }
+
+func (p Provider) TranscriptEffort(effort string) string { return effort }
+
+// Usage reads nothing, since there is no transcript to read.
+func (p Provider) Usage(from usage.Mark) usage.Reader { return usage.NewCursor(from) }
 
 // Connect starts agy. Its session is made while Wait runs, and a message sent before it is ready waits for it.
 func (p Provider) Connect(ctx context.Context, s agent.Start, h agent.Host) (agent.Connection, error) {
@@ -115,7 +149,10 @@ func homeOf(env []string) string {
 	return os.Getenv("HOME")
 }
 
-var _ agent.Connection = (*connection)(nil)
+var (
+	_ agent.Provider   = Provider{}
+	_ agent.Connection = (*connection)(nil)
+)
 
 // emit tells the host of e. What agy writes with no prompt open opens a turn in the host, which the connection must end.
 func (c *connection) emit(e chat.Event) {

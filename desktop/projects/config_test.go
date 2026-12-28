@@ -130,7 +130,7 @@ func TestAppWarnsWhileClaudeIsNotInstalled(t *testing.T) {
 	h := apptest.NewWith(t, apptest.Options{PathWithout: []string{"claude"}, ConfigTick: 50 * time.Millisecond})
 	h.RemoveClaude(t)
 	eventually(t, "a warning naming claude", func() bool {
-		return slices.Contains(h.Rec.Warnings(), warn.Warning{Source: "agent", Message: "claude is not installed: it is not on PATH"})
+		return slices.Contains(h.Rec.Warnings(), warn.Warning{Source: "agent", Message: "claude is not installed: install it or put it on PATH"})
 	})
 	h.RestoreClaude(t)
 	eventually(t, "the warning to clear", func() bool {

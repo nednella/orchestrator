@@ -215,7 +215,7 @@ func outcomeText(t turn, asleep bool) string {
 	switch {
 	case asleep && t.byOwner:
 		return "was put to sleep by the owner"
-	case asleep:
+	case asleep && !t.unread:
 		return "was put to sleep"
 	case t.outcome == outcomeStopped:
 		return "was stopped by the owner"

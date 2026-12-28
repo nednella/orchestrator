@@ -396,7 +396,7 @@ func TestWakeIsRefusedWhileACleanupRuns(t *testing.T) {
 	s, name := asleepAndKept(t)
 	id := name.String()
 	s.life.tracks[id].cleanup = "pending"
-	if err := s.startAgain(name, ""); err == nil || err.Error() != "Thread 3 is being cleaned up; wake it when that ends" {
+	if _, err := s.startAgain(name, ""); err == nil || err.Error() != "Thread 3 is being cleaned up; wake it when that ends" {
 		t.Errorf("wake = %v, want it refused while the clean-up runs", err)
 	}
 	if s.waking[id] != nil {

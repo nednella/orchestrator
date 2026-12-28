@@ -16,8 +16,9 @@ const shellPathBudget = 3 * time.Second
 // fixPath adopts the login shell's PATH when the tools we run are missing: an app
 // started from Finder gets a minimal one.
 func fixPath() error {
-	missing := false
-	for _, tool := range append(agents.New(nil, nil).Programs(), "tmux", "gh") {
+	registry := agents.New(nil, nil)
+	missing := registry.CheckInstalled(registry.Default()) != nil
+	for _, tool := range []string{"tmux", "gh"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			missing = true
 		}

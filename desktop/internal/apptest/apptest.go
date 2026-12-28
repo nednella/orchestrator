@@ -42,6 +42,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/threads"
 	"github.com/nednella/orchestrator/internal/activity"
 	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/agy/agytest"
 	"github.com/nednella/orchestrator/internal/bus"
 	chatlog "github.com/nednella/orchestrator/internal/chat"
 	ctl "github.com/nednella/orchestrator/internal/control"
@@ -700,6 +701,7 @@ func NewWith(t *testing.T, o Options) *Harness {
 		start += o.ClaudeStartup + "\n"
 	}
 	h.claudeDir = agentOnPath(t, "claude", start, fakeClaudeTurns)
+	h.agyOnPath(t)
 	env := environ.With(environ.Without(gittest.Env(), "GH_TOKEN", "GITHUB_TOKEN"), o.Env...)
 	path := environ.Get(env, "PATH")
 	if len(o.PathWithout) > 0 {
@@ -1320,7 +1322,9 @@ func (h *Harness) RestoreClaude(t *testing.T) {
 }
 
 // Main runs a package's tests and removes the command they built. It is also the host of an OtherAgent's thread.
+// It is the stand-in agy too.
 func Main(m *testing.M) int {
+	agytest.Run()
 	if can, ok := os.LookupEnv(otherHostEnv); ok {
 		return runOtherHost(can)
 	}
@@ -1423,9 +1427,19 @@ func (h *Harness) NewThreadLaterWith(title, prompt string, images ...media.Image
 	return h.threads.NewThread(title, prompt, "", "", false, "supervised", "", images)
 }
 
+// NewThreadLaterOn is NewThreadLater with the model.
+func (h *Harness) NewThreadLaterOn(model, prompt string) (threads.Thread, error) {
+	return h.threads.NewThread("work", prompt, model, "", false, "supervised", "", nil)
+}
+
 // NewThreadWith is NewThreadLaterWith that waits for the start to end.
 func (h *Harness) NewThreadWith(title, prompt string, images ...media.Image) (threads.Thread, error) {
 	return h.started(h.NewThreadLaterWith(title, prompt, images...))
+}
+
+// NewThreadOn is NewThreadWith on the model given.
+func (h *Harness) NewThreadOn(model, prompt string, images ...media.Image) (threads.Thread, error) {
+	return h.started(h.threads.NewThread("", prompt, model, "", false, "supervised", "", images))
 }
 
 // NewOrchestrator starts an orchestrator from the composer, as the app does, with children of up to grant access,

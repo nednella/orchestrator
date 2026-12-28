@@ -74,6 +74,10 @@ var (
 	sideChatTurn string
 	//go:embed side-chat-no-answer.md
 	sideChatNoAnswer string
+	//go:embed project-rules.md
+	projectRules string
+	//go:embed project-rules-cut.md
+	projectRulesCut string
 	//go:embed denied.md
 	denied string
 	//go:embed denied-no-reason.md
@@ -111,6 +115,16 @@ var (
 	//go:embed tool-browser.md
 	toolBrowser string
 )
+
+// ProjectRules follow the prompt of a thread whose agent does not read the file the project keeps its rules in.
+func ProjectRules(file, rules string) string {
+	return strings.NewReplacer("{file}", file, "{rules}", rules).Replace(body(projectRules))
+}
+
+// CutProjectRules are ProjectRules for a file too long to give whole, whose text ends at 64 KB.
+func CutProjectRules(file, rules string) string {
+	return ProjectRules(file, rules) + "\n\n" + strings.ReplaceAll(body(projectRulesCut), "{file}", file)
+}
 
 // Digest is what the weekly digest run asks Claude to do, given the names the project depends on.
 func Digest(dependencies []string) string {

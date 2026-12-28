@@ -303,6 +303,13 @@ test('a settle or a restart the host made is a quiet line; a crash is red', () =
   assert.deepEqual(ended({ kind: 'exit', text: 'exit status 143', error: true }), { kind: 'notice', key: 'notice-4', at: 4000, text: 'Claude stopped', error: true })
 })
 
+test('a run that failed says why when its agent does', () => {
+  const ended = (text: string) => only(buildTimeline(log(user('u1', 'Go'), { kind: 'exit', error: true, text }), {}).items, 'notice')[0].text
+  assert.equal(ended('Antigravity is not signed in: run `agy login` in a terminal'), 'Antigravity is not signed in: run `agy login` in a terminal')
+  assert.equal(ended('exit status 1'), 'Claude stopped')
+  assert.equal(ended('signal: killed'), 'Claude stopped')
+})
+
 test('a failed turn says why when Claude does', () => {
   const notices = only(buildTimeline(log(user('u1', 'Go'), { kind: 'turn_end', error: true, text: 'No message found with message.uuid of: r9' }), {}).items, 'notice')
   assert.deepEqual(notices.map((n) => [n.text, n.error]), [['No message found with message.uuid of: r9', true]])

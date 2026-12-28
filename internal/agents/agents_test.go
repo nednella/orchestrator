@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"testing"
 
 	"github.com/nednella/orchestrator/internal/agent"
@@ -26,8 +25,8 @@ func TestCheckInstalled(t *testing.T) {
 	}{
 		{"claude on PATH", []string{"PATH=" + bin}, ""},
 		{"claude in a later folder", []string{"PATH=" + empty + string(os.PathListSeparator) + bin}, ""},
-		{"claude not on PATH", []string{"PATH=" + empty}, "claude is not installed: it is not on PATH"},
-		{"no PATH", []string{}, "claude is not installed: it is not on PATH"},
+		{"claude not on PATH", []string{"PATH=" + empty}, "claude is not installed: install it or put it on PATH"},
+		{"no PATH", []string{}, "claude is not installed: install it or put it on PATH"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -72,16 +71,13 @@ func TestConnector(t *testing.T) {
 	}
 }
 
-func TestTheAppDoesNotOfferAgy(t *testing.T) {
+func TestTheAppOffersAgy(t *testing.T) {
 	r := New(nil, nil)
-	if p, err := r.Named("agy"); err == nil {
-		t.Errorf("Named(agy) = %v, want an error", p)
+	if p, err := r.Of("agy/gemini-4-neon"); err != nil || p.Name() != "agy" {
+		t.Errorf("Of(agy/gemini-4-neon) = %v, %v", p, err)
 	}
-	if err := r.ValidModel("agy/gemini-4-neon", ""); err == nil {
-		t.Error("ValidModel takes a model of agy")
-	}
-	if got := r.Programs(); !slices.Equal(got, []string{"claude"}) {
-		t.Errorf("Programs() = %q, want claude alone", got)
+	if err := ValidModel("agy/gemini-4-neon", "high"); err != nil {
+		t.Errorf("ValidModel = %v, want any model while agy has not listed its own", err)
 	}
 }
 
@@ -125,8 +121,5 @@ func TestAModelsPrefixPicksItsAgent(t *testing.T) {
 		if msg != tt.err {
 			t.Errorf("ValidModel(%q, %q) = %q, want %q", tt.model, tt.effort, msg, tt.err)
 		}
-	}
-	if got := r.Programs(); !slices.Equal(got, []string{"claude", "other-cli"}) {
-		t.Errorf("Programs() = %q", got)
 	}
 }

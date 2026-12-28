@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/nednella/orchestrator/desktop/internal/media"
+	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/bus"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/host"
@@ -549,18 +550,13 @@ func (s *Threads) unplace(st *starting) {
 }
 
 // boot starts the agent under its host in tmux and adds the thread to the list as it runs. It needs createMu for a
-// start that is not listed; a listed one takes it here, since a refresh must not read tmux between the two.
+// start that is not listed. A listed one also waits for the session of an agent that opens it first, with no lock held:
+// its row shows that it starts, and it has a retry.
 func (s *Threads) boot(ctx context.Context, st *starting) error {
-	if st.o.Later {
-		s.createMu.Lock()
-		defer s.createMu.Unlock()
-	}
 	p, err := s.agents.Named(st.provider)
 	if err != nil {
 		return err
 	}
-	tctx, cancel := context.WithTimeout(ctx, tmuxTimeout)
-	defer cancel()
 	if st.note != "" && !st.noted {
 		if err := s.writeNote(st.name, st.note); err != nil {
 			log.Printf("orchestrator: telling the chat of thread %s: %v", st.name, err)
@@ -568,13 +564,7 @@ func (s *Threads) boot(ctx context.Context, st *starting) error {
 		s.progress(st, func() { st.noted = true })
 	}
 	title := s.titleOfStart(st)
-	if err := s.launch(tctx, p, st.name, title, st.proj, st.work.dir, st.work.branch, st.issue, st.model, st.fork.conversation, st.brief, st.handover, st.o.Access, st.o.Grant, st.action, st.fork, st.o.Parent); err != nil {
-		// A stop may have cut tmux off after it made the session.
-		if ctx.Err() != nil {
-			killCtx, kill := context.WithTimeout(context.WithoutCancel(ctx), tmuxTimeout)
-			defer kill()
-			_ = s.tmux.Kill(killCtx, st.name)
-		}
+	if err := s.launchStart(ctx, p, st, title); err != nil {
 		return err
 	}
 	s.register(st.name, title, st.work, st.issue, p.Name(), st.model, st.created, st.o.Access, st.o.Grant, st.action, st.fork, st.o.Parent)
@@ -588,6 +578,39 @@ func (s *Threads) boot(ctx context.Context, st *starting) error {
 		}
 	}
 	return nil
+}
+
+// launchStart launches the agent of the start, and for a listed one waits until it has its session. A refresh lists the
+// thread as starting until register, so only the launch itself needs createMu.
+func (s *Threads) launchStart(ctx context.Context, p agent.Provider, st *starting, title string) error {
+	if st.o.Later {
+		s.createMu.Lock()
+	}
+	before, err := s.launch(ctx, p, st.name, title, st.proj, st.work.dir, st.work.branch, st.issue, st.model, st.fork.conversation, st.brief, st.handover, st.o.Access, st.o.Grant, st.action, st.fork, st.o.Parent)
+	if st.o.Later {
+		s.createMu.Unlock()
+	}
+	waits := st.o.Later && p.Capabilities().SessionFirst
+	if err == nil && waits {
+		if err = s.awaitSession(ctx, p.Label(), st.name, before); err != nil {
+			s.mu.Lock()
+			s.forgetToken(st.name)
+			s.mu.Unlock()
+		}
+	}
+	if err == nil {
+		return nil
+	}
+	// A stop may have cut tmux off after it made the session.
+	if waits || ctx.Err() != nil {
+		killCtx, kill := context.WithTimeout(context.WithoutCancel(ctx), tmuxTimeout)
+		defer kill()
+		_ = s.tmux.Kill(killCtx, st.name)
+	}
+	if waits {
+		s.awaitHostExit(st.name) // a retry's host needs the socket
+	}
+	return cmp.Or(ctx.Err(), err)
 }
 
 // writeNote puts a note into the thread's chat log, before its host runs: the chat shows it as a notice.

@@ -361,6 +361,15 @@ func TestAResumeKeepsTheSystemPromptItHas(t *testing.T) {
 	}
 }
 
+func TestAConversationThatIsGoneIsNamed(t *testing.T) {
+	t.Parallel()
+	refuses := `FAKE_AGY_REFUSES=session/resume {"code":-32603,"message":"Failed to read session ` + fakeSession + `; retry, or load it with session/load"}`
+	r := start(t, agent.Launch{Resume: fakeSession}, nil, env("FAKE_AGY_DELAY=300ms", refuses))
+	if _, exit := r.untilKind(chat.KindExit); exit.Text != "Antigravity no longer has this thread's conversation: start a new thread" {
+		t.Errorf("exit = %+v", exit)
+	}
+}
+
 func TestAFailedStartEndsTheRunWithItsReason(t *testing.T) {
 	t.Parallel()
 	quick := fast
@@ -379,7 +388,7 @@ func TestAFailedStartEndsTheRunWithItsReason(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			opened := []string{tt.env}
-			if tt.p == fast {
+			if tt.p.handshake == fast.handshake {
 				opened = append(opened, gated)
 			}
 			r := start(t, agent.Launch{Model: "agy/x"}, script(`{"dir":"term"}`, paused(300)), waits(tt.p), env(opened...))
