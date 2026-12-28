@@ -216,7 +216,7 @@ func Run(ctx context.Context, c Config) error {
 	h.stdinMu.Lock()
 	h.stdin = run.stdin
 	h.stdinMu.Unlock()
-	if err := h.write(chat.Initialize(h.nextID())); err != nil {
+	if err := h.write(claude.Initialize(h.nextID())); err != nil {
 		fmt.Fprintf(h.echo, "host: initialize: %v\n", err)
 	}
 	h.handlers.Add(1)
@@ -452,20 +452,20 @@ func (h *host) read(stdout io.Reader) {
 }
 
 func (h *host) handleLine(line []byte) {
-	events, err := chat.Parse(line)
+	events, err := claude.Parse(line)
 	if err != nil {
 		fmt.Fprintf(h.echo, "host: %v\n", err)
 		return
 	}
 	for _, e := range events {
 		switch e.Kind {
-		case chat.KindEcho:
+		case claude.KindEcho:
 			h.echoed(e.ID)
 			continue
-		case chat.KindStillQueued:
+		case claude.KindStillQueued:
 			h.stillQueued(e.ID, e.Input)
 			continue
-		case chat.KindReply:
+		case claude.KindReply:
 			h.replied(e)
 			continue
 		case chat.KindMode:
@@ -505,14 +505,14 @@ func (h *host) allowsOrchestratorTool(tool string) bool {
 
 // allowOrchestratorTool answers Claude's ask to run an orchestrator tool with yes, and logs nothing.
 func (h *host) allowOrchestratorTool(e chat.Event) {
-	if err := h.write(chat.Allow(e.ID, e.Input)); err != nil {
+	if err := h.write(claude.Allow(e.ID, e.Input)); err != nil {
 		fmt.Fprintf(h.echo, "host: allowing %s: %v\n", e.Tool, err)
 	}
 }
 
 // refusePlanExit answers Claude's ask to leave plan mode with no, and logs nothing: a plan-only thread edits nothing.
 func (h *host) refusePlanExit(e chat.Event) {
-	if err := h.write(chat.Deny(e.ID, prompts.PlanOnly())); err != nil {
+	if err := h.write(claude.Deny(e.ID, prompts.PlanOnly())); err != nil {
 		fmt.Fprintf(h.echo, "host: refusing %s: %v\n", e.Tool, err)
 	}
 }
@@ -568,7 +568,7 @@ func (h *host) logLocked(e chat.Event) (chat.Event, error) {
 		h.exited = true
 		clear(h.subagentCalls)
 		for id, ch := range h.replies {
-			ch <- chat.Event{Kind: chat.KindReply, ID: id, Error: true, Text: errExited.Error()}
+			ch <- chat.Event{Kind: claude.KindReply, ID: id, Error: true, Text: errExited.Error()}
 			delete(h.replies, id)
 		}
 	}
@@ -820,7 +820,7 @@ func (h *host) send(m message) (string, error) {
 
 // sendLocked must be called with stdinMu and h.mu held. It logs the message and returns the lines to write for what it
 // logged, also when it fails partway.
-func (h *host) sendLocked(id string, m message, images []chat.Image) (lines [][]byte, logged []chat.Event, err error) {
+func (h *host) sendLocked(id string, m message, images []claude.Image) (lines [][]byte, logged []chat.Event, err error) {
 	log := func(e chat.Event) error {
 		e, err := h.appendLocked(e)
 		if err == nil {
@@ -843,7 +843,7 @@ func (h *host) sendLocked(id string, m message, images []chat.Image) (lines [][]
 			if err := log(chat.Event{Kind: chat.KindAnswer, ID: a.ID, Text: "deny"}); err != nil {
 				return lines, logged, err
 			}
-			lines = append(lines, chat.Deny(a.ID, prompts.Denied(m.text, m.files)))
+			lines = append(lines, claude.Deny(a.ID, prompts.Denied(m.text, m.files)))
 		}
 		return lines, logged, log(chat.Event{Kind: chat.KindUser, ID: id, Text: m.text, Files: m.files, Parent: parent, Agent: agent})
 	}
@@ -852,7 +852,7 @@ func (h *host) sendLocked(id string, m message, images []chat.Image) (lines [][]
 		text = prompts.AccessChange(h.accessNote, text)
 		h.accessNote = ""
 	}
-	line := chat.UserMessageWith(id, text, images)
+	line := claude.UserMessageWith(id, text, images)
 	if h.turnOpen || len(h.queued) > 0 {
 		if err := log(m.event(chat.KindQueued, id)); err != nil {
 			return nil, logged, err
@@ -916,7 +916,7 @@ func (h *host) interrupt(queued, from string) error {
 	h.interrupted = interruptRequest{id: req, queued: slices.Collect(maps.Keys(h.queued))}
 	h.mu.Unlock()
 	h.echoEvent(e)
-	return h.writeLocked(chat.Interrupt(req))
+	return h.writeLocked(claude.Interrupt(req))
 }
 
 // stillQueued drops each message that was queued when the interrupt request was written and that Claude no longer
@@ -1056,7 +1056,7 @@ func (h *host) setMode(mode string) error {
 	h.replies[id] = got
 	was := h.mode
 	h.mu.Unlock()
-	err := h.writeLocked(chat.SetPermissionMode(id, mode))
+	err := h.writeLocked(claude.SetPermissionMode(id, mode))
 	h.stdinMu.Unlock()
 	if err != nil {
 		h.dropReply(id)
@@ -1100,7 +1100,7 @@ func (h *host) applyFlags(settings map[string]any) error {
 	if holding {
 		return errRestarting
 	}
-	r, err := h.ask(func(id string) []byte { return chat.ApplyFlagSettings(id, settings) }, nil)
+	r, err := h.ask(func(id string) []byte { return claude.ApplyFlagSettings(id, settings) }, nil)
 	switch {
 	case errors.Is(err, errUnsupported):
 		return errNoFlags
@@ -1173,7 +1173,7 @@ func UnknownRequest(text string) bool {
 // usage asks Claude for the plan's usage and limits and returns its answer. It holds no lock while it waits, so a turn,
 // a send or an approval goes on meanwhile, and nothing of it is logged.
 func (h *host) usage() (json.RawMessage, error) {
-	r, err := h.ask(chat.GetUsage, nil)
+	r, err := h.ask(claude.GetUsage, nil)
 	switch {
 	case errors.Is(err, errUnsupported):
 		return nil, errNoUsage
@@ -1310,7 +1310,7 @@ func errOutside(file, dir string) error {
 // rewindFiles asks Claude to put back the files its turns edited since before the user message id, or with dryRun only
 // to say what that would change.
 func (h *host) rewindFiles(id string, dryRun bool) (FileChanges, error) {
-	r, err := h.ask(func(req string) []byte { return chat.RewindFiles(req, id, dryRun) }, nil)
+	r, err := h.ask(func(req string) []byte { return claude.RewindFiles(req, id, dryRun) }, nil)
 	if err != nil {
 		return FileChanges{}, err
 	}
@@ -1349,7 +1349,7 @@ func filesRefused(reason string) error {
 // newest message the host knows of, and returns the message's text. When Claude does not answer in time it returns
 // errAnswerLate, and late gets what Claude answers later.
 func (h *host) rewindConversation(id, latest string, late func(prefill string, err error)) (string, error) {
-	r, err := h.ask(func(req string) []byte { return chat.RewindConversation(req, id, latest) }, func(r chat.Event) {
+	r, err := h.ask(func(req string) []byte { return claude.RewindConversation(req, id, latest) }, func(r chat.Event) {
 		late(h.conversationRewound(r))
 	})
 	if err != nil {
@@ -1457,16 +1457,16 @@ func (h *host) answer(id string, allow bool, message string, given json.RawMessa
 	if len(given) > 0 {
 		input = given
 	}
-	// chat.Allow panics on input that is not JSON, and a panic here would end the thread's Claude.
+	// claude.Allow panics on input that is not JSON, and a panic here would end the thread's Claude.
 	if allow && len(input) > 0 && !json.Valid(input) {
 		h.mu.Unlock()
 		return fmt.Errorf("approval %q has input that is not JSON", id)
 	}
 	answer := chat.Event{Kind: chat.KindAnswer, ID: id, Text: "deny"}
-	line := chat.Deny(id, message)
+	line := claude.Deny(id, message)
 	if allow {
 		answer.Text, answer.Input = "allow", given
-		line = chat.Allow(id, input)
+		line = claude.Allow(id, input)
 	}
 	e, err := h.appendLocked(answer)
 	if err != nil {
@@ -1494,8 +1494,8 @@ func isObject(raw json.RawMessage) bool {
 }
 
 // readImages reads each file as an image block's data, refusing one that is too big or not a picture Claude takes.
-func readImages(files []string) ([]chat.Image, error) {
-	images := make([]chat.Image, 0, len(files))
+func readImages(files []string) ([]claude.Image, error) {
+	images := make([]claude.Image, 0, len(files))
 	for _, path := range files {
 		data, err := readLimited(path, MaxImage)
 		if err != nil {
@@ -1505,7 +1505,7 @@ func readImages(files []string) ([]chat.Image, error) {
 		if !imageTypes[mime] {
 			return nil, fmt.Errorf("%s is not a PNG, JPEG, GIF or WebP image", path)
 		}
-		images = append(images, chat.Image{Mime: mime, Data: base64.StdEncoding.EncodeToString(data)})
+		images = append(images, claude.Image{Mime: mime, Data: base64.StdEncoding.EncodeToString(data)})
 	}
 	return images, nil
 }

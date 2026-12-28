@@ -40,7 +40,7 @@ Each `desktop/<pkg>` service has its tests beside it. They build the whole app t
 
 ## Recorded agents
 
-`internal/chat/testdata/` holds what the real Claude wrote on its stdout, and `README.md` there says how each file was made. `hooks.jsonl` is one run with every kind of turn, beside `hooks-payloads.jsonl`, what Claude's hooks got in the same run: the app no longer runs hooks, and `desktop/chat`'s `TestStateFollowsTheStream` follows the stream of that run to the state each point of it shows. After an update of `claude`, record the files again as the README says, with the isolation env above set and `claude` on a cheap model in a throwaway folder; the diff shows what the agent changed, and the tests what that breaks.
+`internal/agent/claude/testdata/` holds what the real Claude wrote on its stdout, and `README.md` there says how each file was made. `hooks.jsonl` is one run with every kind of turn, beside `hooks-payloads.jsonl`, what Claude's hooks got in the same run: the app no longer runs hooks, and `desktop/chat`'s `TestStateFollowsTheStream` follows the stream of that run to the state each point of it shows. After an update of `claude`, record the files again as the README says, with the isolation env above set and `claude` on a cheap model in a throwaway folder; the diff shows what the agent changed, and the tests what that breaks.
 
 ## The real front end, in a browser
 

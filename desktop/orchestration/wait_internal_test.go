@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/nednella/orchestrator/desktop/evidence"
+	"github.com/nednella/orchestrator/internal/agent/claude"
 	chatlog "github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/prompts"
 )
@@ -91,11 +92,11 @@ func TestTurnResultIsWhatEndsTheLastTurn(t *testing.T) {
 	}
 }
 
-// loggedFrom is the chat log a host keeps of the recorded Claude output in the file name of internal/chat's testdata, after
+// loggedFrom is the chat log a host keeps of the recorded Claude output in the file name of internal/agent/claude's testdata, after
 // the owner's message that started it.
 func loggedFrom(t *testing.T, name string) []chatlog.Event {
 	t.Helper()
-	f, err := os.Open("../../internal/chat/testdata/" + name)
+	f, err := os.Open("../../internal/agent/claude/testdata/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +106,7 @@ func loggedFrom(t *testing.T, name string) []chatlog.Event {
 	sc := bufio.NewScanner(f)
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
-		parsed, err := chatlog.Parse(sc.Bytes())
+		parsed, err := claude.Parse(sc.Bytes())
 		if err != nil {
 			t.Fatal(err)
 		}

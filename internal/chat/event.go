@@ -31,20 +31,12 @@ const (
 	KindThinking Kind = "thinking"
 	// KindThought is a thinking block that has ended, with its whole text.
 	KindThought Kind = "thought"
-	// KindEcho is claude taking a user message in; the host consumes it and never logs it.
-	KindEcho Kind = "echo"
-	// KindStillQueued is claude's reply to the interrupt request ID: Input lists the uuids of the user messages it
-	// still holds. The host consumes it and never logs it.
-	KindStillQueued Kind = "still_queued"
 	// KindUnsent is a message that will not reach Claude: a queued one the host dropped because Claude no longer holds it,
 	// or, with Error, one sent before Claude's first line to a Claude that then failed and was not started again.
 	KindUnsent Kind = "unsent"
 	// KindMode is Claude's permission mode, in Text, once it changes: at the owner's ask, or by Claude itself, as when
 	// the owner approves its plan.
 	KindMode Kind = "mode"
-	// KindReply is Claude's reply to a control request of the host's, by its request ID: Input is what it answered, or
-	// Error and Text say that it failed and why. The host consumes it and never logs it.
-	KindReply Kind = "reply"
 	// KindTaskStart is a task Claude runs in the background starting, beside its turn and outliving it: Parent is the tool
 	// call that started it, ID Claude's id for it, Tool its kind (TaskAgent for a subagent, TaskShell for a shell, or
 	// another), Text what it does, and Agent the Agent call of the subagent that started it, "" for the thread's own

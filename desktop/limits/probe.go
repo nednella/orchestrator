@@ -123,7 +123,7 @@ func probe(ctx context.Context, start Starter, dir string) (json.RawMessage, err
 	answered := make(chan answer, 1)
 	go func() { answered <- readAnswer(stdout) }()
 	var a answer
-	if _, err := stdin.Write(chat.GetUsage(probeRequest)); err != nil {
+	if _, err := stdin.Write(claude.GetUsage(probeRequest)); err != nil {
 		a.err = fmt.Errorf("ask the usage probe: %w", err)
 	} else {
 		select {
@@ -154,9 +154,9 @@ func readAnswer(stdout io.Reader) answer {
 	r := bufio.NewReader(stdout)
 	for {
 		line, err := r.ReadBytes('\n')
-		if events, perr := chat.Parse(line); perr == nil {
+		if events, perr := claude.Parse(line); perr == nil {
 			for _, e := range events {
-				if e.Kind == chat.KindReply && e.ID == probeRequest {
+				if e.Kind == claude.KindReply && e.ID == probeRequest {
 					return replied(e)
 				}
 			}
