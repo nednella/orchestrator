@@ -26,12 +26,14 @@ const (
 
 // step is one line of a fake agy's script. A recorded session of the real agy has steps with dir out, a line the client
 // wrote, and in, a line agy wrote. wait waits Ms, gate waits until the test opens it, term waits for SIGTERM, raw writes
-// Text as it is, and between deaf and hear the fake does not read its input.
+// Text as it is, and between deaf and hear the fake does not read its input. join takes Count prompts into the turn of the
+// prompt Msg names.
 type step struct {
-	Dir  string  `json:"dir"`
-	Msg  fakeMsg `json:"msg"`
-	Ms   int     `json:"ms,omitempty"`
-	Text string  `json:"text,omitempty"`
+	Dir   string  `json:"dir"`
+	Msg   fakeMsg `json:"msg"`
+	Ms    int     `json:"ms,omitempty"`
+	Text  string  `json:"text,omitempty"`
+	Count int     `json:"count,omitempty"`
 }
 
 type fakeMsg map[string]json.RawMessage
@@ -131,6 +133,8 @@ func (f *fakeAgy) play(s step) {
 		f.deaf.Store(false)
 	case "raw":
 		f.print([]byte(s.Text))
+	case "join":
+		f.join(string(s.Msg["id"]), s.Count)
 	case "in":
 		if s.Msg.method() == "" {
 			s.Msg["id"] = f.ids[string(s.Msg["id"])]
@@ -160,6 +164,30 @@ func (f *fakeAgy) play(s step) {
 		delete(f.replies, id)
 	default:
 		fail("no step %q", s.Dir)
+	}
+}
+
+// join takes count prompts into the turn of the prompt id, as the real agy does: each one answers the one before it, and
+// of those that come together the newest goes first. The last one then has the turn's end as its answer.
+func (f *fakeAgy) join(id string, count int) {
+	for count > 0 {
+		together := []fakeMsg{<-f.asked}
+		for late := time.After(50 * time.Millisecond); late != nil; {
+			select {
+			case m := <-f.asked:
+				together = append(together, m)
+			case <-late:
+				late = nil
+			}
+		}
+		for _, m := range slices.Backward(together) {
+			if m.method() != "session/prompt" {
+				fail("got %s, want session/prompt", m.method())
+			}
+			f.send(fakeMsg{"id": f.ids[id], "result": json.RawMessage(`{"stopReason":"end_turn"}`)})
+			f.ids[id] = m["id"]
+			count--
+		}
 	}
 }
 
@@ -269,6 +297,10 @@ func prompted(id int) string {
 
 func answered(id int, stop string) string {
 	return fmt.Sprintf(`{"dir":"in","msg":{"id":%d,"result":{"stopReason":%q}}}`, id, stop)
+}
+
+func joined(id, count int) string {
+	return fmt.Sprintf(`{"dir":"join","msg":{"id":%d},"count":%d}`, id, count)
 }
 
 func cancelled() string { return `{"dir":"out","msg":{"method":"session/cancel"}}` }

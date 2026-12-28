@@ -444,6 +444,44 @@ func TestASteerJoinsTheTurn(t *testing.T) {
 	}
 }
 
+func TestMessagesThatWaitTogetherJoinInOrder(t *testing.T) {
+	t.Parallel()
+	r := start(t, agent.Launch{Access: thread.Supervised}, script(prompted(4), gate, said(1, "Working"), joined(4, 3), gate, said(2, "All"), replyEnded(), answered(4, "end_turn")))
+	for _, text := range []string{"go", "two", "three", "four"} {
+		r.send(text)
+	}
+	r.open()
+	joining, _ := r.until(func(e chat.Event) bool {
+		return e.Kind == chat.KindTurnEnd || e.Kind == chat.KindUser && e.Text == "four"
+	})
+	same(t, "events", joining, []string{"user go", "queued two", "queued three", "queued four", "message Working", "user two", "user three", "user four"})
+	if r.idle() {
+		t.Error("the host is idle while agy works")
+	}
+	r.open()
+	lines, _ := r.untilKind(chat.KindTurnEnd)
+	same(t, "the end", lines, []string{"message All", "turn_end"})
+	same(t, "prompts", r.prompts(), []string{"go", "two", "three", "four"})
+	if !r.idle() {
+		t.Error("the host is busy after the turn")
+	}
+}
+
+func TestAnAnswerOutOfOrderDoesNotEndTheTurn(t *testing.T) {
+	t.Parallel()
+	r := start(t, agent.Launch{Access: thread.Supervised}, script(prompted(4), gate, said(1, "Working"), prompted(5), answered(4, "end_turn"),
+		prompted(6), answered(6, "end_turn"), said(2, "Both"), replyEnded(), answered(5, "end_turn")))
+	for _, text := range []string{"go", "two", "three"} {
+		r.send(text)
+	}
+	r.open()
+	lines, _ := r.untilKind(chat.KindTurnEnd)
+	same(t, "events", lines, []string{"user go", "queued two", "queued three", "message Working", "user two", "user three", "message Both", "turn_end"})
+	if !r.idle() {
+		t.Error("the host is busy after the turn")
+	}
+}
+
 func TestADenialsReasonContinuesTheTurn(t *testing.T) {
 	t.Parallel()
 	r := start(t, agent.Launch{Access: thread.Supervised}, script(recorded(t, "deny"), replied(5, 5, "Using ok.txt")))
@@ -521,6 +559,84 @@ func TestAMessageAgyRefusesIsUnsent(t *testing.T) {
 	same(t, "events", lines, []string{"queued also", "unsent also", "message Working", "turn_end"})
 	if !strings.Contains(r.echo.String(), "agy refused a message: Prompt is too long") {
 		t.Errorf("the pane does not say why:\n%s", r.echo)
+	}
+}
+
+func TestAMessageBehindARefusedOneIsSent(t *testing.T) {
+	t.Parallel()
+	refused := `{"dir":"in","msg":{"id":5,"error":{"code":-32602,"message":"Prompt is too long"}}}`
+	r := start(t, agent.Launch{Access: thread.Supervised}, script(prompted(4), gate, said(1, "Working"), prompted(5), refused, prompted(6), answered(4, "end_turn"), said(2, "Fine"), answered(6, "end_turn")))
+	for _, text := range []string{"go", "long", "short"} {
+		r.send(text)
+	}
+	r.open()
+	lines, _ := r.untilKind(chat.KindTurnEnd)
+	same(t, "events", lines, []string{"user go", "queued long", "queued short", "unsent long", "message Working", "user short", "message Fine", "turn_end"})
+	if !r.idle() {
+		t.Error("the host is busy after the turn")
+	}
+}
+
+func TestAStopKeepsTheMessagesThatWait(t *testing.T) {
+	t.Parallel()
+	r := start(t, agent.Launch{Access: thread.Supervised}, script(prompted(4), gate, cancelled(), answered(4, "cancelled"),
+		prompted(5), said(2, "Next"), joined(5, 2), said(3, "All"), answered(5, "end_turn")))
+	for _, text := range []string{"go", "two", "three", "four"} {
+		r.send(text)
+	}
+	r.untilWrote("session/prompt", 1)
+	r.open()
+	r.interrupt()
+	lines, _ := r.untilKind(chat.KindTurnEnd)
+	same(t, "the stopped turn", lines, []string{"user go", "queued two", "queued three", "queued four", "interrupt", "turn_end failed"})
+	lines, _ = r.untilKind(chat.KindTurnEnd)
+	same(t, "the next turn", lines, []string{"user two", "message Next", "user three", "user four", "message All", "turn_end"})
+	same(t, "prompts", r.prompts(), []string{"go", "two", "three", "four"})
+	if !r.idle() {
+		t.Error("the host is busy after the turn")
+	}
+}
+
+func TestAStopThatOvertakesAMessageRunsItNext(t *testing.T) {
+	t.Parallel()
+	stopping := `{"dir":"in","msg":{"id":5,"error":{"code":-32603,"message":"Can't add this prompt to session x: the running prompt is being cancelled; wait for it to finish, then send this prompt again"}}}`
+	next := func(id int) []string {
+		return []string{said(2, "Two"), joined(id, 1), said(3, "Three"), answered(id, "end_turn")}
+	}
+	again := []string{"go", "two", "two", "three"}
+	asked := []string{"go", "two", prompts.StoppedOver(), "three"}
+	for name, tt := range map[string]struct {
+		steps   []string
+		prompts []string
+	}{
+		"run at once":              {script(answered(4, "cancelled"), next(5)), []string{"go", "two", "three"}},
+		"cancelled":                {script(answered(4, "cancelled"), answered(5, "cancelled"), prompted(6), next(6)), asked},
+		"cancelled once it joined": {script(answered(4, "end_turn"), answered(5, "cancelled"), prompted(6), next(6)), asked},
+		"cancelled first":          {script(answered(5, "cancelled"), answered(4, "cancelled"), prompted(6), next(6)), asked},
+		"refused":                  {script(stopping, answered(4, "cancelled"), prompted(6), next(6)), again},
+		"refused after the turn":   {script(answered(4, "cancelled"), stopping, prompted(6), next(6)), again},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := start(t, agent.Launch{Access: thread.Supervised}, script(prompted(4), said(1, "Working"), prompted(5), cancelled(), gate, tt.steps))
+			r.send("go")
+			r.untilKind(chat.KindDelta)
+			id := r.send("two")
+			r.untilWrote("session/prompt", 2)
+			if err := host.SendNow(r.ctx(), r.socket, id); err != nil {
+				t.Fatal(err)
+			}
+			r.send("three")
+			r.open()
+			lines, _ := r.untilKind(chat.KindTurnEnd)
+			same(t, "the stopped turn", lines, []string{"queued two", "interrupt", "message Working", "queued three", "turn_end failed"})
+			lines, _ = r.untilKind(chat.KindTurnEnd)
+			same(t, "the next turn", lines, []string{"user two", "message Two", "user three", "message Three", "turn_end"})
+			same(t, "prompts", r.prompts(), tt.prompts)
+			if !r.idle() {
+				t.Error("the host is busy after the turn")
+			}
+		})
 	}
 }
 
@@ -1126,8 +1242,8 @@ func TestTheThreadHearsWhyItsSubagentsCallWasDeniedAtOnce(t *testing.T) {
 	t.Parallel()
 	recording := recorded(t, "subagent")
 	i := slices.IndexFunc(recording, func(s string) bool { return strings.HasPrefix(s, `{"dir":"out","msg":{"id":"1"`) })
-	r := start(t, agent.Launch{Access: thread.Supervised}, script(recording[:i], chose(1, "deny"), prompted(5), prompted(6),
-		answered(4, "end_turn"), answered(5, "end_turn"), said(9, "Neither"), replyEnded(), answered(6, "end_turn")))
+	r := start(t, agent.Launch{Access: thread.Supervised}, script(recording[:i], chose(1, "deny"), prompted(5), answered(4, "end_turn"),
+		prompted(6), answered(5, "end_turn"), said(9, "Neither"), replyEnded(), answered(6, "end_turn")))
 	r.send("go")
 	_, ask := r.untilKind(chat.KindApproval)
 	r.answer(ask.ID, false, "not that")
