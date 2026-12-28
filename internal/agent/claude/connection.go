@@ -408,39 +408,38 @@ func filesRefused(reason string) string {
 	return cmp.Or(reason, "Claude did not rewind the files")
 }
 
-func (c *connection) RewindConversation(r agent.Rewind, done func(text string, err error)) error {
+func (c *connection) RewindConversation(r agent.Rewind, done func(conversation string, err error)) error {
 	_, err := c.request(func(id string) []byte { return RewindConversation(id, r.Message, r.Latest) }, func(e chat.Event) {
-		done(conversationRewound(e))
+		done("", conversationRewound(e))
 	})
 	return err
 }
 
-// conversationRewound is the message's text when claude's reply r says the conversation rewound, else why it did not.
-func conversationRewound(r chat.Event) (string, error) {
+// conversationRewound is why claude's reply r says that the conversation did not rewind, nil when it did.
+func conversationRewound(r chat.Event) error {
 	r, err := known(r)
 	if err != nil {
-		return "", err
+		return err
 	}
 	if r.Error {
-		return "", errors.New(cmp.Or(r.Text, "Claude did not rewind the conversation"))
+		return errors.New(cmp.Or(r.Text, "Claude did not rewind the conversation"))
 	}
 	var a struct {
-		Rewound     bool   `json:"rewound"`
-		PrefillText string `json:"prefillText"`
-		Reason      string `json:"reason"`
-		Error       string `json:"error"`
+		Rewound bool   `json:"rewound"`
+		Reason  string `json:"reason"`
+		Error   string `json:"error"`
 	}
 	_ = json.Unmarshal(r.Input, &a)
 	if a.Rewound {
-		return a.PrefillText, nil
+		return nil
 	}
 	switch a.Reason {
 	case "stale_target", "unseen_later_turn":
-		return "", errStaleRewind
+		return errStaleRewind
 	case "turn_running":
-		return "", agent.ErrEditDuringTurn
+		return agent.ErrEditDuringTurn
 	case "target_not_found":
-		return "", errNotInConversation
+		return errNotInConversation
 	}
-	return "", errors.New(cmp.Or(a.Error, "Claude did not rewind the conversation"))
+	return errors.New(cmp.Or(a.Error, "Claude did not rewind the conversation"))
 }

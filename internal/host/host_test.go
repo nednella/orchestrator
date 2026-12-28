@@ -3347,6 +3347,21 @@ func TestARewindClaudeConfirmsLateIsLogged(t *testing.T) {
 	waitKind(t, events, chat.KindTurnEnd)
 }
 
+func TestRewindReturnsTheWordsTheOwnerTyped(t *testing.T) {
+	t.Parallel()
+	h := startHost(t, checkpoints)
+	events := subscribe(t, h.socket, 0)
+	waitKind(t, events, chat.KindInit)
+	id, err := SendMessage(ctxT(t), h.socket, Message{Text: "framed: one", Body: "one"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitKind(t, events, chat.KindTurnEnd)
+	if text, err := Rewind(ctxT(t), h.socket, id, ""); err != nil || text != "one" {
+		t.Errorf("Rewind = %q, %v, want the bare words", text, err)
+	}
+}
+
 func TestAFilesRewindClaudeDoesNotAnswerMayHaveChangedThem(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -3480,7 +3495,9 @@ func TestUsageOfAnOlderHostSaysSo(t *testing.T) {
 
 func TestToldModeIsTheOneTheAgentHeardOf(t *testing.T) {
 	start, user := chat.Event{Kind: chat.KindStart}, chat.Event{Kind: chat.KindUser, ID: "u", Text: "go"}
+	second := chat.Event{Kind: chat.KindUser, ID: "u2", Text: "on"}
 	mode := func(text string) chat.Event { return chat.Event{Kind: chat.KindMode, Text: text} }
+	rewind := func(id string) chat.Event { return chat.Event{Kind: chat.KindRewind, ID: id} }
 	for _, tt := range []struct {
 		name   string
 		events []chat.Event
@@ -3493,6 +3510,10 @@ func TestToldModeIsTheOneTheAgentHeardOf(t *testing.T) {
 		{"a wake with no message", []chat.Event{start, mode("plan"), user, start, mode("default")}, "plan"},
 		{"a message before the session", []chat.Event{start, mode("plan"), user, start, user, mode("default")}, "default"},
 		{"a session that never opened", []chat.Event{start, mode("plan"), user, start, user}, "plan"},
+		{"a message taken back", []chat.Event{start, mode("plan"), user, mode("default"), second, rewind("u2")}, "plan"},
+		{"a message before the session taken back", []chat.Event{start, mode("plan"), user, start, second, mode("default"), rewind("u2")}, "plan"},
+		{"every message taken back in a later run", []chat.Event{start, mode("plan"), user, start, mode("default"), rewind("u"), mode("plan")}, "default"},
+		{"a rewind to a message the log does not hold", []chat.Event{start, mode("plan"), user, mode("default"), second, rewind("u9")}, "default"},
 	} {
 		path := filepath.Join(t.TempDir(), "log.jsonl")
 		log, err := chat.OpenLog(path)

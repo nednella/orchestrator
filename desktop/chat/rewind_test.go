@@ -262,12 +262,12 @@ func TestTheRewindOutlivesARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	again := h.Restart(t)
-	var rewound []string
+	var rewound chatlog.Conversation
 	for _, e := range history(t, again, id, 0) {
-		rewound = chatlog.Prompts(rewound, e)
+		rewound.See(e)
 	}
-	if !slices.Equal(rewound, ids[:1]) {
-		t.Errorf("the log after a restart holds the messages %q, want %q", rewound, ids[:1])
+	if len(rewound.Prompts) != 1 || rewound.Prompts[0].ID != ids[0] {
+		t.Errorf("the log after a restart holds the messages %+v, want %q", rewound.Prompts, ids[:1])
 	}
 	if _, err := again.RewindTo(id, ids[1], false); err == nil || err.Error() != "Claude's conversation no longer holds this message" {
 		t.Errorf("RewindTo the rewound message = %v", err)
