@@ -55,6 +55,53 @@ func TestIssueThreadsGetTheModelTheirLabelsAndActionPick(t *testing.T) {
 	}
 }
 
+func TestLabelsAndActionsTakeAntigravitysModels(t *testing.T) {
+	t.Parallel()
+	h := apptest.NewWith(t, apptest.Options{Queue: `    queue_sections:
+      - name: Ready
+        labels: [ready]
+        actions:
+          - {name: Work, command: "Fix {n}", model: agy/gemini-4-neon, effort: low}
+          - {name: Wrong, command: "Fix {n}", model: agy/gemini-4-neon, effort: max}
+`})
+	if _, err := h.Models("agy"); err != nil {
+		t.Fatal(err)
+	}
+	h.GH.SetIssues(`[
+		{"number":7,"title":"The action's","url":"https://x/7","labels":[{"name":"ready"}]},
+		{"number":8,"title":"The labels'","url":"https://x/8","labels":[{"name":"ready"},{"name":"effort:high"}]},
+		{"number":9,"title":"Wrong labels","url":"https://x/9","labels":[{"name":"ready"},{"name":"model:agy/gone"},{"name":"effort:medium"}]}
+	]`)
+	list, err := h.Issues(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{`model:agy/gone is ignored: Antigravity has no model "agy/gone"`, `effort:medium is ignored: agy/gemini-4-neon takes an effort of low, high, not "medium"`}
+	for _, is := range list {
+		if is.Number == 9 && !slices.Equal(is.Ignored, want) || is.Number != 9 && len(is.Ignored) > 0 {
+			t.Errorf("#%d ignored = %q", is.Number, is.Ignored)
+		}
+	}
+	if _, err := h.StartIssueWith(9, "Wrong"); err == nil || err.Error() != `The action Wrong cannot start: agy/gemini-4-neon takes an effort of low, high, not "max"` {
+		t.Errorf("an action with a wrong effort: %v", err)
+	}
+	for number, effort := range map[int]string{7: "low", 8: "high"} {
+		got, err := h.StartIssue(number)
+		if err != nil || got.Provider != "agy" || got.Model != "agy/gemini-4-neon" || got.Effort != effort {
+			t.Errorf("#%d started %+v, %v, want agy at %s", number, got, err, effort)
+		}
+		// The thread keeps its own model, so an action that could start none still opens it.
+		for _, state := range []string{"live", "settled"} {
+			if again, err := h.StartIssueWith(number, "Wrong"); err != nil || again.ID != got.ID {
+				t.Errorf("#%d's %s thread under an action with a wrong effort = %+v, %v", number, state, again, err)
+			}
+			if err := h.SettleThread(got.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
 func TestTheQueueSaysWhichLabelsClaudeIgnores(t *testing.T) {
 	t.Parallel()
 	h := apptest.NewWith(t, apptest.Options{Queue: agentQueue})
