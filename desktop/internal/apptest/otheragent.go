@@ -2,6 +2,7 @@ package apptest
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/gob"
@@ -21,11 +22,13 @@ import (
 
 // OtherAgent is an agent beside Claude, other by name: it runs as the stand-in claude does, its models' ids start with
 // "other/", it says of no file that it writes the conversation to it, and it has the features of Can.
-// NoModels is why it cannot give its models, nil when it can.
+// Its haiku takes the effort low alone. NoModels is why it cannot give its models, nil when it can, and Effort the one its
+// settings give a thread.
 type OtherAgent struct {
 	claude.Provider
 	Can      agent.Capabilities
 	NoModels error
+	Effort   string
 }
 
 func (OtherAgent) Name() string                       { return "other" }
@@ -41,6 +44,9 @@ func (o OtherAgent) Models(ctx context.Context) ([]agent.Model, error) {
 	models = slices.Clone(models)
 	for i := range models {
 		models[i].ID = "other/" + models[i].ID
+		if models[i].ID == "other/haiku" {
+			models[i].Efforts = models[i].Efforts[:1]
+		}
 	}
 	return models, err
 }
@@ -50,7 +56,10 @@ func (o OtherAgent) ValidModel(model, effort string) error {
 	return agent.CheckModel("Other", models, model, effort)
 }
 
-func (o OtherAgent) Fill(_ string, l agent.Launch) agent.Launch { return l }
+func (o OtherAgent) Fill(_ string, l agent.Launch) agent.Launch {
+	l.Effort = cmp.Or(l.Effort, o.Effort)
+	return l
+}
 
 func (o OtherAgent) Command(l agent.Launch) []string {
 	l.Model = strings.TrimPrefix(l.Model, "other/")
