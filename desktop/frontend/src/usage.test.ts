@@ -46,6 +46,6 @@ test('resets in', () => {
 })
 
 test('provider colours', () => {
-  assert.equal(providerColor('claude'), 'var(--provider-claude)')
-  assert.equal(providerColor('other'), 'var(--provider-other)')
+  assert.equal(providerColor('claude'), 'var(--provider-claude, var(--provider-other))')
+  assert.equal(providerColor('new'), 'var(--provider-new, var(--provider-other))')
 })

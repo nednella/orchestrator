@@ -83,8 +83,8 @@ export type Model = { id: string; name: string; short: string; full: string; eff
 export type ThreadAgent = Pick<Thread, 'provider' | 'providerLabel' | 'capabilities'>
 
 // Agent is an agent with the models the menu offers, none until it gave them. A model's id starts with its agent's
-// provider and "/", but for the default agent's, the first of the list.
-export type Agent = ThreadAgent & { models: Model[] }
+// provider and "/", but for the default agent's, the first of the list. modelsError is why its latest answer gave none.
+export type Agent = ThreadAgent & { models: Model[]; modelsError?: string }
 
 export type Thread = {
   id: string

@@ -9,10 +9,10 @@ export function usageRows(l: Limits, now: number): LimitRow[] {
   return l.windows.map((w) => ({ label: w.label, left: Math.round(Math.min(100, Math.max(0, w.left))), resetsIn: w.resetsAt > 0 ? resetsIn(w.resetsAt - now) : '' }))
 }
 
-// providerColor is the colour token of a provider's mark and bars; a provider with no brand colour of its own gets the
-// neutral one.
+// providerColor is the colour token of a provider's mark and bars; a provider with no token of its own gets the neutral
+// one.
 export function providerColor(provider: string): string {
-  return provider === 'claude' ? 'var(--provider-claude)' : 'var(--provider-other)'
+  return `var(--provider-${provider}, var(--provider-other))`
 }
 
 // resetsIn is a span of ms in its two largest units, dropping a zero second one: "45m", "2h 5m", "3d 4h", "2d". A span

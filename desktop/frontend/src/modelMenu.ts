@@ -1,4 +1,4 @@
-import { effortsOf } from './model.ts'
+import { agentNamed, effortsOf } from './model.ts'
 import type { Agent, Model } from './types'
 
 // A tab is Favourites or an agent, by its provider.
@@ -6,15 +6,22 @@ export type ModelTab = string
 
 export const FAVORITES = 'favorites'
 
-// The models a tab lists for a search on the name: the starred ones in the Favourites tab, every model of the agent in
-// its own tab with the starred ones first.
+// The models the menu lists: the starred ones in the Favourites tab, every model of the agent in its own tab, and for a
+// search on the name those of every agent, whatever the tab. The starred ones go first.
 export function listedModels(agents: Agent[], tab: ModelTab, query: string, favorites: string[]): Model[] {
   const needle = query.trim().toLowerCase()
-  const models = agents.filter((a) => tab === FAVORITES || a.provider === tab).flatMap((a) => a.models)
-  const found = models.filter((m) => m.name.toLowerCase().includes(needle))
-  const starred = found.filter((m) => favorites.includes(m.id))
-  if (tab === FAVORITES) return starred
-  return [...starred, ...found.filter((m) => !favorites.includes(m.id))]
+  const starred = (m: Model) => favorites.includes(m.id)
+  const all = agents.flatMap((a) => a.models)
+  if (needle === '' && tab === FAVORITES) return all.filter(starred)
+  const found = needle === '' ? (agentNamed(agents, tab)?.models ?? []) : all.filter((m) => m.name.toLowerCase().includes(needle))
+  return [...found.filter(starred), ...found.filter((m) => !starred(m))]
+}
+
+// The line in place of an empty list: an agent with no models has not given them yet, or could not.
+export function emptyList(agents: Agent[], tab: ModelTab, query: string): string {
+  if (query.trim() !== '') return 'No models found'
+  if (tab === FAVORITES) return 'No favorites here'
+  return agentNamed(agents, tab)?.modelsError ?? 'Reading the models'
 }
 
 // The tab the menu opens on: Favourites when a starred model is on offer, else the tab of the agent whose model shows.

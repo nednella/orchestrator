@@ -11,6 +11,11 @@ const efforts = [
 
 const claude = (id: string, short: string, full: string, fast = false) => ({ id, name: `Claude ${short}`, short, full, efforts, fast })
 
+const agy = (id: string, name: string, levels: string[]) => ({ id: `agy/${id}`, name, short: name, full: `agy/${id}`, efforts: efforts.filter((e) => levels.includes(e.id)), fast: false })
+
+// The agents that start again for a change to or from Full access. The Go side keeps this capability to itself.
+export const RESTARTS_FOR_FULL = ['claude']
+
 // The agents as the Go side gives them, for the mock and the tests.
 export const MOCK_AGENTS: Agent[] = [
   {
@@ -24,6 +29,17 @@ export const MOCK_AGENTS: Agent[] = [
       claude('sonnet', 'Sonnet 5.6', 'claude-sonnet-5-6'),
       claude('claude-sonnet-5-5', 'Sonnet 5.5', 'claude-sonnet-5-5'),
       claude('haiku', 'Haiku 5.5', 'claude-haiku-5-5'),
+    ],
+  },
+  {
+    provider: 'agy',
+    providerLabel: 'Antigravity',
+    capabilities: { rewindFiles: false, rewindConversation: false, fork: false, fastMode: false, signIn: false },
+    models: [
+      agy('gemini-neon', 'Gemini Neon', ['low', 'medium', 'high', 'xhigh']),
+      agy('gemini-carbon', 'Gemini Carbon', ['low', 'medium', 'high']),
+      agy('gemini-pro-orchestrator', 'Gemini Pro Orchestrator', []),
+      agy('claude-opus-5-5', 'Claude Opus 5.5', ['low', 'medium', 'high']),
     ],
   },
 ]

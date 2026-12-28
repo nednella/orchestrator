@@ -31,13 +31,16 @@ export async function firstAgents(ask: Ask): Promise<Agent[]> {
 }
 
 // readAgents asks for the agents, then for the models of all of them side by side, and gives update each change as its
-// answer comes. An agent that cannot give its models keeps the ones it has; Go logs why.
+// answer comes. An agent that cannot give its models keeps the ones it has, with the reason.
 export async function readAgents(ask: Ask, update: (change: (agents: Agent[]) => Agent[]) => void) {
   const list = await ask.agents()
   update((agents) => list.map((agent) => ({ ...agent, models: agentNamed(agents, agent.provider)?.models ?? [] })))
   const read = async (provider: string) => {
-    const models = await ask.models(provider).catch(() => null)
-    if (models) update((agents) => agents.map((agent) => (agent.provider === provider ? { ...agent, models } : agent)))
+    const answer = await ask.models(provider).then(
+      (models) => ({ models }),
+      (err: unknown) => ({ modelsError: String(err) }),
+    )
+    update((agents) => agents.map((agent) => (agent.provider === provider ? { ...agent, ...answer } : agent)))
   }
   await Promise.all(list.map(({ provider }) => read(provider)))
 }

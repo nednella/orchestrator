@@ -1,12 +1,13 @@
 import { Star } from 'lucide-react'
 import type { KeyboardEvent, ReactNode } from 'react'
-import { useOrchestratorSelector } from '../OrchestratorContext'
 import { FAVORITES } from '../modelMenu'
 import type { ModelTab } from '../modelMenu'
+import type { Agent } from '../types'
 import { ProviderMark } from './ProviderMark'
 import { moveFocus } from './moveFocus'
 
 type ModelRailProps = {
+  agents: Agent[]
   tab: ModelTab
   onTab(tab: ModelTab): void
   onSearch(): void
@@ -32,8 +33,7 @@ function RailButton({ label, pressed, onClick, children }: RailButtonProps) {
   )
 }
 
-export function ModelRail({ tab, onTab, onSearch }: ModelRailProps) {
-  const agents = useOrchestratorSelector((a) => a.agents)
+export function ModelRail({ agents, tab, onTab, onSearch }: ModelRailProps) {
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return
     if (e.key === 'ArrowRight') {

@@ -7,8 +7,8 @@ import type { Agent } from './types'
 const efforts = [{ id: 'low', label: 'Low' }, { id: 'deep', label: 'Deep' }]
 // A second agent, with a model that has the id of one of Claude's behind its prefix.
 const OTHER: Agent = { ...MOCK_AGENTS[0], provider: 'other', providerLabel: 'Other', models: [{ id: 'other/claude-opus-5-5', name: 'Opus 5.5 (Other)', short: 'Opus 5.5 (Other)', full: 'other/claude-opus-5-5', efforts, fast: false }] }
-const TWO = [...MOCK_AGENTS, OTHER]
 const CLAUDE = MOCK_AGENTS[0]
+const TWO = [CLAUDE, OTHER]
 const ids = (agent: Agent | undefined, model: string) => effortsOf(agent, model).map((e) => e.id)
 
 test('fast mode is offered for the models Claude gives it, by alias or full id', () => {

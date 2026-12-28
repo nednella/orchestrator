@@ -10,6 +10,8 @@ type ModelReasoningProps = {
   model: string
   effort: string
   defaultEffort: string
+  // Whether to offer '', the level the agent picks itself, for when the app does not know which one that is.
+  offersDefault: boolean
   disabled: boolean
   onPick(effort: string): void
   onBack(): void
@@ -23,9 +25,11 @@ function levelStarting(e: KeyboardEvent<HTMLElement>): HTMLElement | undefined {
   return [...rows.slice(i + 1), ...rows.slice(0, i + 1)].find((row) => row.dataset.effortLevel?.toLowerCase().startsWith(e.key.toLowerCase()))
 }
 
-export function ModelReasoning({ agent, model, effort, defaultEffort, disabled, onPick, onBack }: ModelReasoningProps) {
-  const levels = reasoningLevels(agent, model)
-  const chosen = (levels.find((e) => e.id === reasoningChosen(effort)) ?? levels[0])?.id
+export function ModelReasoning({ agent, model, effort, defaultEffort, offersDefault, disabled, onPick, onBack }: ModelReasoningProps) {
+  const takes = reasoningLevels(agent, model)
+  const levels = offersDefault && takes.length > 0 ? [{ id: '', label: 'Default' }, ...takes] : takes
+  const chosen = reasoningChosen(effort)
+  const tagged = (id: string) => id !== '' && id === defaultEffort
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === 'ArrowLeft') {
       e.preventDefault()
@@ -41,6 +45,7 @@ export function ModelReasoning({ agent, model, effort, defaultEffort, disabled, 
         </div>
       </div>
       <div role="radiogroup" aria-label="Reasoning" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pt-2.5 pb-1.5" onKeyDown={onKeyDown}>
+        {levels.length === 0 && agent && agent.models.length > 0 && <p className="px-2 py-1.5 text-small text-dim">This model has no levels</p>}
         {levels.map(({ id, label }) => (
           <button
             key={id}
@@ -55,11 +60,11 @@ export function ModelReasoning({ agent, model, effort, defaultEffort, disabled, 
             <span className="min-w-0 flex-1 truncate">{label}</span>
             {id === chosen ? (
               <>
-                {id === defaultEffort && <span className="sr-only">Default</span>}
+                {tagged(id) && <span className="sr-only">Default</span>}
                 <Check size={13} aria-hidden="true" />
               </>
             ) : (
-              id === defaultEffort && <span className="text-label text-dim">Default</span>
+              tagged(id) && <span className="text-label text-dim">Default</span>
             )}
           </button>
         ))}

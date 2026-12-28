@@ -12,6 +12,7 @@ Start the real app in a browser with the isolation env from `docs/testing.md`: `
 - [Pull requests panel](pull-requests-panel.md): the right panel's list of the project's open PRs, whose rows open GitHub, and the context card's PR row.
 - [Context card Lineage](context-card-lineage.md): the Lineage rows of a thread's context card, and each child's step line, PR chip and changes chip.
 - [Thread composer](thread-composer.md): a thread's composer: send, queue and Send now, Stop and Esc, drafts from orchestrator, the read-only model and the settled thread.
+- [Model menu](model-menu.md): the agents' tabs, the search and the keys, the levels and Default, and what a running thread's menu offers.
 - [Agent prompts](agent-prompts.md): the texts in `internal/prompts` that go into a thread's system prompt and the orchestrator tools' descriptions, and how to read what a thread really gets.
 - [Thread list](thread-list.md): the thread rows of the left sidebar, the open row and how a click on its title closes it, and the hover card.
 - [Sidebar bottom bar](sidebar-bottom-bar.md): the icon buttons under the thread list (Settings, Pull requests, Issues, Usage, News), the News dot for unseen items, and the More menu when they do not fit.

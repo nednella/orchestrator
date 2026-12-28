@@ -3,11 +3,11 @@ import { clickAt, newPage, normalizeUrl, pageRects, pageTitle, renderPage, typeT
 import type { PageModel } from './mockBrowser'
 import { mockChat } from './mockChat'
 import { branchFromTitle, freeBranch } from './branch'
-import { MOCK_AGENTS } from './mockAgents'
-import { effortsOf, supportsFast } from './model'
+import { MOCK_AGENTS, RESTARTS_FOR_FULL } from './mockAgents'
+import { agentNamed, agentOf, effortsOf, supportsFast } from './model'
 import { folderName } from './projectPath'
 import { PROJECT_COLORS, tileHue } from './projectTile'
-import type { Access, AuthLogin, AuthStatus, BrowserState, Changes, ChatImage, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, Digest, DigestItem, DigestSchedule, EventMap, Evidence, GitHubStatus, Issue, LightTheme, Ledger, LedgerRow, Limits, Memory, Note, BranchStatus, Place, PR, Project, Release, RepoPull, RepoPulls, Server, Thread, Settings, Snapshot, State, ThemeSetting, UpdateState, UsageRow, WorkRow } from './types'
+import type { Access, AuthLogin, AuthStatus, BrowserState, Changes, ChatImage, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, Digest, DigestItem, DigestSchedule, EventMap, Evidence, GitHubStatus, Issue, LightTheme, Ledger, LedgerRow, Limits, Memory, Note, BranchStatus, Place, PR, Project, Release, RepoPull, RepoPulls, Server, Thread, ThreadAgent, Settings, Snapshot, State, ThemeSetting, UpdateState, UsageRow, WorkRow } from './types'
 
 type Handler = (payload: never) => void
 
@@ -130,6 +130,8 @@ export function createMock(params: URLSearchParams) {
     whatsNew: params.get('whatsnew'),
     fullDataDir: params.has('fulldata'),
     noModel: params.has('nomodel'),
+    // agy=none is a Mac without Antigravity, agy=fails one whose Antigravity does not give its models.
+    agy: params.get('agy'),
     // nogithub is a gh that is not signed in.
     noGithub: params.has('nogithub'),
     // notoken is an app with no GitHub token: 1Password's prompt was refused at the start, and the second Retry gets one.
@@ -347,6 +349,12 @@ export function createMock(params: URLSearchParams) {
     }
   }
 
+  // runs is the agent of a thread that starts with the model.
+  function runs(model: string): ThreadAgent {
+    const { provider, providerLabel, capabilities } = agentOf(MOCK_AGENTS, model) ?? MOCK_AGENTS[0]
+    return { provider, providerLabel, capabilities }
+  }
+
   function usageFor(createdAt: number) {
     const tokens = 180_000 + (Math.floor(createdAt / 1000) % 7) * 410_000
     return { tokens, cost: tokens * 0.0000021 }
@@ -365,9 +373,7 @@ export function createMock(params: URLSearchParams) {
       id: `${owner.name}/${Math.random().toString(36).slice(2, 10)}`,
       n: nextN++,
       title,
-      provider: MOCK_AGENTS[0].provider,
-      providerLabel: MOCK_AGENTS[0].providerLabel,
-      capabilities: MOCK_AGENTS[0].capabilities,
+      ...runs(''),
       state: initial,
       detail: pick(details[initial]),
       lastEventAt,
@@ -547,7 +553,8 @@ export function createMock(params: URLSearchParams) {
     seed('#12 thread memory', 12, 'waiting', [['working', 30], ['waiting', 7]], data[1])
     seed('notes sync spike', 0, 'working', [['working', 11]], data[1])
     seed('Why does checkout call the cart API twice?', 0, 'waiting', [['working', 6], ['waiting', 2]], data[0], 'read')
-    seed('Where do we set the cache headers?', 0, 'idle', [['working', 30], ['idle', 24]], data[0], 'read')
+    const headers = seed('Where do we set the cache headers?', 0, 'idle', [['working', 30], ['idle', 24]], data[0], 'read')
+    Object.assign(headers, { ...runs('agy/gemini-neon'), model: 'agy/gemini-neon', effort: 'high' })
     // A thread that delegated three tasks: one child in its own project, one in another, one with a worktree of its
     // own and a PR. With childask, the first waits on a tool approval, and the app hears of it.
     const lead = threads.find((x) => x.title === 'checkout tests scratch')!
@@ -672,9 +679,10 @@ export function createMock(params: URLSearchParams) {
     const s = create(title, issue, 'idle', 0, Date.now(), current, access)
     if (where) Object.assign(s, where)
     s.action = action
-    if (model) s.model = model
+    // As for the real threads, a model of agy's with no level picked gets the one agy starts it at.
+    if (model) Object.assign(s, { model, ...runs(model), effort: agentOf(MOCK_AGENTS, model) === MOCK_AGENTS[0] ? s.effort : (effortsOf(agentOf(MOCK_AGENTS, model), model).at(-1)?.id ?? '') })
     if (effort) s.effort = effort
-    s.fast = fast && supportsFast(MOCK_AGENTS[0], s.model)
+    s.fast = fast && supportsFast(agentNamed(MOCK_AGENTS, s.provider), s.model)
     // As the Go side does, the thread is listed at once, starting, and its agent and first message come after.
     s.start = 'starting'
     s.state = 'working'
@@ -1492,8 +1500,8 @@ export function createMock(params: URLSearchParams) {
       emit('issues', { project: current.name, items: currentIssues() })
     },
     // SetAccess acts as the threads service does: a settled thread wakes with it, Read and Supervised change as Claude runs, and
-    // a change to or from Full starts the thread again. The thread's chat, not its row, says whether a turn is open: a
-    // thread waiting on a reply that asks has none.
+    // a change to or from Full starts the thread again when its agent needs that. The thread's chat, not its row, says whether
+    // a turn is open: a thread waiting on a reply that asks has none.
     SetAccess: async (id: string, access: Access) => {
       if (!access) throw 'Pick an access level'
       if (!['read', 'supervised', 'full'].includes(access)) throw `access must be read, supervised or full, not "${access}"`
@@ -1501,7 +1509,7 @@ export function createMock(params: URLSearchParams) {
       if (s.grant) throw 'An orchestrator stays Read'
       if (s.state !== 'settled' && chats.busy(id)) throw s.state === 'working' && s.subagents > 0 && !chats.turnRuns(id) ? 'Change access when the subagents end' : 'Change access when the turn ends'
       if (s.access === access) return
-      if (s.state !== 'settled' && (s.access === 'full' || access === 'full')) {
+      if (s.state !== 'settled' && (s.access === 'full' || access === 'full') && RESTARTS_FOR_FULL.includes(s.provider)) {
         chats.end(id, { restart: access })
         chats.start(id)
       } else if (s.state !== 'settled') chats.mode(id, modeOfAccess[access])
@@ -1509,7 +1517,7 @@ export function createMock(params: URLSearchParams) {
       publish()
     },
     // SetFast and SetEffort act as the threads service does: the thread's row shows the change, and a settled thread starts with
-    // it at its next wake. Claude refuses ultracode on a model that has none.
+    // it at its next wake.
     SetFast: async (id: string, on: boolean) => {
       const s = find(id)
       s.fast = on
@@ -1517,10 +1525,10 @@ export function createMock(params: URLSearchParams) {
     },
     SetEffort: async (id: string, effort: string) => {
       if (!effort) throw 'Pick an effort'
-      const efforts = MOCK_AGENTS[0].models[0].efforts.map((e) => e.id)
-      if (!efforts.includes(effort)) throw `claude takes an effort of ${efforts.join(', ')}, not "${effort}"`
       const s = find(id)
-      if (s.state !== 'settled' && !effortsOf(MOCK_AGENTS[0], s.model).some((e) => e.id === effort)) throw `ultracode is not available for this session (${s.model} does not support it)`
+      const efforts = effortsOf(agentNamed(MOCK_AGENTS, s.provider), s.model).map((e) => e.id)
+      if (efforts.length === 0) throw `${s.model} has no levels of effort, so it does not take "${effort}"`
+      if (!efforts.includes(effort)) throw `${s.model} takes an effort of ${efforts.join(', ')}, not "${effort}"`
       s.effort = effort
       publish()
     },
@@ -1835,10 +1843,16 @@ export function createMock(params: URLSearchParams) {
     DefaultModel: async (model: string) => {
       if (flags.noModel) return { model, effort: '' }
       const picked = model || 'opus'
+      if (agentOf(MOCK_AGENTS, picked) !== MOCK_AGENTS[0]) return { model: picked, effort: '' }
       return { model: picked, effort: picked === 'haiku' ? 'low' : 'high' }
     },
-    Agents: async () => MOCK_AGENTS,
-    Models: async (provider: string) => MOCK_AGENTS.find((a) => a.provider === provider)?.models ?? [],
+    Agents: async () => (flags.agy === 'none' ? MOCK_AGENTS.slice(0, 1) : MOCK_AGENTS),
+    Models: async (provider: string) => {
+      const agent = agentNamed(MOCK_AGENTS, provider)
+      if (!agent) throw `no agent "${provider}"`
+      if (provider === 'agy' && flags.agy === 'fails') throw `${agent.providerLabel} did not give its models`
+      return agent.models
+    },
     BrowserOpen: async (id: string, url: string) => {
       const s = find(id)
       openPage(s, url ? normalizeUrl(url) : 'https://docs.acme.test/')

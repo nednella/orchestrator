@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { useOrchestrator, useOrchestratorSelector } from '../OrchestratorContext'
 import { agentOf, effortsOf, optionsAfterModel, supportsFast } from '../model'
-import { effortPick, firstTab, listedModels } from '../modelMenu'
+import { effortPick, emptyList, firstTab, listedModels } from '../modelMenu'
 import type { ModelTab } from '../modelMenu'
 import type { Access, Agent, ModelChoice } from '../types'
 import { useFavoriteModels } from '../useFavoriteModels'
@@ -24,6 +24,8 @@ type ModelPickerProps = {
   effort: string
   fast: boolean
   defaults: ModelChoice
+  // Whether defaults are those of model yet: a new pick's come a moment after it.
+  defaultsRead: boolean
   access: Access
   accessOff: string
   grants?: boolean
@@ -35,18 +37,21 @@ type ModelPickerProps = {
 
 const FIXED = 'A running thread keeps the model it started with'
 
-export function ModelPicker({ agent, agentLabel, model, effort, fast, defaults, access, accessOff, grants, onModel, onEffort, onFast, onAccess }: ModelPickerProps) {
+export function ModelPicker({ agent, agentLabel, model, effort, fast, defaults, defaultsRead, access, accessOff, grants, onModel, onEffort, onFast, onAccess }: ModelPickerProps) {
   const { refreshAgents, report } = useOrchestrator('refreshAgents', 'report')
-  const agents = useOrchestratorSelector((a) => a.agents)
+  const all = useOrchestratorSelector((a) => a.agents)
+  const fixed = !onModel
+  // A running thread keeps its agent, so its menu has that one alone.
+  const agents = fixed ? all.filter((a) => a.provider === agent?.provider) : all
   const shownModel = model || defaults.model
   const [favorites, toggleFavorite] = useFavoriteModels()
   const [tab, setTab] = useState<ModelTab>(() => firstTab(agents, favorites, agent))
   const [query, setQuery] = useState('')
   const [highlight, setHighlight] = useState('')
+  const [toLevels, setToLevels] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const shownEffort = effort || defaults.effort
-  const fixed = !onModel
   const list = listedModels(agents, tab, query, favorites)
   const listed = (id: string) => list.some((m) => m.id === id)
   const highlighted = listed(highlight) ? highlight : listed(shownModel) ? shownModel : (list[0]?.id ?? '')
@@ -66,6 +71,12 @@ export function ModelPicker({ agent, agentLabel, model, effort, fast, defaults, 
   })
 
   const focus = (selector: string) => root.current?.querySelector<HTMLElement>(selector)?.focus()
+  // The checked level is the picked model's only once its defaults are read.
+  useEffect(() => {
+    if (!toLevels || !defaultsRead) return
+    setToLevels(false)
+    focus('[data-effort-level][aria-checked="true"]:not(:disabled)')
+  }, [toLevels, defaultsRead])
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
     const atEnd = e.currentTarget.selectionStart === query.length
@@ -75,21 +86,23 @@ export function ModelPicker({ agent, agentLabel, model, effort, fast, defaults, 
     } else if (e.key === 'ArrowRight' && atEnd) {
       e.preventDefault()
       if (!fixed && highlighted && highlighted !== shownModel) pickModel(highlighted)
-      focus('[data-effort-level][aria-checked="true"]:not(:disabled)')
+      setToLevels(true)
     }
   }
 
   return (
     <div ref={root} className="-m-1 flex w-[min(34rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-[0.75rem]">
       <div className="flex h-72 max-sm:h-auto max-sm:flex-col">
-        <ModelRail tab={tab} onTab={setTab} onSearch={() => search.current?.focus()} />
+        <ModelRail agents={agents} tab={tab} onTab={setTab} onSearch={() => search.current?.focus()} />
         <ModelChoices
           tab={tab}
           query={query}
           list={list}
+          empty={emptyList(agents, tab, query)}
           highlighted={highlighted}
           selected={shownModel}
           favorites={favorites}
+          namesAgent={agents.length > 1}
           off={fixed ? FIXED : ''}
           searchRef={search}
           onQuery={setQuery}
@@ -98,7 +111,18 @@ export function ModelPicker({ agent, agentLabel, model, effort, fast, defaults, 
           onStar={toggleFavorite}
           onKey={onSearchKey}
         />
-        <ModelReasoning agent={agent} model={shownModel} effort={shownEffort} defaultEffort={defaults.effort} disabled={!onEffort} onPick={(id) => onEffort?.(effortPick(id, defaults.effort))} onBack={() => search.current?.focus()} />
+        <ModelReasoning
+          agent={agent}
+          model={shownModel}
+          effort={shownEffort}
+          defaultEffort={defaults.effort}
+          offersDefault={defaults.effort === '' && (!fixed || effort === '')}
+          disabled={!onEffort}
+          onPick={(id) => {
+            if (id !== shownEffort) onEffort?.(effortPick(id, defaults.effort))
+          }}
+          onBack={() => search.current?.focus()}
+        />
       </div>
       <ModelFooter
         agentLabel={agentLabel}
