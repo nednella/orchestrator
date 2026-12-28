@@ -3,6 +3,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -111,9 +112,10 @@ type Chats struct {
 	stopped   bool
 }
 
-// New follows the threads t; it keeps each project's command list under dir, in the project's own folder.
-func New(t Threads, dir string, emit func(string, any)) *Chats {
-	return &Chats{threads: t, emit: emit, commands: newCommandLists(dir), since: time.Now().UnixMilli(), hostWait: hostStartWait, started: make(chan struct{}), followers: map[string]*follower{}, watched: map[string]bool{}, turnEnded: func(string, chatlog.Event) {}, rateLimited: func(string, chatlog.Event) {}}
+// New follows the threads t; it keeps each project's command lists under dir, in the project's own folder. defaultAgent
+// names the agent whose list a file from before they were kept per agent holds.
+func New(t Threads, dir, defaultAgent string, emit func(string, any)) *Chats {
+	return &Chats{threads: t, emit: emit, commands: newCommandLists(dir, defaultAgent), since: time.Now().UnixMilli(), hostWait: hostStartWait, started: make(chan struct{}), followers: map[string]*follower{}, watched: map[string]bool{}, turnEnded: func(string, chatlog.Event) {}, rateLimited: func(string, chatlog.Event) {}}
 }
 
 // OnTurnEnd has fn hear of each turn_end a follower takes, after Threads.Observe and before an AwaitTurn does: the
@@ -430,8 +432,8 @@ func (f *follower) run(ctx context.Context) {
 		case chatlog.KindCommands:
 			commands = &e
 		case chatlog.KindStart:
-			// An exit before the run's start was an earlier run's.
-			exit = nil
+			// An exit or a list of commands before the run's start was an earlier run's.
+			exit, commands = nil, nil
 			mode.started, mode.text = true, ""
 			if e.Text != "" && e.At >= f.chats.since {
 				f.chats.threads.FlagRefused(e.Provider, e.Text)
@@ -460,7 +462,7 @@ func (f *follower) run(ctx context.Context) {
 	// A follower starts for a thread that runs: at the app's start, or once it woke.
 	f.chats.threads.NextTurn(f.chat.ID)
 	if commands != nil {
-		f.chats.commands.keep(f.chat.Project, *commands)
+		f.keepCommands(*commands)
 	}
 	if turnEnd != nil {
 		f.chats.turnEnded(f.chat.ID, *turnEnd)
@@ -537,7 +539,7 @@ func (f *follower) take(e chatlog.Event) {
 	case chatlog.KindMode:
 		f.chats.threads.AccessChanged(f.chat.ID, mode, approved)
 	case chatlog.KindCommands:
-		f.chats.commands.keep(f.chat.Project, e)
+		f.keepCommands(e)
 	case chatlog.KindStart:
 		if e.Text != "" {
 			f.chats.threads.FlagRefused(e.Provider, e.Text)
@@ -569,6 +571,12 @@ func (f *follower) replay(logged []chatlog.Event) {
 	if len(evs) > 0 {
 		f.chats.threads.Observe(f.chat.ID, evs...)
 	}
+}
+
+// keepCommands files the commands under the agent of the run that reported them; a log from before orchestrator kept an
+// agent names none.
+func (f *follower) keepCommands(e chatlog.Event) {
+	f.chats.commands.keep(f.chat.Project, cmp.Or(f.state.provider, f.chat.Agent.Provider), e)
 }
 
 // observe hands the threads the change of state that e makes, if it makes one.

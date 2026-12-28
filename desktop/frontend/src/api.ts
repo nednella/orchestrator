@@ -93,7 +93,7 @@ type Backend = {
   ProjectFileTree(project: string): Promise<FileListing>
   ChatFileDir(id: string, dir: string): Promise<FileListing>
   ProjectFileDir(project: string, dir: string): Promise<FileListing>
-  ProjectCommands(project: string): Promise<Command[]>
+  ProjectCommands(project: string, provider: string): Promise<Command[]>
   Cleanup(id: string, force: boolean): Promise<void>
   Cleanups(): Promise<Cleanup[]>
   Memory(): Promise<Memory>
@@ -300,7 +300,7 @@ export const api = {
   rewindTo: (id: string, message: string, files: boolean) => backend.RewindTo(id, message, files),
   rewindOff: (id: string) => backend.RewindOff(id),
   projectFiles: (project: string, query: string) => backend.ProjectFiles(project, query),
-  projectCommands: (project: string) => backend.ProjectCommands(project),
+  projectCommands: (project: string, provider: string) => backend.ProjectCommands(project, provider),
   // The Go side reads only a regular file inside the folder, symlinks resolved: the first 1 MB of text, an image of at most 8 MB.
   chatReadFile: (id: string, path: string) => backend.ChatReadFile(id, path),
   // A question's preview image: a file of the thread's folder, or in its temp folder or chat images, and nowhere else.

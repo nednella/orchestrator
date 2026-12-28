@@ -118,7 +118,7 @@ func TestFollowerResubscribesAfterTheStreamDrops(t *testing.T) {
 
 	rec := &apptest.Recorder{}
 	thread := oneThread{threads.Chat{ID: "main/abcdefgh", Project: "main", Log: filepath.Join(dir, "chat.jsonl"), Socket: socket, Live: true}}
-	chats := chat.New(thread, t.TempDir(), rec.Emit)
+	chats := chat.New(thread, t.TempDir(), "claude", rec.Emit)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	chats.Start(ctx)
@@ -207,7 +207,7 @@ func TestAWatchBeforeTheStartMissesNothing(t *testing.T) {
 
 	rec := &apptest.Recorder{}
 	thread := oneThread{threads.Chat{ID: "main/abcdefgh", Project: "main", Log: logPath, Socket: socket, Live: true}}
-	chats := chat.New(thread, t.TempDir(), rec.Emit)
+	chats := chat.New(thread, t.TempDir(), "claude", rec.Emit)
 	svc := chat.NewService(chats, nil, noProject, context.Background)
 	read := make(chan []chatlog.Event)
 	go func() {
@@ -243,7 +243,7 @@ func TestAHostThatCannotBeReachedIsNamedPlainly(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	thread := oneThread{threads.Chat{ID: "main/abcdefgh", Project: "main", Log: filepath.Join(dir, "chat.jsonl"), Socket: filepath.Join(dir, "gone.sock"), Live: true}}
-	svc := chat.NewService(chat.New(thread, t.TempDir(), (&apptest.Recorder{}).Emit), nil, noProject, context.Background)
+	svc := chat.NewService(chat.New(thread, t.TempDir(), "claude", (&apptest.Recorder{}).Emit), nil, noProject, context.Background)
 	if err, want := svc.ChatInterrupt(thread.chat.ID), "Thread main/abcdefgh did not take the interrupt"; err == nil || err.Error() != want {
 		t.Errorf("ChatInterrupt = %v, want %q", err, want)
 	}
@@ -267,7 +267,7 @@ func TestAKilledRunsApprovalDoesNotWaitOnceTheNextRunStarts(t *testing.T) {
 	}
 	chatLog.Close()
 	thread := oneThread{threads.Chat{ID: "main/abcdefgh", Project: "main", Log: logPath, Socket: filepath.Join(t.TempDir(), "gone.sock"), Live: true}}
-	svc := chat.NewService(chat.New(thread, t.TempDir(), (&apptest.Recorder{}).Emit), nil, noProject, context.Background)
+	svc := chat.NewService(chat.New(thread, t.TempDir(), "claude", (&apptest.Recorder{}).Emit), nil, noProject, context.Background)
 	if got := svc.ChatPending(); len(got) != 0 {
 		t.Errorf("ChatPending = %+v, want nothing: the run that asked was killed", got)
 	}
@@ -291,7 +291,7 @@ func TestPendingIsRightBeforeTheFollowerReadsTheLog(t *testing.T) {
 	}
 	chatLog.Close()
 	thread := oneThread{threads.Chat{ID: "main/abcdefgh", Project: "main", Log: logPath, Socket: filepath.Join(t.TempDir(), "gone.sock"), Live: true}}
-	svc := chat.NewService(chat.New(thread, t.TempDir(), (&apptest.Recorder{}).Emit), nil, noProject, context.Background)
+	svc := chat.NewService(chat.New(thread, t.TempDir(), "claude", (&apptest.Recorder{}).Emit), nil, noProject, context.Background)
 	want := []chat.Pending{{ID: thread.chat.ID, Request: "req-2", Tool: "Bash", Summary: "make test", Kind: "tool", Input: json.RawMessage(`{"command":"make test"}`)}}
 	if got := svc.ChatPending(); !slices.EqualFunc(got, want, samePending) {
 		t.Errorf("ChatPending before any follower = %+v, want %+v", got, want)
@@ -316,7 +316,7 @@ func TestASubagentClaudesListLeavesOutDoesNotWaitBeforeTheFollowerReadsTheLog(t 
 	}
 	chatLog.Close()
 	thread := oneThread{threads.Chat{ID: "main/abcdefgh", Project: "main", Log: logPath, Socket: filepath.Join(t.TempDir(), "gone.sock"), Live: true}}
-	svc := chat.NewService(chat.New(thread, t.TempDir(), (&apptest.Recorder{}).Emit), nil, noProject, context.Background)
+	svc := chat.NewService(chat.New(thread, t.TempDir(), "claude", (&apptest.Recorder{}).Emit), nil, noProject, context.Background)
 	if got := svc.ChatPending(); len(got) != 0 {
 		t.Errorf("ChatPending = %+v, want nothing: Claude's list left the subagent that asked out", got)
 	}
@@ -350,7 +350,7 @@ func TestAnOldHostSendsTheTextAndSaysSo(t *testing.T) {
 	}()
 
 	thread := oneThread{threads.Chat{ID: "main/abcdefgh", Project: "main", Log: filepath.Join(dir, "chat.jsonl"), Socket: socket, Media: filepath.Join(dir, "media"), Live: true}}
-	svc := chat.NewService(chat.New(thread, t.TempDir(), (&apptest.Recorder{}).Emit), nil, noProject, context.Background)
+	svc := chat.NewService(chat.New(thread, t.TempDir(), "claude", (&apptest.Recorder{}).Emit), nil, noProject, context.Background)
 	sent, err := svc.ChatSend(thread.chat.ID, "see", []media.Image{{Base64: dot, Mime: "image/png"}}, nil)
 	if want := "Your text was sent, but this thread's host is too old for images. Restart the thread to send images."; err != nil || sent.Notice != want {
 		t.Errorf("ChatSend = %+v, %v; want the notice %q", sent, err, want)
@@ -387,9 +387,14 @@ func serveEvents(t *testing.T, ln net.Listener, events []chatlog.Event) {
 	}
 }
 
-// keptCommands follows a thread of the project main whose log holds a commands list reported at 1000 and whose host
-// then streams more, and says what ProjectCommands gives for main.
-func keptCommands(t *testing.T, more ...chatlog.Event) func() []chat.Command {
+// commandsAt is the event of an agent that lists one command.
+func commandsAt(at int64, name string) chatlog.Event {
+	return chatlog.Event{At: at, Kind: chatlog.KindCommands, Input: json.RawMessage(`[{"name":"` + name + `"}]`)}
+}
+
+// keptCommands follows a thread of the project main that is claude's, whose log holds logged and whose host then streams
+// more, and says what ProjectCommands gives for main and an agent.
+func keptCommands(t *testing.T, logged []chatlog.Event, more ...chatlog.Event) func(provider string) []chat.Command {
 	dir, err := os.MkdirTemp("", "orc")
 	if err != nil {
 		t.Fatal(err)
@@ -400,25 +405,27 @@ func keptCommands(t *testing.T, more ...chatlog.Event) func() []chat.Command {
 	if err != nil {
 		t.Fatal(err)
 	}
-	logged, err := chatLog.Append(chatlog.Event{At: 1000, Kind: chatlog.KindCommands, Input: json.RawMessage(`[{"name":"review","description":"Review","argumentHint":"<pr>","builtin":true,"aliases":["pr"]}]`)})
-	chatLog.Close()
-	if err != nil {
-		t.Fatal(err)
+	var stream []chatlog.Event
+	for _, e := range logged {
+		if e, err = chatLog.Append(e); err != nil {
+			t.Fatal(err)
+		}
+		stream = append(stream, e)
 	}
+	chatLog.Close()
 	ln, err := net.Listen("unix", socket)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	stream := []chatlog.Event{logged}
-	for i, e := range more {
-		e.Seq = logged.Seq + int64(i) + 1
+	for _, e := range more {
+		e.Seq = int64(len(stream)) + 1
 		stream = append(stream, e)
 	}
 	go serveEvents(t, ln, stream)
 
-	thread := oneThread{threads.Chat{ID: "main/abcdefgh", Project: "main", Log: logPath, Socket: socket, Live: true}}
-	chats := chat.New(thread, t.TempDir(), (&apptest.Recorder{}).Emit)
+	thread := oneThread{threads.Chat{ID: "main/abcdefgh", Project: "main", Log: logPath, Socket: socket, Agent: threads.Agent{Provider: "claude"}, Live: true}}
+	chats := chat.New(thread, t.TempDir(), "claude", (&apptest.Recorder{}).Emit)
 	svc := chat.NewService(chats, nil, func(key string) string {
 		if key == "main" {
 			return dir
@@ -428,8 +435,8 @@ func keptCommands(t *testing.T, more ...chatlog.Event) func() []chat.Command {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	chats.Start(ctx)
-	return func() []chat.Command {
-		got, err := svc.ProjectCommands("main")
+	return func(provider string) []chat.Command {
+		got, err := svc.ProjectCommands("main", provider)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -439,16 +446,38 @@ func keptCommands(t *testing.T, more ...chatlog.Event) func() []chat.Command {
 
 func TestALoggedCommandListIsKeptForItsProject(t *testing.T) {
 	t.Parallel()
-	commands := keptCommands(t)
+	commands := keptCommands(t, []chatlog.Event{{At: 1000, Kind: chatlog.KindCommands, Input: json.RawMessage(`[{"name":"review","description":"Review","argumentHint":"<pr>","builtin":true,"aliases":["pr"]}]`)}})
 	want := []chat.Command{{Name: "review", Description: "Review", ArgumentHint: "<pr>", Builtin: true, Aliases: []string{"pr"}}}
-	apptest.Eventually(t, "the logged list kept", func() bool { return reflect.DeepEqual(commands(), want) })
+	apptest.Eventually(t, "the logged list kept", func() bool { return reflect.DeepEqual(commands("claude"), want) })
 }
 
 func TestALiveCommandListReplacesTheKeptOne(t *testing.T) {
 	t.Parallel()
-	commands := keptCommands(t, chatlog.Event{At: 2000, Kind: chatlog.KindCommands, Input: json.RawMessage(`[{"name":"compact","description":"Compact"}]`)})
-	want := []chat.Command{{Name: "compact", Description: "Compact"}}
-	apptest.Eventually(t, "the live list kept", func() bool { return reflect.DeepEqual(commands(), want) })
+	commands := keptCommands(t, []chatlog.Event{commandsAt(1000, "review")}, commandsAt(2000, "compact"))
+	apptest.Eventually(t, "the live list kept", func() bool { return reflect.DeepEqual(commands("claude"), []chat.Command{{Name: "compact"}}) })
+}
+
+func TestACommandListIsKeptForTheAgentOfItsRun(t *testing.T) {
+	t.Parallel()
+	start := func(provider string) chatlog.Event {
+		return chatlog.Event{At: 1, Kind: chatlog.KindStart, Provider: provider}
+	}
+	t.Run("logged", func(t *testing.T) {
+		t.Parallel()
+		commands := keptCommands(t, []chatlog.Event{start("claude"), start("other"), commandsAt(1000, "theirs")})
+		apptest.Eventually(t, "the other agent's list kept", func() bool { return len(commands("other")) == 1 })
+		if got := commands("claude"); len(got) > 0 {
+			t.Errorf("claude has the other agent's commands: %+v", got)
+		}
+	})
+	t.Run("live, after an earlier run of another agent", func(t *testing.T) {
+		t.Parallel()
+		commands := keptCommands(t, []chatlog.Event{start("other"), commandsAt(1000, "theirs"), start("claude")}, start("other"), commandsAt(2000, "live"))
+		apptest.Eventually(t, "the live list kept", func() bool { return reflect.DeepEqual(commands("other"), []chat.Command{{Name: "live"}}) })
+		if got := commands("claude"); len(got) > 0 {
+			t.Errorf("claude has the other agent's commands: %+v", got)
+		}
+	})
 }
 
 // pushed answers the follower's subscribe as a host that streams each event sent on events.
@@ -525,7 +554,7 @@ func awaitable(t *testing.T, logged ...chatlog.Event) (*chat.Chats, switchedThre
 	live := &atomic.Bool{}
 	live.Store(true)
 	thread := switchedThread{oneThread{threads.Chat{ID: "main/abcdefgh", Project: "main", Log: logPath, Socket: socket, Live: true}}, live}
-	chats := chat.New(thread, t.TempDir(), (&apptest.Recorder{}).Emit)
+	chats := chat.New(thread, t.TempDir(), "claude", (&apptest.Recorder{}).Emit)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	chats.Start(ctx)
@@ -678,7 +707,7 @@ func TestALoggedSettleEndsTheTurnOnlyForItsOwnRun(t *testing.T) {
 			go pushed(t, ln, events)
 
 			thread := oneThread{threads.Chat{ID: "main/abcdefgh", Project: "main", Log: logPath, Socket: socket, Live: true}}
-			chats := chat.New(thread, t.TempDir(), (&apptest.Recorder{}).Emit)
+			chats := chat.New(thread, t.TempDir(), "claude", (&apptest.Recorder{}).Emit)
 			heard := make(chan chatlog.Event, 4)
 			chats.OnTurnEnd(func(_ string, e chatlog.Event) {
 				if e.Kind == chatlog.KindExit {
@@ -715,7 +744,7 @@ func TestRateLimitEventsAreHandedOn(t *testing.T) {
 	go pushed(t, ln, events)
 
 	thread := oneThread{threads.Chat{ID: "main/abcdefgh", Project: "main", Log: logPath, Socket: socket, Live: true}}
-	chats := chat.New(thread, t.TempDir(), (&apptest.Recorder{}).Emit)
+	chats := chat.New(thread, t.TempDir(), "claude", (&apptest.Recorder{}).Emit)
 	type heard struct {
 		provider string
 		e        chatlog.Event
@@ -754,7 +783,7 @@ func TestGoneTellsThatAThreadWithNoFollowerWaitsOnNothing(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
 	var got []chat.PendingUpdate
-	c := chat.New(oneThread{}, t.TempDir(), func(name string, payload any) {
+	c := chat.New(oneThread{}, t.TempDir(), "claude", func(name string, payload any) {
 		if u, ok := payload.(chat.PendingUpdate); ok && name == "chat:pending" {
 			mu.Lock()
 			got = append(got, u)

@@ -8,6 +8,7 @@ import type { Command } from '../chatTimeline'
 import { EMPTY_DRAFT } from '../composerMarkdown'
 import { doubledSpace, pickCursor, pickListKey } from '../composerPick'
 import type { ComposerDraft } from '../composerMarkdown'
+import { agentOf } from '../model'
 import type { ComposerMode } from '../OrchestratorContext'
 import { homeComposer } from '../pendingImagesStore'
 import type { Issue } from '../types'
@@ -38,7 +39,7 @@ const MODES: { value: ComposerMode; label: string; icon: ReactNode }[] = [
 const matches = (issue: Issue, query: string) => (/^\d+$/.test(query) ? String(issue.number).startsWith(query) : issue.title.toLowerCase().includes(query))
 
 export function HomeComposer() {
-  const a = useOrchestrator('project', 'issues', 'composerDraft', 'setComposerDraft', 'composerMode', 'setComposerMode', 'composerAccess', 'setComposerAccess', 'newThread', 'newOrchestrator', 'startIssue', 'addNote', 'report')
+  const a = useOrchestrator('project', 'agents', 'issues', 'composerDraft', 'setComposerDraft', 'composerMode', 'setComposerMode', 'composerAccess', 'setComposerAccess', 'newThread', 'newOrchestrator', 'startIssue', 'addNote', 'report')
   const { text } = a.composerDraft
   const input = useRef<ComposerInput>(null)
   const [caret, setCaret] = useState({ before: '', after: '' })
@@ -48,12 +49,14 @@ export function HomeComposer() {
   const [model, setModel] = useState('')
   const [effort, setEffort] = useState('')
   const [fast, setFast] = useState(false)
-  const [commands, setCommands] = useState<{ project: string; list: Command[] } | null>(null)
+  const [commands, setCommands] = useState<{ project: string; provider: string; list: Command[] } | null>(null)
   const sending = useRef(false)
   const projectKey = a.project?.key ?? ''
   const pending = usePendingImages(homeComposer(projectKey))
-  // null while this project's list loads, so a switch never shows the last project's commands.
-  const projectCommands = commands?.project === projectKey ? commands.list : null
+  const agent = agentOf(a.agents, model)
+  const provider = agent?.provider ?? ''
+  // null while this list loads, so a switch never shows the last project's or agent's commands.
+  const projectCommands = commands?.project === projectKey && commands.provider === provider ? commands.list : null
 
   const focusInput = useCallback(() => input.current?.focus(), [])
   useFocusRequest('composer', focusInput)
@@ -73,7 +76,7 @@ export function HomeComposer() {
     caret,
     off: note || dismissed || token !== null,
     commands: projectCommands ?? [],
-    noCommands: projectCommands ? 'Commands show once a thread has run in this project.' : 'Listing the commands',
+    noCommands: projectCommands ? `Commands show once a thread on ${agent?.providerLabel} has run in this project.` : 'Listing the commands',
     listFiles,
     onPicked: () => setCursor(-1),
   })
@@ -95,13 +98,13 @@ export function HomeComposer() {
     if (!typingCommand || !projectKey) return
     let current = true
     a.report(async () => {
-      const list = await api.projectCommands(projectKey)
-      if (current) setCommands({ project: projectKey, list })
+      const list = await api.projectCommands(projectKey, provider)
+      if (current) setCommands({ project: projectKey, provider, list })
     })
     return () => {
       current = false
     }
-  }, [typingCommand, projectKey, a.report])
+  }, [typingCommand, projectKey, provider, a.report])
 
   const edit = (draft: ComposerDraft) => {
     a.setComposerDraft(draft)

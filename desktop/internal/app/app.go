@@ -110,7 +110,7 @@ func New(c Config, h Host, runner run.Runner, claude run.EnvRunner) *App {
 		Current: c.Project, Emit: h.Emit, Run: runner, Activity: events, CloseTerminal: terms.Close, Evidence: proofs, Browsers: browsers,
 		GitHub: hub, Awake: stayAwake, KeepAwake: c.Registry.KeepsAwake, EditorApp: c.Registry.EditorApp, ThreadPlace: c.Registry.ThreadPlace,
 	})
-	chats := chat.New(sess, c.LocalDir, h.Emit)
+	chats := chat.New(sess, c.LocalDir, c.Agents.Default().Name(), h.Emit)
 	a.limits = limits.New(sess, host.Usage, limits.Exec(c.Env), filepath.Join(c.StateDir, "usage-probe"), h.Emit)
 	chats.OnRateLimit(a.limits.Seen)
 	iss := issues.New(runner, sess, c.Agents, h.Emit)

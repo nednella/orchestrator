@@ -26,7 +26,7 @@ func TestFileTreeListsWhatGitKnowsAndWhatItIgnores(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, "src", "old.go")); err != nil {
 		t.Fatal(err)
 	}
-	svc := NewService(New(folderThread(dir), t.TempDir(), func(string, any) {}), run.Exec, func(key string) string {
+	svc := NewService(New(folderThread(dir), t.TempDir(), "claude", func(string, any) {}), run.Exec, func(key string) string {
 		if key == "demo" {
 			return dir
 		}
@@ -78,7 +78,7 @@ func TestFileTreeStopsAtTheCap(t *testing.T) {
 		}
 		return nil, nil
 	}
-	svc := NewService(New(folderThread(t.TempDir()), t.TempDir(), func(string, any) {}), many, noProject, context.Background)
+	svc := NewService(New(folderThread(t.TempDir()), t.TempDir(), "claude", func(string, any) {}), many, noProject, context.Background)
 	got, err := svc.ChatFileTree("main/abcdefgh")
 	if err != nil || !got.Truncated || len(got.Entries) != maxTreeEntries {
 		t.Errorf("ChatFileTree = %d entries, truncated %v, %v; want %d, cut short", len(got.Entries), got.Truncated, err, maxTreeEntries)
