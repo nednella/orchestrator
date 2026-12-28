@@ -39,7 +39,7 @@ func (s *Threads) StartSideChat(parent string) (Thread, error) {
 	in, found := s.infoOf(parent)
 	conversation := s.conversationOf(parent)
 	proj, known := s.projectOf(in)
-	deleting, waking, deleted := s.deleting[parent], s.waking[parent], s.deleted[parent]
+	deleting, waking, deleted := s.deleting[parent], s.waking[parent] != nil, s.deleted[parent]
 	s.mu.Unlock()
 	switch {
 	case !found || deleted:

@@ -358,7 +358,7 @@ func TestSweptCleanupStopsForADeleteOrAWake(t *testing.T) {
 	}{
 		{"nothing else runs", func(*Threads, string) {}, ""},
 		{"a delete runs", func(s *Threads, id string) { s.deleting[id] = true }, "Thread 3 is being deleted"},
-		{"a wake runs", func(s *Threads, id string) { s.waking[id] = true }, "Thread 3 is waking; clean it up once it runs"},
+		{"a wake runs", func(s *Threads, id string) { s.waking[id] = make(chan struct{}) }, "Thread 3 is waking; clean it up once it runs"},
 		{"the thread runs again", func(s *Threads, id string) {
 			s.info = append(s.info, s.ended[id].info) // a wake that ended after the sweep read the thread as asleep
 		}, "Thread 3 runs again"},
@@ -399,7 +399,7 @@ func TestWakeIsRefusedWhileACleanupRuns(t *testing.T) {
 	if err := s.startAgain(name, ""); err == nil || err.Error() != "Thread 3 is being cleaned up; wake it when that ends" {
 		t.Errorf("wake = %v, want it refused while the clean-up runs", err)
 	}
-	if s.waking[id] {
+	if s.waking[id] != nil {
 		t.Error("the refused wake left its mark, so no clean-up could start")
 	}
 }
