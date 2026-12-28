@@ -2,8 +2,6 @@ package agy
 
 import (
 	"encoding/json"
-	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/nednella/orchestrator/internal/chat"
@@ -31,13 +29,25 @@ type update struct {
 
 func (c *connection) update(params json.RawMessage) {
 	var p struct {
-		Update update `json:"update"`
+		Session string `json:"sessionId"`
+		Update  update `json:"update"`
 	}
 	if err := json.Unmarshal(params, &p); err != nil {
 		c.logf("agy sent an update that cannot be read: %v", err)
 		return
 	}
-	switch u := p.Update; u.Kind {
+	u := p.Update
+	switch {
+	case u.Kind == "available_commands_update":
+		c.tellCommands(u)
+		return
+	case c.replay != nil && p.Session == c.replay.session:
+		c.replay.see(u)
+		return
+	case p.Session != c.session.id:
+		return
+	}
+	switch u.Kind {
 	case "agent_message_chunk":
 		c.chunk(chat.KindMessage, u)
 	case "agent_thought_chunk":
@@ -50,9 +60,6 @@ func (c *connection) update(params json.RawMessage) {
 		}
 		c.closeText()
 		c.rest(true)
-		return
-	case "available_commands_update":
-		c.tellCommands(u)
 		return
 	default:
 		return
@@ -87,7 +94,7 @@ func (c *connection) used(u turnUsage) {
 		return
 	}
 	c.spent = total
-	c.host.Event(chat.Event{Kind: chat.KindUsage, Model: modelPrefix + c.model, Input: encode(call)})
+	c.host.Event(chat.Event{Kind: chat.KindUsage, Model: modelPrefix + c.session.model, Input: encode(call)})
 }
 
 // text is a block of a reply or of thinking that agy still writes. It is shown once it holds more than white space.
@@ -98,16 +105,21 @@ type text struct {
 	shown bool
 }
 
-func (c *connection) chunk(kind chat.Kind, u update) {
+// piece is the text of an update that brings some.
+func (u update) piece() string {
 	var content struct {
 		Text string `json:"text"`
 	}
 	_ = json.Unmarshal(u.Content, &content)
+	return content.Text
+}
+
+func (c *connection) chunk(kind chat.Kind, u update) {
 	if c.text == nil || c.text.kind != kind || c.text.id != u.MessageID {
 		c.closeText()
 		c.text = &text{kind: kind, id: u.MessageID}
 	}
-	t, piece := c.text, content.Text
+	t, piece := c.text, u.piece()
 	t.body.WriteString(piece)
 	if !t.shown {
 		piece = strings.TrimLeft(t.body.String(), "\n")
@@ -131,20 +143,10 @@ func (c *connection) closeText() {
 		return
 	}
 	e := chat.Event{Kind: t.kind, ID: t.id, Text: strings.Trim(t.body.String(), "\n")}
-	if t.kind == chat.KindMessage {
-		e.UUID = stepUUID(t.id)
+	if t.kind == chat.KindMessage && t.id != c.split {
+		e.UUID = messageUUID(c.session.id, t.id)
 	}
 	c.emit(e)
-}
-
-// stepUUID is the uuid of agy's message step-<n>: its last 12 digits are n in hexadecimal. It is "" for any other id.
-func stepUUID(id string) string {
-	step, ok := strings.CutPrefix(id, "step-")
-	n, err := strconv.ParseUint(step, 10, 48)
-	if !ok || err != nil {
-		return ""
-	}
-	return fmt.Sprintf("00000000-0000-4000-8000-%012x", n)
 }
 
 // tellCommands tells of agy's slash commands, which it lists again unchanged.

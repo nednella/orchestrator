@@ -2892,7 +2892,33 @@ func (s *Threads) createIn(proj project.Project, title, text string, issue int, 
 	if o.Later {
 		return s.startLater(st)
 	}
-	return s.startNow(st)
+	view, err := s.startNow(st)
+	if err != nil || fork.at == "" {
+		return view, err
+	}
+	if err := s.forkOpens(st); err != nil {
+		return Thread{}, err
+	}
+	return view, nil
+}
+
+// forkOpens waits until the agent of a new fork has the forked conversation, when it opens that before it takes
+// anything. A fork whose agent does not open it goes: its chat would show what no conversation of the agent's holds.
+func (s *Threads) forkOpens(st *starting) error {
+	p, err := s.agents.Named(st.provider)
+	if err != nil || !p.Capabilities().SessionFirst {
+		return err
+	}
+	err = s.awaitSession(st.app, p.Label(), st.name, st.before)
+	if err == nil || st.app.Err() != nil {
+		return err
+	}
+	s.stopRun(st.app, st.name)
+	s.Refresh()
+	if left := s.DeleteAndWait(st.name.String(), false); left != nil {
+		log.Printf("orchestrator: deleting the fork %s that did not open: %v", st.name, left)
+	}
+	return err
 }
 
 // DefaultModel is the model and effort a new thread in the current project gets from the agent's own settings
@@ -2955,11 +2981,14 @@ func (s *Threads) Fork(id, at string) (Thread, error) {
 	}
 	cut, compacted := -1, -1
 	for i, e := range events {
-		if e.UUID == at {
+		switch {
+		case e.UUID == at:
 			cut = i
-		}
-		if e.Kind == chat.KindCompact {
+		case e.Kind == chat.KindCompact:
 			compacted = i
+		case e.Kind == chat.KindRewind && slices.IndexFunc(events, func(u chat.Event) bool { return u.Kind == chat.KindUser && u.ID == e.ID }) < cut:
+			// The rewind took the message back, and an agent whose steps began again would find another one in its place.
+			cut = -1
 		}
 	}
 	if at == "" || cut < 0 {
@@ -2974,14 +3003,45 @@ func (s *Threads) Fork(id, at string) (Thread, error) {
 	}
 	issue, _ := strconv.Atoi(in.Issue)
 	title, model := cmp.Or(in.Title, defaultTitle)+" (fork)", modelOf(in)
-	fork := forkStart{of: id, title: cmp.Or(in.Title, defaultTitle), conversation: conversation, at: at, events: events[:cut+1]}
+	fork := forkStart{of: id, title: cmp.Or(in.Title, defaultTitle), conversation: conversation, at: at, events: forkedEvents(p, events, cut)}
 	return s.createIn(proj, title, "", issue, "", s.handoverOf(id), "", fork, StartOptions{Provider: p.Name(), Model: model, Access: in.Access, Grant: in.Grant, Place: InProject, dir: in.Path})
+}
+
+// forkedEvents are the source's events that the chat of a fork at its reply events[cut] starts with: those up to the
+// reply, and for an agent that keeps whole turns also what it did after the reply and before the next message. The
+// result of a tool may come after a message that did not wait for it. What the agent does after a denial, a subagent's
+// too, may answer the reason, which is a message for it and which the log does not hold.
+func forkedEvents(p agent.Provider, events []chat.Event, cut int) []chat.Event {
+	kept := slices.Clone(events[:cut+1])
+	if !p.Capabilities().WholeTurns {
+		return kept
+	}
+	holds := func(call string) bool {
+		return slices.ContainsFunc(kept, func(e chat.Event) bool { return e.Kind == chat.KindToolUse && e.ID == call && e.Agent == "" })
+	}
+	denied, over := false, false
+	for _, e := range events[cut+1:] {
+		own := e.Agent == ""
+		switch {
+		case e.Kind == chat.KindTurnEnd || e.Kind == chat.KindExit:
+			return kept
+		case e.Kind == chat.KindUser, own && e.Kind == chat.KindMessage, own && denied && e.Kind == chat.KindToolUse:
+			over = true
+		case e.Kind == chat.KindAnswer && e.Text == "deny":
+			denied = true
+		}
+		if !over || e.Kind == chat.KindToolResult && holds(e.Parent) {
+			kept = append(kept, e)
+		}
+	}
+	return kept
 }
 
 // copyChat writes the fork's chat log before the fork's host opens it: the source's events, with the turn they stop in
 // ended at the last of them, and copies the images they show into the fork's folder. Drafts are left out, and so are
 // queued messages and those not sent, which only the source's host held: a message Claude took in is logged again as
-// a user event. The source's run starts are left out too: the fork's host logs its own. restore removes what it wrote, for a fork that did not start.
+// a user event. The source's run starts are left out too, since the fork's host logs its own, and the tokens its model
+// calls used, which the source's row counts. restore removes what it wrote, for a fork that did not start.
 func (s *Threads) copyChat(fork forkStart, to thread.Name) (restore func(), err error) {
 	from, err := thread.ParseName(fork.of)
 	if err != nil {
@@ -3011,7 +3071,7 @@ func (s *Threads) copyChat(fork forkStart, to thread.Name) (restore func(), err 
 func (s *Threads) copyEvents(chatLog *chat.Log, events []chat.Event, from, to thread.Name) error {
 	for _, e := range events {
 		switch e.Kind {
-		case chat.KindDraft, chat.KindQueued, chat.KindUnsent, chat.KindStart:
+		case chat.KindDraft, chat.KindQueued, chat.KindUnsent, chat.KindStart, chat.KindUsage:
 			continue
 		}
 		for _, file := range e.Files {
@@ -4304,13 +4364,12 @@ func (s *Threads) SetAccess(id string, access thread.Access) error {
 	}
 	s.mu.Lock()
 	in, _ := s.infoOf(id)
-	_, live := s.liveInfo(id)
 	s.mu.Unlock()
 	if in.Grant != "" {
 		return errOrchestratorAccess
 	}
-	if live && access != in.Access {
-		if err := s.sessionOpens(in); err != nil {
+	if access != in.Access {
+		if err := s.SessionOpens(id); err != nil {
 			return err
 		}
 	}
@@ -4323,15 +4382,21 @@ func (s *Threads) SetAccess(id string, access thread.Access) error {
 	return err
 }
 
-// sessionOpens waits until a live thread's agent has its session when it opens that before it takes anything, since its
-// host answers no change of access until then.
-func (s *Threads) sessionOpens(in term.Info) error {
+// SessionOpens waits until a live thread's agent has its session when it opens that before it takes anything, since its
+// host answers no change of access and no rewind until then.
+func (s *Threads) SessionOpens(id string) error {
+	s.mu.Lock()
+	in, live := s.liveInfo(id)
+	s.mu.Unlock()
+	if !live {
+		return nil
+	}
 	p, err := s.agents.Named(in.Provider)
 	if err != nil || !p.Capabilities().SessionFirst {
 		return err
 	}
 	if _, err := s.readyHost(in.Name); err != nil {
-		return nil // the change itself says why
+		return nil // what the caller asks of the host says why
 	}
 	last := s.lastRunEvent(in.Name, 0)
 	if last.Kind != chat.KindStart {
@@ -5517,7 +5582,8 @@ func launchFor(askTool string, model project.Model, conversation, brief, handove
 		l.Prompt += "\n\n" + prompts.Issue(issue)
 	}
 	if fork.of != "" {
-		l.Prompt += "\n\n" + prompts.Fork(fork.title)
+		l.ForkNote = prompts.Fork(fork.title)
+		l.Prompt += "\n\n" + l.ForkNote
 	}
 	if parent != "" {
 		l.Prompt += "\n\n" + prompts.Child(parent)

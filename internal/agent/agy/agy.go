@@ -62,10 +62,10 @@ func (p Provider) Name() string { return name }
 
 func (p Provider) Label() string { return label }
 
-// Capabilities: agy can fork a conversation, but this connection does not yet. Full needs no restart, since the connection
-// answers agy's asks itself.
+// Capabilities: agy keeps no copy of the files it changes, so it cannot put them back. Full needs no restart, since the
+// connection answers agy's asks itself.
 func (p Provider) Capabilities() agent.Capabilities {
-	return agent.Capabilities{LaunchFile: true, SessionFirst: true, KeepsPrompt: true, ToolLimit: toolLimit}
+	return agent.Capabilities{RewindConversation: true, Fork: true, WholeTurns: true, LaunchFile: true, SessionFirst: true, KeepsPrompt: true, ToolLimit: toolLimit}
 }
 
 // OrchestratorTool trusts the prefix: the connection gives it to the tools of its own server alone.
@@ -104,9 +104,6 @@ func (p Provider) Usage(usage.Mark) usage.Reader { return nil }
 
 // Connect starts agy. Its session is made while Wait runs, and a message sent before it is ready waits for it.
 func (p Provider) Connect(ctx context.Context, s agent.Start, h agent.Host) (agent.Connection, error) {
-	if s.Launch.ForkAt != "" {
-		return nil, &agent.Unsupported{Reason: "Antigravity cannot fork a thread"}
-	}
 	servers, own, err := readServers(s.Launch.MCPConfig)
 	if err != nil {
 		return nil, err

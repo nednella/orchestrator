@@ -59,7 +59,10 @@ func Apply(name string, prev Record, ev Event, now time.Time) Record {
 	if ev.Name == Init {
 		prev.At, prev.Cwd = now, cmp.Or(ev.Cwd, prev.Cwd)
 		prev.Conversation, prev.Transcript = cmp.Or(ev.Conversation, prev.Conversation), cmp.Or(ev.Transcript, prev.Transcript)
-		prev.AgentModel, prev.AgentEffort, prev.Observed = cmp.Or(ev.Model, prev.AgentModel), ev.Effort, max(prev.Observed, ev.Seq)
+		prev.Observed = max(prev.Observed, ev.Seq)
+		if ev.Model != "" {
+			prev.AgentModel, prev.AgentEffort = ev.Model, ev.Effort
+		}
 		return prev
 	}
 	rec := Record{Thread: name, State: Next(prev.State, ev), Event: ev.Name, At: now, Detail: ev.Detail, Notify: ev.NotificationType, Cwd: cmp.Or(ev.Cwd, prev.Cwd), Conversation: cmp.Or(ev.Conversation, prev.Conversation), Transcript: cmp.Or(ev.Transcript, prev.Transcript), AgentModel: cmp.Or(ev.Model, prev.AgentModel), AgentEffort: prev.AgentEffort, Changes: prev.Changes, Identity: prev.Identity, Observed: max(prev.Observed, ev.Seq)}

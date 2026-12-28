@@ -81,7 +81,7 @@ func (s *Threads) StartSideChat(parent string) (Thread, error) {
 	if _, err := os.Stat(in.Path); err != nil {
 		return Thread{}, fmt.Errorf("%s is gone, so a side chat cannot start there", in.Path)
 	}
-	fork := forkStart{of: parent, title: cmp.Or(in.Title, defaultTitle), conversation: conversation, at: events[cut].UUID, events: events[:cut+1], side: true}
+	fork := forkStart{of: parent, title: cmp.Or(in.Title, defaultTitle), conversation: conversation, at: events[cut].UUID, events: forkedEvents(p, events, cut), side: true}
 	model := modelOf(in)
 	return s.createIn(proj, sideChatTitle, "", 0, "", s.handoverOf(parent), "", fork, StartOptions{Provider: p.Name(), Model: model, Access: in.Access, Place: InProject, dir: in.Path})
 }

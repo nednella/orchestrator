@@ -61,6 +61,7 @@ type starting struct {
 	noted      bool   // the note is in the chat
 	setupTried bool   // the set-up command was looked at in this try: a retry looks again
 	restore    func()
+	before     int64 // the last event of the runs in the thread's chat log before the agent started
 	delivered  bool
 	saved      []byte // what the start's record on disk holds
 	sending    string // what a try handed to the host and has no reply for: sendingFirst or sendingHeld, else ""
@@ -590,6 +591,7 @@ func (s *Threads) launchStart(ctx context.Context, p agent.Provider, st *startin
 	if st.o.Later {
 		s.createMu.Unlock()
 	}
+	st.before = before
 	waits := st.o.Later && p.Capabilities().SessionFirst
 	if err == nil && waits {
 		if err = s.awaitSession(ctx, p.Label(), st.name, before); err != nil {
@@ -601,16 +603,26 @@ func (s *Threads) launchStart(ctx context.Context, p agent.Provider, st *startin
 	if err == nil {
 		return nil
 	}
-	// A stop may have cut tmux off after it made the session.
-	if waits || ctx.Err() != nil {
-		killCtx, kill := context.WithTimeout(context.WithoutCancel(ctx), tmuxTimeout)
-		defer kill()
-		_ = s.tmux.Kill(killCtx, st.name)
-	}
-	if waits {
-		s.awaitHostExit(st.name) // a retry's host needs the socket
+	switch {
+	case waits:
+		s.stopRun(ctx, st.name) // a retry's host needs the socket
+	case ctx.Err() != nil:
+		s.killSession(ctx, st.name) // a stop may have cut tmux off after it made the session
 	}
 	return cmp.Or(ctx.Err(), err)
+}
+
+// killSession ends the thread's tmux session, if there is one, also once ctx is over.
+func (s *Threads) killSession(ctx context.Context, name thread.Name) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), tmuxTimeout)
+	defer cancel()
+	_ = s.tmux.Kill(ctx, name)
+}
+
+// stopRun ends the thread's tmux session and waits until its host is gone.
+func (s *Threads) stopRun(ctx context.Context, name thread.Name) {
+	s.killSession(ctx, name)
+	s.awaitHostExit(name)
 }
 
 // writeNote puts a note into the thread's chat log, before its host runs: the chat shows it as a notice.

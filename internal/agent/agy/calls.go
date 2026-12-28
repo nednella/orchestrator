@@ -127,7 +127,7 @@ func (c *connection) isPlan(call *call) bool {
 
 // isOwnFile reports whether path is in the folder where agy keeps the session's plans and notes.
 func (c *connection) isOwnFile(path string) bool {
-	return filepath.IsAbs(path) && folder.Inside(path, filepath.Join(c.home, ".gemini", "antigravity-cli", "brain", c.session))
+	return filepath.IsAbs(path) && folder.Inside(path, filepath.Join(c.home, ".gemini", "antigravity-cli", "brain", c.session.id))
 }
 
 // leaveBehind ends the wait on the calls of a turn that is over. The ones that still run, as a daemon does, go on as

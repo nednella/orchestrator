@@ -272,8 +272,8 @@ func TestInitTellsTheConversationAndChangesNothingElse(t *testing.T) {
 		})
 	}
 	// An init that names less keeps what the record holds.
-	prev := Record{Thread: "demo/abcdefgh", State: Working, At: at, Conversation: "c1", Transcript: "/t/c1.jsonl", Cwd: "/w"}
-	if got := Apply("demo/abcdefgh", prev, Event{Name: Init}, at.Add(time.Second)); got.Conversation != "c1" || got.Transcript != "/t/c1.jsonl" || got.Cwd != "/w" {
+	prev := Record{Thread: "demo/abcdefgh", State: Working, At: at, Conversation: "c1", Transcript: "/t/c1.jsonl", Cwd: "/w", AgentModel: "agy/neon", AgentEffort: "low"}
+	if got := Apply("demo/abcdefgh", prev, Event{Name: Init}, at.Add(time.Second)); got.Conversation != "c1" || got.Transcript != "/t/c1.jsonl" || got.Cwd != "/w" || got.AgentModel != "agy/neon" || got.AgentEffort != "low" {
 		t.Errorf("an init that names nothing gave %+v", got)
 	}
 }

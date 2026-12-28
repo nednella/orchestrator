@@ -354,6 +354,12 @@ export function createMock(params: URLSearchParams) {
     return { provider, providerLabel, capabilities }
   }
 
+  // forked is what a fork's row takes from its thread, the agent included; agy's tokens have no price.
+  function forked(from: Thread, at: string, tokens: number) {
+    const { model, effort, provider, providerLabel, capabilities } = from
+    return { model, effort, provider, providerLabel, capabilities, action: '', forkOf: from.id, forkAt: at, worktree: '', ...(provider === 'agy' ? { cost: 0, unpriced: tokens } : {}) }
+  }
+
   function usageFor(createdAt: number) {
     const tokens = 180_000 + (Math.floor(createdAt / 1000) % 7) * 410_000
     return { tokens, cost: tokens * 0.0000021, unpriced: 0 }
@@ -1436,7 +1442,7 @@ export function createMock(params: URLSearchParams) {
       const from = find(id)
       const s = create(`${from.title} (fork)`, from.issue, 'idle', 0, Date.now(), current, from.access)
       // Like the real fork: no worktree, and the branch only the issue's fallback that create gives it.
-      Object.assign(s, { model: from.model, effort: from.effort, action: '', forkOf: from.id, forkAt: at, worktree: '', grant: from.grant })
+      Object.assign(s, { ...forked(from, at, s.tokens), grant: from.grant })
       try {
         chats.fork(from.id, s.id, at)
       } catch (err) {
@@ -1461,7 +1467,7 @@ export function createMock(params: URLSearchParams) {
       sideStarting = true
       try {
         const s = create('Side chat', 0, 'idle', 0, Date.now(), data.find((p) => p.name === from.project) ?? current, from.access)
-        Object.assign(s, { model: from.model, effort: from.effort, action: '', forkOf: from.id, forkAt: at, branch: '', worktree: '', side: true })
+        Object.assign(s, { ...forked(from, at, s.tokens), branch: '', side: true })
         chats.fork(from.id, s.id, at)
         chats.start(s.id)
         publish()
