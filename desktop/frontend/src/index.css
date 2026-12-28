@@ -2496,6 +2496,7 @@
 
   .usage-head {
     display: flex;
+    max-height: calc(100dvh - 2rem);
     flex-direction: column;
     gap: 0.5rem;
     padding: 1.5rem;

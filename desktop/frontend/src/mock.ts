@@ -145,8 +145,6 @@ export function createMock(params: URLSearchParams) {
     childAsk: params.get('childask'),
     // limits=unsupported is a Claude Code without get_usage, limits=failed a probe that did not answer, limits=none nothing read yet, limits=near windows almost used up.
     limits: params.get('limits'),
-    // providers=2 adds a made-up second provider to the usage.
-    secondProvider: params.get('providers') === '2',
     // startms=<ms> is how long a new thread takes to start, as its worktree and its agent do; startfail has the first start of each thread fail, so its retry can be tried.
     startMs: Number(params.get('startms') ?? 1200),
     startFail: params.has('startfail'),
@@ -1259,38 +1257,29 @@ export function createMock(params: URLSearchParams) {
   const limitsNow = (): Limits[] => {
     const at = Date.now()
     const hours = (h: number) => at + h * 3_600_000
-    const claude = (rest: Omit<Limits, 'provider' | 'providerLabel'>): Limits => ({ provider: 'claude', providerLabel: 'Claude', ...rest })
-    const weekly = { name: 'seven_day', label: 'Weekly', left: 18, resetsAt: hours(3 * 24 + 4) }
-    if (flags.limits === 'unsupported') return [claude({ windows: [weekly], at, unsupported: true, error: '' })]
-    if (flags.limits === 'none') return [claude({ windows: [], at: 0, unsupported: false, error: '' })]
-    if (flags.limits === 'failed') return [claude({ windows: [], at: 0, unsupported: false, error: 'the usage probe did not answer: context deadline exceeded' })]
+    const of = (provider: string, providerLabel: string, rest: Partial<Limits>): Limits => ({ provider, providerLabel, windows: [], at, unsupported: false, error: '', ...rest })
+    const none = flags.limits === 'none'
+    const failed = flags.limits === 'failed'
     const near = flags.limits === 'near'
-    const all = [
-      claude({
-        windows: [
-          { name: 'five_hour', label: 'Session', left: near ? 6 : 62, resetsAt: hours(2) + 5 * 60_000 },
-          near ? { ...weekly, left: 3 } : weekly,
-          { name: 'model:Fable', label: 'Weekly · Fable', left: near ? 0 : 9, resetsAt: hours(3 * 24 + 4) },
-        ],
-        at,
-        unsupported: false,
-        error: '',
-      }),
-    ]
-    if (flags.secondProvider) {
-      all.push({
-        provider: 'other',
-        providerLabel: 'Other agent',
-        windows: [
-          { name: 'daily', label: 'Daily', left: 41, resetsAt: hours(7) },
-          { name: 'monthly', label: 'Monthly', left: 77, resetsAt: hours(19 * 24) },
-        ],
-        at,
-        unsupported: false,
-        error: '',
-      })
+    const session = { group: '', name: 'five_hour', label: 'Session', left: near ? 6 : 62, resetsAt: hours(2) + 5 * 60_000 }
+    const weekly = { group: '', name: 'seven_day', label: 'Weekly', left: near ? 3 : 18, resetsAt: hours(3 * 24 + 4) }
+    const fable = { group: '', name: 'model:Fable', label: 'Weekly · Fable', left: near ? 0 : 9, resetsAt: hours(3 * 24 + 4) }
+    const claude: Record<string, Partial<Limits>> = {
+      none: { at: 0 },
+      failed: { at: 0, error: 'the usage probe did not answer: context deadline exceeded' },
+      unsupported: { windows: [weekly], unsupported: true },
     }
-    return all
+    const all = [of('claude', 'Claude', claude[flags.limits ?? ''] ?? { windows: [session, weekly, fable] })]
+    if (flags.agy === 'none') return all
+    const gemini = { group: 'Gemini models' }
+    const others = { group: 'Other models' }
+    const agy = [
+      { ...session, ...gemini, left: near ? 2 : 80 },
+      { ...weekly, ...gemini, left: near ? 41 : 95 },
+      { ...session, ...others, left: 100, resetsAt: hours(5) },
+      { ...weekly, ...others, left: 100, resetsAt: hours(7 * 24) },
+    ]
+    return [...all, of('agy', 'Antigravity', none ? { at: 0 } : { windows: agy, error: failed ? 'agy usage did not answer in 15s' : '' })]
   }
   let limits = limitsNow()
 

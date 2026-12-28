@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import type { Limits } from '../types'
 import { providerColor, usageRows } from '../usage'
 import { ProviderMark } from './ProviderMark'
@@ -5,7 +6,8 @@ import { UsageLimitCard } from './UsageLimitCard'
 
 type ProviderLimitsProps = { limits: Limits; now: number }
 
-// ProviderLimits is one provider's block of the Usage modal: its mark and name, then a card per plan window.
+// ProviderLimits is one provider's block of the Usage modal: its mark and name, then a card per plan window, under the
+// models it is for.
 export function ProviderLimits({ limits, now }: ProviderLimitsProps) {
   const rows = usageRows(limits, now)
   return (
@@ -16,8 +18,11 @@ export function ProviderLimits({ limits, now }: ProviderLimitsProps) {
       </h3>
       {rows.length > 0 && (
         <ul className="flex flex-col gap-2">
-          {rows.map((row) => (
-            <UsageLimitCard key={row.label} row={row} color={providerColor(limits.provider)} />
+          {rows.map((row, i) => (
+            <Fragment key={i}>
+              {row.group !== '' && row.group !== rows[i - 1]?.group && <li className="text-small text-soft">{row.group}</li>}
+              <UsageLimitCard row={row} color={providerColor(limits.provider)} />
+            </Fragment>
           ))}
         </ul>
       )}
