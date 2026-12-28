@@ -46,7 +46,7 @@ export function ThreadCard({ id, thread, anchor }: ThreadCardProps) {
       <p className="text-body font-semibold break-words text-ink">{thread.title}</p>
       <div className="flex flex-col gap-1.5 text-small text-soft">
         {lines.map((line) => (
-          <ThreadCardLine key={line.key} icon={line.icon} iconColor={line.color}>
+          <ThreadCardLine key={line.key} icon={line.icon} provider={line.provider} iconColor={line.color}>
             <LineContent line={line} provider={thread.provider} />
           </ThreadCardLine>
         ))}

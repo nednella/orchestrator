@@ -7,7 +7,7 @@ import { ChildWorkRow } from './ChildWorkRow'
 import { Collapse } from './Collapse'
 import { ContextCardRow } from './ContextCardRow'
 
-type FinishedRowsProps = { thread: string; children: Thread[]; agents: AgentItem[] }
+type FinishedRowsProps = { thread: Thread; children: Thread[]; agents: AgentItem[] }
 
 // FinishedRows folds the sleeping children and the ended subagents of thread into one row, closed at first. Their rows
 // mount only while it is open, since each child row with a worktree reads that worktree's changes.
