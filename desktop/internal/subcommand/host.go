@@ -7,15 +7,15 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/nednella/orchestrator/internal/agents"
+	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/host"
 )
 
-// newHostCmd is what each thread's tmux pane runs: it starts the agent headless, keeps the chat log and
+// HostCmd is what each thread's tmux pane runs: it starts the agent headless, keeps the chat log and
 // serves the thread's socket. The agent is in its own process group, so a Ctrl-C in the pane reaches only this process:
 // SIGINT interrupts the agent's turn. SIGTERM cancels the run, and so does SIGHUP, through the context main gives every
-// command.
-func newHostCmd() *cobra.Command {
+// command. connector finds the agent of the name --provider gives.
+func HostCmd(connector func(name string) (agent.Connector, error)) *cobra.Command {
 	var logPath, socket, provider string
 	var planOnly bool
 	cmd := &cobra.Command{
@@ -24,7 +24,7 @@ func newHostCmd() *cobra.Command {
 		Hidden: true,
 		Args:   cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			connector, err := agents.Connector(provider)
+			runs, err := connector(provider)
 			if err != nil {
 				return err
 			}
@@ -41,7 +41,7 @@ func newHostCmd() *cobra.Command {
 				Log:        logPath,
 				Socket:     socket,
 				Dir:        dir,
-				Agent:      connector,
+				Agent:      runs,
 				Argv:       args,
 				Env:        os.Environ(),
 				Echo:       cmd.OutOrStdout(),
