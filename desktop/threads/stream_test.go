@@ -242,7 +242,7 @@ func TestABatchOfEventsReadsUsageOnce(t *testing.T) {
 		batch = append(batch, thread.Event{Name: "PreToolUse", Seq: int64(202 + 2*i), At: at.Add(time.Duration(i) * time.Millisecond), Tool: "Bash"},
 			thread.Event{Name: "PostToolUse", Seq: int64(203 + 2*i), At: at.Add(time.Duration(i) * time.Millisecond), Tool: "Bash"})
 	}
-	before := h.Threads().UsageReads()
+	before := steady(t, h.Threads().UsageReads)
 	observe(h, s.ID, batch...)
 	eventually(t, "the usage read", func() bool { return h.Threads().UsageReads() > before })
 	if got := steady(t, h.Threads().UsageReads) - before; got != 1 {
