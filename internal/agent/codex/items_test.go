@@ -204,7 +204,7 @@ func TestAFileThatMovedWithAnEditHasOnlyTheEdit(t *testing.T) {
 	moved := change{Path: "/a", Diff: "@@ -1,2 +1,2 @@\n-one\n+two\n same\n\n\nMoved to: /b"}
 	moved.Kind.Type, moved.Kind.Move = "update", "/b"
 	tool, input := moved.use()
-	if got, want := tool+" "+string(encode(input)), `Edit {"file_path":"/b","new_string":"two\nsame\n","old_string":"one\nsame\n"}`; got != want {
+	if got, want := tool+" "+string(encode(input)), `Edit {"file_path":"/b","new_string":"two\n","old_string":"one\n"}`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
@@ -213,11 +213,17 @@ func TestTheEditsOfADiff(t *testing.T) {
 	t.Parallel()
 	for diff, want := range map[string][]edit{
 		"": {},
-		"@@ -1,3 +1,3 @@ func a\n x\n-one\n+two\n y\n":          {{Old: "x\none\ny\n", New: "x\ntwo\ny\n"}},
-		"@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n":   {{Old: "a", New: "b\n"}},
-		"@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n":   {{Old: "a\n", New: "b"}},
-		"@@ -1,2 +1 @@\n-a\n b\n\\ No newline at end of file\n": {{Old: "a\nb", New: "b"}},
-		"@@ -1 +1 @@\n--- a\n+++ b\n@@ -7 +7,2 @@\n c\n+@@\n":   {{Old: "-- a\n", New: "++ b\n"}, {Old: "c\n", New: "c\n@@\n"}},
+		"@@ -1,3 +1,3 @@ func a\n x\n-one\n+two\n y\n":                                      {{Old: "one\n", New: "two\n"}},
+		"@@ -1,5 +1,5 @@\n-a\n+b\n x\n\n-c\n+d\n y\n":                                       {{Old: "a\n", New: "b\n"}, {Old: "c\n", New: "d\n"}},
+		"@@ -1,2 +1,3 @@\n x\n+new\n y\n":                                                   {{New: "new\n"}},
+		"@@ -1,3 +1,2 @@\n x\n-old\n y\n":                                                   {{Old: "old\n"}},
+		"@@ -1,2 +1,2 @@\n-a\n+b\n@@ -7,2 +7,2 @@\n-c\n+d\n":                                {{Old: "a\n", New: "b\n"}, {Old: "c\n", New: "d\n"}},
+		"@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n":                               {{Old: "a", New: "b\n"}},
+		"@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n":                               {{Old: "a\n", New: "b"}},
+		"@@ -1,2 +1 @@\n-a\n b\n\\ No newline at end of file\n":                             {{Old: "a\n"}},
+		"@@ -1,2 +1,2 @@\n x\n-a\n\\ No newline at end of file\n+a\n":                       {{Old: "a", New: "a\n"}},
+		"@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n\\ No newline at end of file\n": {{Old: "a", New: "b"}},
+		"@@ -1 +1 @@\n--- a\n+++ b\n@@ -7 +7,2 @@\n c\n+@@\n":                               {{Old: "-- a\n", New: "++ b\n"}, {New: "@@\n"}},
 	} {
 		if got := editsOf(diff); !slices.Equal(got, want) {
 			t.Errorf("%q: %q, want %q", diff, got, want)
