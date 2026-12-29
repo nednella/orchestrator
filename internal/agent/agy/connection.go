@@ -6,17 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/rpc"
 	"github.com/nednella/orchestrator/internal/thread"
 )
 
-// connection is one run of `agy acp`. The goroutine that runs Wait does all its work: what agy writes, what an operation
-// asks and what a timer brings reach it through the work queue, so it alone uses the fields below work and calls the
-// Host. It never waits on agy, whose input a goroutine of its own writes.
+// connection is one run of `agy acp`. The goroutine that runs Wait does all its work, which reaches it through rpc, so it
+// alone uses the fields below rpc and calls the Host.
 type connection struct {
 	// ctx is the host's, and stop ends agy alone.
 	ctx     context.Context
@@ -26,17 +25,9 @@ type connection struct {
 	process *agent.Process
 	limits  Provider
 
-	stdinMu  sync.Mutex
-	stdinErr error
-	out      *queue[[]byte]
 	answered *atomic.Bool
 
-	work *queue[func()]
-	// lastID is the id of the latest request to agy, and replies the ones that wait on its reply.
-	lastID  int64
-	replies map[int64]func(result, error)
-	// ended is set once agy writes no more, so no reply comes.
-	ended bool
+	rpc *rpc.Conn
 
 	// failure is why the session did not start. ready is set once it did, and later holds what waits for it.
 	failure error
@@ -73,20 +64,13 @@ func (c *connection) logf(format string, args ...any) {
 }
 
 func (c *connection) Wait() error {
-	go c.read(c.process.Stdout)
-	for {
-		work, ok := c.work.pop()
-		if !ok {
-			break
-		}
-		work()
-	}
+	c.initialize()
+	c.rpc.Run(c.process.Stdout)
 	c.closeText()
 	if c.ready {
 		c.host.Ended()
 	}
 	c.end()
-	c.out.close()
 	err := c.process.Wait()
 	c.stop()
 	switch {
@@ -98,14 +82,11 @@ func (c *connection) Wait() error {
 	return err
 }
 
-// end answers every request that waits with agy's exit.
+// end answers what waits on agy with its exit.
 func (c *connection) end() {
-	c.ended = true
-	waiting, later := c.replies, c.later
-	c.replies, c.later = nil, nil
-	for _, done := range waiting {
-		done(nil, errExited)
-	}
+	c.rpc.End()
+	later := c.later
+	c.later = nil
 	for _, f := range later {
 		f()
 	}
@@ -114,25 +95,12 @@ func (c *connection) end() {
 func (c *connection) Answered() bool { return c.answered.Load() }
 
 func (c *connection) Err() error {
-	c.stdinMu.Lock()
-	defer c.stdinMu.Unlock()
-	return c.stdinErr
-}
-
-// do hands f to the goroutine that runs Wait.
-func (c *connection) do(f func()) error {
-	if err := c.Err(); err != nil {
-		return err
-	}
-	if !c.work.push(f) {
-		return errExited
-	}
-	return nil
+	return c.rpc.Err()
 }
 
 // whenReady runs f once the session is ready, or agy has ended.
 func (c *connection) whenReady(f func()) {
-	if c.ready || c.ended {
+	if c.ready || c.rpc.Ended() {
 		f()
 		return
 	}
@@ -140,13 +108,13 @@ func (c *connection) whenReady(f func()) {
 }
 
 func (c *connection) Allow(id string, input json.RawMessage) error {
-	return c.do(func() {
+	return c.rpc.Do(func() {
 		a := c.takeAsk(id)
 		if a == nil {
 			return
 		}
 		if a.form != nil {
-			c.reply(a.request, a.form.accept(input))
+			c.rpc.Reply(a.request, a.form.accept(input))
 		} else {
 			c.allow(a)
 		}
@@ -156,7 +124,7 @@ func (c *connection) Allow(id string, input json.RawMessage) error {
 }
 
 func (c *connection) Deny(id, reason string) error {
-	return c.do(func() {
+	return c.rpc.Do(func() {
 		a := c.takeAsk(id)
 		if a == nil {
 			return
@@ -166,7 +134,7 @@ func (c *connection) Deny(id, reason string) error {
 			return
 		}
 		answer, told := a.form.decline(reason)
-		c.reply(a.request, answer)
+		c.rpc.Reply(a.request, answer)
 		if told {
 			reason = ""
 		}
@@ -193,7 +161,7 @@ func (c *connection) SetAccess(a thread.Access, done func(error)) error {
 		return errPlanOnly
 	}
 	limit := time.Now().Add(c.limits.accessLimit)
-	return c.do(func() { c.setAccess(a, limit, done) })
+	return c.rpc.Do(func() { c.setAccess(a, limit, done) })
 }
 
 // setAccess takes an access that allows less from the start, and one that allows more once agy has it. A change that
@@ -205,7 +173,7 @@ func (c *connection) setAccess(a thread.Access, limit time.Time, done func(error
 	}
 	c.failAccess(errAccessChanged)
 	change := &accessChange{was: c.access, done: done}
-	change.timer = c.after(time.Until(limit), func() {
+	change.timer = c.rpc.After(time.Until(limit), func() {
 		if c.changing == change {
 			c.failAccess(errAccessLate)
 		}
@@ -257,7 +225,7 @@ func (c *connection) SetOptions(ctx context.Context, settings map[string]any) er
 		options = append(options, option{id, value})
 	}
 	got := make(chan error, 1)
-	if err := c.do(func() { c.whenReady(func() { c.setOptions(&c.session, options, func(err error) { got <- err }) }) }); err != nil {
+	if err := c.rpc.Do(func() { c.whenReady(func() { c.setOptions(&c.session, options, func(err error) { got <- err }) }) }); err != nil {
 		return err
 	}
 	select {
@@ -278,15 +246,10 @@ func (c *connection) RewindFiles(context.Context, string, bool) (agent.FileChang
 }
 
 func (c *connection) RewindConversation(r agent.Rewind, done func(conversation string, err error)) error {
-	return c.do(func() { c.whenReady(func() { c.rewind(r, done) }) })
+	return c.rpc.Do(func() { c.whenReady(func() { c.rewind(r, done) }) })
 }
 
 func (c *connection) Usage(context.Context) (json.RawMessage, error) { return nil, errNoUsage }
-
-// after runs f in time, unless the timer it returns is stopped or agy has ended by then.
-func (c *connection) after(d time.Duration, f func()) *time.Timer {
-	return time.AfterFunc(d, func() { c.work.push(f) })
-}
 
 func (c *connection) takeAsk(id string) *ask {
 	i := slices.IndexFunc(c.asks, func(a *ask) bool { return a.id == id })

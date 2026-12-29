@@ -46,12 +46,12 @@ func (c *connection) question(id, params json.RawMessage) {
 	}
 	if err != nil {
 		c.logf("agy's question is declined: %v", err)
-		c.reply(id, declined)
+		c.rpc.Reply(id, declined)
 		return
 	}
 	call := c.seen(toolCall{ID: cmp.Or(p.Call, "question-"+strings.Trim(string(id), `"`)), Name: questionTool})
 	if c.interrupted || call == nil {
-		c.reply(id, declined)
+		c.rpc.Reply(id, declined)
 		return
 	}
 	c.worked = true

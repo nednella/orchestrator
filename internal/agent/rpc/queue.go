@@ -1,4 +1,4 @@
-package agy
+package rpc
 
 import "sync"
 

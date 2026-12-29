@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/rpc"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/prompts"
 	"github.com/nednella/orchestrator/internal/usage"
@@ -86,12 +87,12 @@ func (c *connection) Send(m agent.Message) error {
 		p.blocks = append(p.blocks, block{Type: "text", Text: m.Text})
 	}
 	if size > maxImages {
-		if err := c.do(func() { c.unsent(m.ID) }); err != nil {
+		if err := c.rpc.Do(func() { c.unsent(m.ID) }); err != nil {
 			return err
 		}
 		return errImages
 	}
-	return c.do(func() {
+	return c.rpc.Do(func() {
 		c.held = append(c.held, p)
 		c.flush()
 	})
@@ -167,7 +168,7 @@ func (c *connection) taken(p *prompt) {
 // responded handles agy's answer to p. While another prompt is open, it says that agy took that one in.
 func (c *connection) responded(p *prompt, r result, err error) {
 	at := slices.Index(c.prompts, p)
-	if at < 0 || c.ended || c.ctx.Err() != nil {
+	if at < 0 || c.rpc.Ended() || c.ctx.Err() != nil {
 		return
 	}
 	if busy(err) && p.tries < busyTries && !(c.interrupted && p.taken) {
@@ -217,7 +218,7 @@ func (c *connection) responded(p *prompt, r result, err error) {
 // busy reports whether agy refused a prompt because it waits on an answer, also on one it was just given, or because it
 // is still stopping.
 func busy(err error) bool {
-	var refused *rpcError
+	var refused *rpc.Error
 	return errors.As(err, &refused) && refused.Code == codeBusy &&
 		(strings.Contains(refused.Message, "waiting for a permission or question answer") || strings.Contains(refused.Message, "is being cancelled"))
 }
@@ -229,7 +230,7 @@ func (c *connection) again(p *prompt, at int) {
 	p.tries++
 	c.held = slices.Insert(c.held, 0, p)
 	c.busy = true
-	c.after(c.limits.busyRetry, func() {
+	c.rpc.After(c.limits.busyRetry, func() {
 		c.busy = false
 		c.flush()
 	})
@@ -305,7 +306,7 @@ func (c *connection) endTurn(why string, failed bool) {
 // interrupt. The messages it has not taken in follow as a turn of their own. Before the session is ready, a stop takes
 // back the oldest message, which is one of the queued ones when an earlier stop took back the one that opened the turn.
 func (c *connection) Interrupt(queued []string) error {
-	return c.do(func() {
+	return c.rpc.Do(func() {
 		if !c.ready && len(c.held) > 0 {
 			id := c.held[0].id
 			c.held = c.held[1:]
@@ -336,7 +337,7 @@ func (c *connection) Interrupt(queued []string) error {
 
 // cancel stops all that agy does. agy withdraws no approval and tells no end of what it stops.
 func (c *connection) cancel() {
-	c.notify("session/cancel", map[string]any{"sessionId": c.session.id})
+	c.rpc.Notify("session/cancel", map[string]any{"sessionId": c.session.id})
 	c.interrupted, c.reasons = true, nil
 	c.held = slices.DeleteFunc(c.held, func(p *prompt) bool { return p.taken })
 	c.closeText()
@@ -352,9 +353,9 @@ func (c *connection) withdraw(match func(*ask) bool) {
 			return false
 		}
 		if a.form != nil {
-			c.reply(a.request, declined)
+			c.rpc.Reply(a.request, declined)
 		} else {
-			c.reply(a.request, cancelledOutcome)
+			c.rpc.Reply(a.request, cancelledOutcome)
 		}
 		c.host.Event(chat.Event{Kind: chat.KindCancel, ID: a.id})
 		return true
@@ -378,7 +379,7 @@ func (c *connection) rest(replied bool) {
 		d = c.limits.quiet
 	}
 	var timer *time.Timer
-	timer = c.after(d, func() {
+	timer = c.rpc.After(d, func() {
 		if c.timer == timer {
 			c.rested()
 		}
