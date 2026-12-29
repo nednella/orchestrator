@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -505,6 +506,38 @@ func TestLaunchPortReplacesAPortSomethingElseHolds(t *testing.T) {
 	}
 	if b.Port("demo") != got {
 		t.Error("the new port was not saved")
+	}
+}
+
+func TestLaunchPortKeepsTheSavedPortWhileProcessesStart(t *testing.T) {
+	t.Parallel()
+	b := New(t.TempDir(), func(string, any) {}, testEnv())
+	saved := b.Port("demo")
+	var starts sync.WaitGroup
+	for range 4 {
+		starts.Go(func() {
+			for range 50 {
+				if err := exec.Command("true").Run(); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	done := make(chan struct{})
+	go func() {
+		starts.Wait()
+		close(done)
+	}()
+	defer func() { <-done }()
+	for looks := 1; ; looks++ {
+		if got, err := b.launchPort("demo"); err != nil || got != saved {
+			t.Fatalf("launchPort %d with the saved port free = %d, %v; want %d", looks, got, err, saved)
+		}
+		select {
+		case <-done:
+			return
+		default:
+		}
 	}
 }
 

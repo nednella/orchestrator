@@ -454,13 +454,14 @@ const (
 	portMax = 29999
 )
 
+// portFree dials the port, since a probe that listened on it would itself hold it: a process the app starts at that
+// moment has a copy of the listener until its exec, also after the app closed its own.
 func portFree(port int) bool {
-	l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
-	if err != nil {
-		return false
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), time.Second)
+	if err == nil {
+		_ = conn.Close()
 	}
-	_ = l.Close()
-	return true
+	return errors.Is(err, syscall.ECONNREFUSED)
 }
 
 func freePort() (int, error) {
