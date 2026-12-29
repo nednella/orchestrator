@@ -110,6 +110,24 @@ func TestConversationOfARunningAndAnEndedThread(t *testing.T) {
 	}
 }
 
+func writeChatLog(t *testing.T, s *Threads, id string, events []chat.Event) {
+	t.Helper()
+	name, err := thread.ParseName(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chatLog, err := chat.OpenLog(s.chatLogPath(name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer chatLog.Close()
+	for _, e := range events {
+		if _, err := chatLog.Append(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestTheConversationIsTheOneTheLogNamesLast(t *testing.T) {
 	t.Parallel()
 	start, copied := chat.Event{Kind: chat.KindStart}, chat.Event{Kind: chat.KindInit, ID: "the source's"}
@@ -130,18 +148,50 @@ func TestTheConversationIsTheOneTheLogNamesLast(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			const id = "p/aaaaaaaa"
 			s := &Threads{localDir: t.TempDir(), agents: agents.New(nil, nil), ended: map[string]*endedThread{id: {rec: thread.Record{Conversation: "held", Observed: tt.observed, Identity: thread.Identity{Provider: "agy"}}}}}
-			chatLog, err := chat.OpenLog(s.chatLogPath(thread.Name{Project: "p", Token: "aaaaaaaa"}))
-			if err != nil {
-				t.Fatal(err)
+			writeChatLog(t, s, id, tt.log)
+			if got := s.conversationOf(id); got != tt.want || s.ended[id].rec.Conversation != tt.want {
+				t.Errorf("conversation = %q, kept %q, want %q", got, s.ended[id].rec.Conversation, tt.want)
 			}
-			defer chatLog.Close()
-			for _, e := range tt.log {
-				if _, err := chatLog.Append(e); err != nil {
+		})
+	}
+}
+
+func TestTheConversationIsOfTheAgentWhoseRunBeganIt(t *testing.T) {
+	t.Parallel()
+	claudes, agys, older := chat.Event{Kind: chat.KindStart, Provider: "claude"}, chat.Event{Kind: chat.KindStart, Provider: "agy"}, chat.Event{Kind: chat.KindStart}
+	copied := chat.Event{Kind: chat.KindStart, Provider: "claude", Copied: true}
+	first, begun := chat.Event{Kind: chat.KindInit, ID: "first", Origin: "/work"}, chat.Event{Kind: chat.KindInit, ID: "begun", Origin: "/work"}
+	for _, tt := range []struct {
+		name     string
+		log      []chat.Event
+		observed int64
+		provider string // the agent the record names
+		claudes  bool   // the conversation is claude's, which writes a transcript
+	}{
+		{"nothing read yet", []chat.Event{agys, begun}, 0, "", false},
+		{"only the start read", []chat.Event{agys, begun}, 1, "", false},
+		{"after a change of agent", []chat.Event{claudes, first, agys, begun}, 2, "claude", false},
+		{"after a change back to claude", []chat.Event{agys, first, claudes, begun}, 2, "agy", true},
+		{"a fork of a thread that changed its agent", []chat.Event{copied, first, agys, begun}, 0, "", false},
+		{"a log from before the start named the agent", []chat.Event{older, begun}, 0, "", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			const id = "p/aaaaaaaa"
+			registry := agents.New(nil, []string{"CLAUDE_CONFIG_DIR=" + t.TempDir()})
+			s := &Threads{localDir: t.TempDir(), agents: registry, ended: map[string]*endedThread{id: {rec: thread.Record{Observed: tt.observed, Identity: thread.Identity{Provider: tt.provider}}}}}
+			writeChatLog(t, s, id, tt.log)
+			transcript := ""
+			if tt.claudes {
+				transcript = registry.Default().Transcript(begun.Origin, begun.ID)
+				if err := os.MkdirAll(filepath.Dir(transcript), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(transcript, nil, 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if got := s.conversationOf(id); got != tt.want || s.ended[id].rec.Conversation != tt.want {
-				t.Errorf("conversation = %q, kept %q, want %q", got, s.ended[id].rec.Conversation, tt.want)
+			if got := s.conversationOf(id); got != "begun" || s.ended[id].rec.Transcript != transcript {
+				t.Errorf("conversation = %q in %q, want begun in %q", got, s.ended[id].rec.Transcript, transcript)
 			}
 		})
 	}
