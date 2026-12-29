@@ -1,6 +1,22 @@
-package agy
+package agent
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
+
+// ThreadCommands are the commands every thread may run without asking, at every access: the ones that file an issue for
+// the owner's queue or plan one in it.
+var ThreadCommands = []string{"gh issue create", "gh issue comment", "gh issue edit"}
+
+// BrowserCommand drives the thread's browser tab. A thread with a browser may run it without asking.
+const BrowserCommand = "agent-browser"
+
+// RunsUnasked reports whether the command line is one that a thread started with l may run without asking.
+func (l Launch) RunsUnasked(line string) bool {
+	return l.Browser && runs(line, BrowserCommand) ||
+		slices.ContainsFunc(ThreadCommands, func(command string) bool { return runs(line, command) })
+}
 
 // words splits a command line that is one plain command into its words. It reports false for any other: one with a
 // shell operator, a substitution, a variable, a pattern, a redirection, an escape or more than one line.

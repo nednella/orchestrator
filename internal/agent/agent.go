@@ -53,13 +53,6 @@ func ReadLaunch(path string) (Launch, error) {
 	return l, nil
 }
 
-// ThreadCommands are the commands every thread may run without asking, at every access: the ones that file an issue for
-// the owner's queue or plan one in it.
-var ThreadCommands = []string{"gh issue create", "gh issue comment", "gh issue edit"}
-
-// BrowserCommand drives the thread's browser tab. A thread with a browser may run it without asking.
-const BrowserCommand = "agent-browser"
-
 // Provider is one agent CLI as orchestrator runs it: the command and environment a thread starts with, and the way its
 // transcripts are read.
 type Provider interface {

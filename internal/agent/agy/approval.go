@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/prompts"
 	"github.com/nednella/orchestrator/internal/thread"
@@ -94,7 +93,7 @@ func (c *connection) judge(call *call, t toolCall, o options) verdict {
 		return askOwner
 	case c.access == thread.Full:
 		return allowed
-	case call.name == commandTool && c.runsUnasked(call.given.text("CommandLine")):
+	case call.name == commandTool && c.start.Launch.RunsUnasked(call.given.text("CommandLine")):
 		return allowed
 	case c.access != thread.Supervised && edits(call, t):
 		if c.editsOwnFiles(call, t) {
@@ -103,12 +102,6 @@ func (c *connection) judge(call *call, t toolCall, o options) verdict {
 		return refused
 	}
 	return askOwner
-}
-
-// runsUnasked reports whether line is one of the commands every thread may run.
-func (c *connection) runsUnasked(line string) bool {
-	return c.start.Launch.Browser && runs(line, agent.BrowserCommand) ||
-		slices.ContainsFunc(agent.ThreadCommands, func(command string) bool { return runs(line, command) })
 }
 
 func edits(call *call, t toolCall) bool {
