@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.23.1](https://github.com/nednella/orchestrator/compare/v0.23.0...v0.23.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **agy:** keep a message that a stop overtook when the old reply goes on ([f6e58b0](https://github.com/nednella/orchestrator/commit/f6e58b08f4f725d1a9b7cf3754c58640e9ec5335))
+* **agy:** run a message next that agy took in just after the owner's stop ([fa17000](https://github.com/nednella/orchestrator/commit/fa1700083fce3bbe2ab507f5fc94f0f654a835e3))
+* **browser:** keep the saved port while processes start ([74a8192](https://github.com/nednella/orchestrator/commit/74a81926cc9730418a1fe2c5e5b557412d253233))
+* **threads:** change the model of a thread with fast mode without a hang ([8a5ae31](https://github.com/nednella/orchestrator/commit/8a5ae3128392acf7c5df185a2332214d1863138c))
+
 ## [0.23.0](https://github.com/nednella/orchestrator/compare/v0.22.1...v0.23.0) (2026-12-29)
 
 
