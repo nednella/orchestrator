@@ -15,8 +15,6 @@ func TestLimits(t *testing.T) {
 	recorded := []agent.Window{
 		{Group: "Gemini models", Name: "seven_day", Label: "Weekly", Left: 94.79, ResetsAt: 1799033553000},
 		{Group: "Gemini models", Name: "five_hour", Label: "Session", Left: 79.57, ResetsAt: 1798446753000},
-		{Group: "Other models", Name: "seven_day", Label: "Weekly", Left: 100},
-		{Group: "Other models", Name: "five_hour", Label: "Session", Left: 100},
 	}
 	for _, tt := range []struct {
 		name, script string
@@ -33,8 +31,8 @@ func TestLimits(t *testing.T) {
 				{Group: "Gemini Models", Name: "gemini-video-weekly", Label: "gemini-video-weekly", Left: 25},
 				{Group: "Gemini Models", Name: "gemini-live", Label: "gemini-live"},
 			}, ""},
-		{"times it cannot read", `echo '{"command":{"data":{"groups":[{"buckets":[{"id":"gemini-5h","remaining_fraction":1,"reset_time":"soon"},{"id":"3p-5h","remaining_fraction":1,"reset_time":7}]}]}}}'`,
-			[]agent.Window{{Group: "Gemini models", Name: "five_hour", Label: "Session", Left: 100}, {Group: "Other models", Name: "five_hour", Label: "Session", Left: 100}}, ""},
+		{"times it cannot read", `echo '{"command":{"data":{"groups":[{"buckets":[{"id":"gemini-5h","remaining_fraction":1,"reset_time":"soon"},{"id":"gemini-weekly","remaining_fraction":1,"reset_time":7}]}]}}}'`,
+			[]agent.Window{{Group: "Gemini models", Name: "five_hour", Label: "Session", Left: 100}, {Group: "Gemini models", Name: "seven_day", Label: "Weekly", Left: 100}}, ""},
 		{"nothing said of what is left", `echo '{"command":{"data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-5h","window":"5h"}]}]}}}'`, nil, ""},
 		{"no limits", `echo '{"status":"SUCCESS","command":{"data":{"groups":[]}}}'`, nil, "agy usage tells no limits"},
 		{"no JSON", "echo Gemini", nil, "read agy's usage answer"},

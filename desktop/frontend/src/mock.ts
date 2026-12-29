@@ -1293,13 +1293,10 @@ export function createMock(params: URLSearchParams) {
     }
     const all = [of('claude', 'Claude', claude[flags.limits ?? ''] ?? { windows: [session, weekly, fable] })]
     const gemini = { group: 'Gemini models' }
-    const others = { group: 'Other models' }
     const windows: Record<string, Limits['windows']> = {
       agy: [
         { ...session, ...gemini, left: near ? 2 : 80 },
         { ...weekly, ...gemini, left: near ? 41 : 95 },
-        { ...session, ...others, left: 100, resetsAt: hours(5) },
-        { ...weekly, ...others, left: 100, resetsAt: hours(7 * 24) },
       ],
       codex: [{ group: '', name: 'minutes:43200', label: '30 days', left: near ? 4 : 88, resetsAt: hours(26 * 24) }],
       new: [session, weekly],

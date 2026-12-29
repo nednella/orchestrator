@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/nednella/orchestrator/internal/agent"
@@ -24,12 +25,13 @@ func (p Provider) Limits(ctx context.Context, _ string) ([]agent.Window, error) 
 	return readLimits(out)
 }
 
-// known are the limits every plan of agy's has, by agy's id, as the owner sees them called.
+// otherVendors begins the id of each limit for the models of Claude and GPT, which the app does not show.
+const otherVendors = "3p-"
+
+// known are the limits of Gemini that every plan of agy's has, by agy's id, as the owner sees them called.
 var known = map[string]agent.Window{
 	"gemini-5h":     {Group: "Gemini models", Name: agent.FiveHour, Label: agent.FiveHourLabel},
 	"gemini-weekly": {Group: "Gemini models", Name: agent.SevenDay, Label: agent.SevenDayLabel},
-	"3p-5h":         {Group: "Other models", Name: agent.FiveHour, Label: agent.FiveHourLabel},
-	"3p-weekly":     {Group: "Other models", Name: agent.SevenDay, Label: agent.SevenDayLabel},
 }
 
 // readLimits reads the answer of `agy usage --json`. agy leaves out what it does not know: a limit with nothing said of
@@ -60,7 +62,7 @@ func readLimits(out []byte) ([]agent.Window, error) {
 	var windows []agent.Window
 	for _, g := range answer.Command.Data.Groups {
 		for _, b := range g.Buckets {
-			if b.Left == nil {
+			if b.Left == nil || strings.HasPrefix(b.ID, otherVendors) {
 				continue
 			}
 			w, ok := known[b.ID]
