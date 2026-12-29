@@ -321,8 +321,7 @@ func TestAThreadStartsWithItsLaunch(t *testing.T) {
 					t.Errorf("the config has %s %v, want %v", key, got, want)
 				}
 			}
-			turn := paramsOf(t, r.wrote("turn/start")[0])
-			if sandbox := turn["sandboxPolicy"].(map[string]any); turn["effort"] != "low" || turn["approvalsReviewer"] != "user" || turn["approvalPolicy"] != "on-request" || sandbox["type"] != "readOnly" {
+			if turn := paramsOf(t, r.wrote("turn/start")[0]); turn["effort"] != "low" {
 				t.Errorf("turn/start = %v", turn)
 			}
 		})

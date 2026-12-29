@@ -40,7 +40,7 @@ func (p Provider) Label() string { return label }
 
 // Capabilities: codex tells of the end of a background command or a subagent in no turn of its own.
 func (p Provider) Capabilities() agent.Capabilities {
-	return agent.Capabilities{LaunchFile: true, SessionFirst: true, KeepsPrompt: true, ReadsUnasked: true}
+	return agent.Capabilities{LaunchFile: true, SessionFirst: true, KeepsPrompt: true, ReadsUnasked: true, FullNeedsRestart: true}
 }
 
 func (p Provider) OrchestratorTool(string) string { return "" }
@@ -55,12 +55,11 @@ func (p Provider) AskTool() string { return "request_user_input" }
 func (p Provider) Fill(_ string, l agent.Launch) agent.Launch { return l }
 
 var (
-	errNoModels       = &agent.Unsupported{Reason: "Codex's models are not listed yet"}
-	errNoLimits       = &agent.Unsupported{Reason: "Codex's plan limits are not read yet"}
-	errNoAccessChange = &agent.Unsupported{Reason: "Codex cannot change a thread's access yet"}
-	errNoFileRewind   = &agent.Unsupported{Reason: "Codex cannot rewind files"}
-	errNoRewind       = &agent.Unsupported{Reason: "Codex cannot go back to an earlier message yet"}
-	errNoUsage        = &agent.Unsupported{Reason: "Codex does not report plan usage in a thread"}
+	errNoModels     = &agent.Unsupported{Reason: "Codex's models are not listed yet"}
+	errNoLimits     = &agent.Unsupported{Reason: "Codex's plan limits are not read yet"}
+	errNoFileRewind = &agent.Unsupported{Reason: "Codex cannot rewind files"}
+	errNoRewind     = &agent.Unsupported{Reason: "Codex cannot go back to an earlier message yet"}
+	errNoUsage      = &agent.Unsupported{Reason: "Codex does not report plan usage in a thread"}
 )
 
 func (p Provider) Models(context.Context) ([]agent.Model, error) { return nil, errNoModels }
