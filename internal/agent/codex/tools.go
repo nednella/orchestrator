@@ -157,42 +157,40 @@ func changesInput(changes []change) (tool string, input map[string]any) {
 	return "MultiEdit", map[string]any{"file_path": strings.Join(paths, ", "), "edits": edits}
 }
 
-// edits are the hunks of a change that updates its file. Codex writes where the file went after the last one.
+// edits are the changed places of a change that updates its file. Codex writes where the file went after the last one.
 func (c change) edits() []edit {
 	return editsOf(strings.TrimSuffix(c.Diff, "\n\nMoved to: "+c.Kind.Move))
 }
 
-// editsOf are the hunks of a unified diff that has no file header.
+// editsOf are the changed places of a unified diff that has no file header, without the lines around them.
 func editsOf(diff string) []edit {
 	edits := []edit{}
-	var last byte
+	inHunk := false
+	// text is the one that the line before is in, nil when that line did not change.
+	var text *string
 	for line := range strings.SplitAfterSeq(diff, "\n") {
-		if strings.HasPrefix(line, "@@") {
-			edits = append(edits, edit{})
-			continue
-		}
-		if line == "" || len(edits) == 0 {
-			continue
-		}
-		e := &edits[len(edits)-1]
-		kind := line[0]
-		if kind == '\\' {
+		switch {
+		case strings.HasPrefix(line, "@@"):
+			inHunk, text = true, nil
+		case line == "" || !inHunk:
+		case line[0] == '-' || line[0] == '+':
+			if text == nil {
+				edits = append(edits, edit{})
+			}
+			e := &edits[len(edits)-1]
+			text = &e.Old
+			if line[0] == '+' {
+				text = &e.New
+			}
+			*text += line[1:]
+		case line[0] == '\\':
 			// "\ No newline at end of file" is of the line before it.
-			if last != '+' {
-				e.Old = strings.TrimSuffix(e.Old, "\n")
+			if text != nil {
+				*text = strings.TrimSuffix(*text, "\n")
 			}
-			if last != '-' {
-				e.New = strings.TrimSuffix(e.New, "\n")
-			}
-			continue
+		default:
+			text = nil
 		}
-		if kind != '+' {
-			e.Old += line[1:]
-		}
-		if kind != '-' {
-			e.New += line[1:]
-		}
-		last = kind
 	}
 	return edits
 }
