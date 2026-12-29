@@ -24,6 +24,8 @@ import (
 // ask is a request of codex's that waits for a yes or a no.
 type ask struct {
 	request json.RawMessage
+	// by is the agent that asks.
+	by *subagent
 	// about is the chat's id of the call it is for, or the turn's when the chat shows no such call.
 	about string
 	tool  string
@@ -50,8 +52,9 @@ var (
 )
 
 // asked answers a request of codex's, or has the owner do so. One that cannot be read as an approval of a known kind, for
-// a turn of this thread that goes on, gets a no at every access: nobody could say what a yes would let run.
-func (c *connection) asked(r rpc.Request) {
+// a turn of this thread's or of a subagent's that goes on, gets a no at every access: nobody could say what a yes would
+// let run.
+func (c *connection) asked(r rpc.Request, by *subagent) {
 	var of struct {
 		Thread string `json:"threadId"`
 		Turn   string `json:"turnId"`
@@ -59,7 +62,7 @@ func (c *connection) asked(r rpc.Request) {
 	_ = json.Unmarshal(r.Params, &of)
 	// The owner sees codex's words without the thread's token. An answer that repeats them does so as codex wrote them.
 	params := c.hidden(r.Params)
-	a := &ask{request: r.ID}
+	a := &ask{request: r.ID, by: by}
 	var err error
 	switch r.Method {
 	case "item/commandExecution/requestApproval":
@@ -81,7 +84,7 @@ func (c *connection) asked(r rpc.Request) {
 		c.rpc.RefuseUnknown(r)
 		return
 	}
-	if of.Thread != c.thread || !c.isOpen(of.Turn) || c.turn.stopping {
+	if by == nil && of.Thread != c.thread || !c.runs(by, of.Turn) || by == nil && c.turn.stopping {
 		err = errors.New("it is for no turn that runs")
 	}
 	if err != nil {
@@ -96,15 +99,14 @@ func (c *connection) asked(r rpc.Request) {
 	case a.edits && c.access != thread.Supervised:
 		c.deny(a, prompts.ReadRefused())
 	default:
-		c.turn.shown = true
 		if a.questions != nil {
 			// Codex tells of no item for its questions.
-			call := &call{use: use{a.about, a.tool, a.input}, item: a.about}
+			call := &call{use: use{a.about, a.tool, a.input}, by: by, item: a.about}
 			c.calls = append(c.calls, call)
-			c.host.Event(chat.Event{Kind: chat.KindToolUse, ID: call.id, Tool: call.tool, Input: call.input})
+			c.tell(by, chat.Event{Kind: chat.KindToolUse, ID: call.id, Tool: call.tool, Input: call.input})
 		}
 		c.asks = append(c.asks, a)
-		c.host.Event(chat.Event{Kind: chat.KindApproval, ID: a.ApprovalID(), Parent: a.about, Tool: a.tool, Input: a.input, Notes: a.notes, Text: cut(oneLine(a.reason), maxReason)})
+		c.tell(by, chat.Event{Kind: chat.KindApproval, ID: a.ApprovalID(), Parent: a.about, Tool: a.tool, Input: a.input, Notes: a.notes, Text: cut(oneLine(a.reason), maxReason)})
 	}
 }
 
@@ -143,7 +145,7 @@ func (c *connection) readCommand(a *ask, params json.RawMessage) error {
 	if inner, ok := inShell(command); ok {
 		command = inner
 	}
-	for _, call := range c.callsOf(p.Item) {
+	for _, call := range c.callsOf(a.by, p.Item) {
 		a.about = call.id
 	}
 	a.tool, a.input, a.reason = "Bash", encode(map[string]any{"command": command}), p.Reason
@@ -160,7 +162,7 @@ func (c *connection) readChange(a *ask, params json.RawMessage) error {
 	if err := json.Unmarshal(params, &p); err != nil {
 		return err
 	}
-	calls := c.callsOf(p.Item)
+	calls := c.callsOf(a.by, p.Item)
 	if len(calls) == 0 || len(calls[0].changes) == 0 {
 		return errors.New("codex did not tell the files")
 	}
@@ -200,6 +202,9 @@ func (c *connection) readPermissions(a *ask, params, whole json.RawMessage) erro
 	a.about, a.yes = p.Item, grant(asked.Permissions)
 	a.tool, a.input, a.reason = "request_permissions", encode(map[string]any{"permissions": p.Permissions}), p.Reason
 	a.notes = []string{"Holds until this turn ends"}
+	if a.by != nil {
+		a.notes = []string{"Holds until the turn of this subagent ends"}
+	}
 	if p.Dir != c.start.Dir {
 		a.notes = append(a.notes, "Asked for in "+quoted(p.Dir))
 	}
@@ -236,7 +241,7 @@ func (c *connection) readServerCall(a *ask, params json.RawMessage) error {
 		a.input = encode(struct{}{})
 	}
 	for _, call := range c.calls {
-		if call.tool == a.tool && sameInput(call.input, a.input) && !slices.ContainsFunc(c.asks, func(o *ask) bool { return o.about == call.id }) {
+		if call.by == a.by && call.tool == a.tool && sameInput(call.input, a.input) && !slices.ContainsFunc(c.asks, func(o *ask) bool { return o.about == call.id }) {
 			a.about = call.id
 			break
 		}
@@ -319,7 +324,7 @@ func (c *connection) Deny(id, reason string) error {
 
 // finishQuestions gives the call of the questions its result, which codex tells of as little as of the call.
 func (c *connection) finishQuestions(a *ask, text string, failed bool) {
-	for _, call := range c.callsOf(a.about) {
+	for _, call := range c.callsOf(a.by, a.about) {
 		c.finish(call, text, failed)
 	}
 }
@@ -327,6 +332,10 @@ func (c *connection) finishQuestions(a *ask, text string, failed bool) {
 // deny says no, which takes no reason: the reason goes into the turn as a message of its own. One message of the owner's
 // denies all that waits, and codex gets its text once.
 func (c *connection) deny(a *ask, reason string) {
+	if a.by != nil {
+		c.denySubagent(a, reason)
+		return
+	}
 	c.rpc.Reply(a.request, a.no)
 	reasons := c.reasons()
 	if reason == "" || slices.ContainsFunc(c.waiting[:reasons], func(m *message) bool { return m.input[0].Text == reason }) {
@@ -349,8 +358,6 @@ func (c *connection) reasons() int {
 func (c *connection) withdraw(match func(*ask) bool) {
 	c.asks.Withdraw(c.host, match, func(*ask) {})
 }
-
-func every(*ask) bool { return true }
 
 func (c *connection) resolved(params json.RawMessage) {
 	var p struct {

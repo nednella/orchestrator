@@ -47,13 +47,13 @@ func TestAForkGoesOnInACopyThatEndsWithTheTurnOfTheReply(t *testing.T) {
 	delete(got, "config")
 	delete(got, "cwd")
 	want := map[string]any{
-		"threadId": forkedThread, "lastTurnId": "turn-7", "excludeTurns": true, "model": "gpt-6-luna", "developerInstructions": "Be brief.",
+		"threadId": forkedThread, "lastTurnId": "turn-7", "excludeTurns": true, "model": "gpt-6-luna", "developerInstructions": "Be brief.\n\n" + prompts.CodexSandbox(),
 		"approvalPolicy": "on-request", "approvalsReviewer": "user", "sandbox": "read-only",
 	}
 	if object(got) != object(want) {
 		t.Errorf("thread/fork has %s, want %s", object(got), object(want))
 	}
-	// The conversation keeps the prompt of the thread it forks, which has neither text.
+	// The conversation keeps the prompt of the thread it forks, which has neither text. Its subagents get the new one.
 	same(t, "what codex gets", r.messages(), []string{"start " + prompts.CodexSandbox() + " You are a fork. hi", "start again"})
 }
 
@@ -244,6 +244,12 @@ func TestAnEditFindsTheTurnThatTheMessageStarted(t *testing.T) {
 		}, notFound, errJoined},
 		"overtaken by a stop": {func(m string) []string {
 			return []string{page(nil, held("turn-1", "userMessage", m, prompts.StoppedOver()), held("turn-0", "userMessage", m, "a"))}
+		}, notFound, errJoined},
+		"before a turn that a subagent outlived": {func(m string) []string {
+			return []string{page(nil, held("turn-2", "userMessage", "other", "b"), held("turn-1", activityItem, "", ""), held("turn-2", activityItem, "", ""), held("turn-1", "agentMessage", "", "a"), held("turn-1", "userMessage", m, "a"), held("turn-0", activityItem, "", ""))}
+		}, found, nil},
+		"in a turn that another message started, with the end of an earlier subagent between": {func(m string) []string {
+			return []string{page(nil, held("turn-1", "userMessage", m, "a"), held("turn-0", activityItem, "", ""), held("turn-1", "userMessage", "other", "b"))}
 		}, notFound, errJoined},
 		"nowhere": {func(string) []string {
 			return []string{page(nil, held("turn-0", "userMessage", "other", "a"))}

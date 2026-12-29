@@ -37,6 +37,10 @@ func (c *connection) uses(i item) []use {
 		return one("Read", map[string]string{"file_path": i.Path})
 	case "mcpToolCall":
 		return []use{{i.ID, c.serverTool(i.Server, i.Tool), i.Arguments}}
+	case activityItem:
+		return one(i.activityUse())
+	case "collabAgentToolCall":
+		return one(i.Tool+"_agent", struct{}{})
 	}
 	rest := map[string]json.RawMessage{}
 	_ = json.Unmarshal(i.raw, &rest)
@@ -46,6 +50,22 @@ func (c *connection) uses(i item) []use {
 		}
 	}
 	return one(i.Type, rest)
+}
+
+// activityUse is what an agent did to a subagent. Codex keeps the task and the messages it gave to itself.
+func (i item) activityUse() (tool string, input any) {
+	name := (&subagent{path: i.AgentPath}).name()
+	switch i.Activity {
+	case wasStarted:
+		input := map[string]string{"description": name}
+		if i.Model != "" {
+			input["model"] = modelPrefix + i.Model
+		}
+		return "Agent", input
+	case wasStopped:
+		return "interrupt_agent", map[string]string{"to": name}
+	}
+	return "message_agent", map[string]string{"to": name}
 }
 
 type webAction struct {

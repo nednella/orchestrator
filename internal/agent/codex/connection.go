@@ -66,14 +66,14 @@ type connection struct {
 	calls []*call
 	// plans counts the plans the chat has shown.
 	plans int
+	// subagents are the ones that an item has named in this run, and strangers what codex told and asked of each thread
+	// that none has named yet.
+	subagents []*subagent
+	strangers map[string][]rpc.Request
 
-	// spent is what codex has counted for the conversation so far, which is not known until counted is set, and totals what
-	// it had at the end of each turn. held is the first count while spent was not known: it may be all of an earlier run's
-	// or of a fork's source, so it waits for the next count or the end of the turn.
-	spent   breakdown
-	counted bool
-	totals  map[string]breakdown
-	held    *chat.Event
+	// tally is that of the thread's own agent, and totals what it was at the end of each turn.
+	tally
+	totals map[string]breakdown
 
 	// reverting finds out what became of the revert that codex has not confirmed, nil for none.
 	reverting func()
@@ -119,16 +119,22 @@ func (c *connection) Wait() error {
 // leave closes what codex left open when it ended: its turn, unless the host ended the run, and the messages it never took
 // in.
 func (c *connection) leave(byItself bool) {
-	c.closeTexts()
-	if c.turn != nil {
-		c.endCount(c.turn.failure)
+	for _, a := range c.subagents {
+		c.closeTexts(a)
+		c.endCount(&a.tally, nil)
 	}
-	if c.turn != nil && c.ctx.Err() == nil {
+	c.closeTexts(nil)
+	if c.turn != nil {
+		c.endCount(&c.tally, c.turn.failure)
+	}
+	if c.ctx.Err() == nil {
 		for _, call := range slices.Clone(c.calls) {
 			if !call.background {
 				c.finish(call, "Codex ended before this did", true)
 			}
 		}
+	}
+	if c.turn != nil && c.ctx.Err() == nil {
 		// Wait returns why orchestrator ended codex, which the chat shows after the turn.
 		why := ""
 		if byItself {
@@ -185,39 +191,56 @@ func (c *connection) call(method string, params any, done func(json.RawMessage, 
 	})
 }
 
+// receive sorts what codex tells and asks by its thread: each subagent has one of its own.
 func (c *connection) receive(r rpc.Request) {
-	if r.ID != nil {
-		c.asked(r)
-		return
-	}
-	r.Params = c.hidden(r.Params)
 	var of struct {
 		Thread string `json:"threadId"`
 	}
 	_ = json.Unmarshal(r.Params, &of)
-	// Codex's subagents have threads of their own, whose turns are not this thread's.
-	if of.Thread != "" && of.Thread != c.thread {
+	by := c.subagentOf(of.Thread)
+	if by == nil && of.Thread != "" && of.Thread != c.thread {
+		c.hold(of.Thread, r)
 		return
 	}
+	c.handle(r, by)
+}
+
+// handle follows what the agent by does.
+func (c *connection) handle(r rpc.Request, by *subagent) {
+	if r.ID != nil {
+		c.asked(r, by)
+		return
+	}
+	r.Params = c.hidden(r.Params)
 	switch r.Method {
 	case "turn/started":
+		if by != nil {
+			c.subagentStarted(by, r.Params)
+			return
+		}
 		c.turnStarted(r.Params)
 	case "turn/completed":
+		if by != nil {
+			c.subagentCompleted(by, r.Params)
+			return
+		}
 		c.turnCompleted(r.Params)
+	case "thread/status/changed":
+		c.statusChanged(by, r.Params)
 	case "turn/plan/updated":
-		c.planned(r.Params)
+		c.planned(by, r.Params)
 	case "item/started":
-		c.itemStarted(r.Params)
+		c.itemStarted(by, r.Params)
 	case "item/completed":
-		c.itemCompleted(r.Params)
+		c.itemCompleted(by, r.Params)
 	case "item/agentMessage/delta":
-		c.wrote(chat.KindMessage, r.Params)
+		c.wrote(by, chat.KindMessage, r.Params)
 	case "item/reasoning/summaryTextDelta":
-		c.wrote(chat.KindThought, r.Params)
+		c.wrote(by, chat.KindThought, r.Params)
 	case "serverRequest/resolved":
 		c.resolved(r.Params)
 	case "thread/tokenUsage/updated":
-		c.used(r.Params)
+		c.used(by, r.Params)
 	case "account/rateLimits/updated":
 		c.limited(r.Params)
 	case "error":

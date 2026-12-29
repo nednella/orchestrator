@@ -222,40 +222,43 @@ func (c *connection) name(t *turn, id string) { t.id, c.latest = id, id }
 // isOpen reports whether id is the open turn's, which codex has not ended.
 func (c *connection) isOpen(id string) bool { return c.turn != nil && !c.turn.over && c.turn.id == id }
 
-func (c *connection) turnStarted(params json.RawMessage) {
+// readTurn is the turn of a turn/started or a turn/completed.
+func readTurn(params json.RawMessage) ending {
 	var p struct {
 		Turn ending `json:"turn"`
 	}
 	_ = json.Unmarshal(params, &p)
+	return p.Turn
+}
+
+func (c *connection) turnStarted(params json.RawMessage) {
+	started := readTurn(params)
 	switch {
 	case c.turn == nil:
 		c.turn = &turn{accepted: true}
-		c.name(c.turn, p.Turn.ID)
+		c.name(c.turn, started.ID)
 		c.flush()
 	case !c.turn.accepted:
-		c.name(c.turn, p.Turn.ID)
+		c.name(c.turn, started.ID)
 	}
 }
 
 func (c *connection) turnCompleted(params json.RawMessage) {
-	var p struct {
-		Turn ending `json:"turn"`
-	}
-	_ = json.Unmarshal(params, &p)
+	e := readTurn(params)
 	switch t := c.turn; {
 	case t == nil:
 	case !t.accepted:
-		t.early = &p.Turn
-	case t.id == p.Turn.ID && !t.over:
-		c.completed(t, p.Turn)
+		t.early = &e
+	case t.id == e.ID && !t.over:
+		c.completed(t, e)
 	}
 }
 
 // completed handles codex's end of t. The commands that t ran go on in codex, so a stop ends each of them first.
 func (c *connection) completed(t *turn, e ending) {
 	t.over = true
-	c.endCount(cmp.Or(e.Error, t.failure))
-	c.withdraw(every)
+	c.endCount(&c.tally, cmp.Or(e.Error, t.failure))
+	c.withdraw(func(a *ask) bool { return a.by == nil })
 	for _, m := range c.waiting {
 		m.steered = false
 	}
@@ -267,8 +270,8 @@ func (c *connection) completed(t *turn, e ending) {
 	switch e.Status {
 	case "completed":
 		if c.reasons() > 0 {
-			c.closeTexts()
-			c.leaveBehind(false)
+			c.closeTexts(nil)
+			c.leaveBehind(nil, false)
 			t.goesOn = true
 			c.flush()
 			return
@@ -290,16 +293,31 @@ func (c *connection) endTurn(t *turn, why string, failed bool) {
 	if c.turn != t {
 		return
 	}
-	c.closeTexts()
-	left := c.leaveBehind(t.stopped)
+	c.closeTexts(nil)
+	left := c.leaveBehind(nil, t.stopped)
 	c.turn = nil
 	if t.shown && !c.waits(t.awaited) {
 		c.host.Event(chat.Event{Kind: chat.KindTurnEnd, Error: failed, Text: why})
 	}
-	if t.stopped && len(left) > 0 {
-		c.host.Event(chat.Event{Kind: chat.KindNote, Text: "Codex did not stop this command, which may still run: " + strings.Join(left, ", ")})
+	if t.stopped {
+		c.note(mayStillRun(left))
 	}
 	c.flush()
+}
+
+// mayStillRun is the note about the commands that codex did not stop, "" when there are none.
+func mayStillRun(commands []string) string {
+	if len(commands) == 0 {
+		return ""
+	}
+	return "Codex did not stop this command, which may still run: " + strings.Join(commands, ", ")
+}
+
+// note tells the owner text in the chat, if there is any.
+func (c *connection) note(text string) {
+	if text != "" {
+		c.host.Event(chat.Event{Kind: chat.KindNote, Text: text})
+	}
 }
 
 // failed keeps the error of the open turn that codex gave up on. One that it tries again after is only logged.
@@ -384,26 +402,13 @@ func (c *connection) stopCommands(done func()) {
 		c.terminate(done)
 		return
 	}
-	c.call("thread/backgroundTerminals/list", map[string]string{"threadId": c.thread}, func(r json.RawMessage, err error) {
-		if c.rpc.Ended() {
-			return
-		}
-		var reply struct {
-			Running []struct {
-				Item    string `json:"itemId"`
-				Process string `json:"processId"`
-			} `json:"data"`
-		}
-		if err == nil {
-			err = json.Unmarshal(r, &reply)
-		}
+	c.running(c.thread, func(commands []running, err error) {
 		if err != nil {
-			c.logf("codex did not tell which commands run: %v", err)
 			c.terminate(done)
 			return
 		}
-		for _, running := range reply.Running {
-			for _, call := range c.callsOf(running.Item) {
+		for _, running := range commands {
+			for _, call := range c.callsOf(nil, running.Item) {
 				call.process = running.Process
 			}
 		}
@@ -414,11 +419,55 @@ func (c *connection) stopCommands(done func()) {
 	})
 }
 
+// running is a command that codex runs.
+type running struct {
+	Item    string `json:"itemId"`
+	Process string `json:"processId"`
+	Command string `json:"command"`
+}
+
+// running asks codex which commands of the thread run. found is not called when codex ends first.
+func (c *connection) running(thread string, found func([]running, error)) {
+	c.call("thread/backgroundTerminals/list", map[string]string{"threadId": thread}, func(r json.RawMessage, err error) {
+		if c.rpc.Ended() {
+			return
+		}
+		var reply struct {
+			Running []running `json:"data"`
+		}
+		if err == nil {
+			err = json.Unmarshal(r, &reply)
+		}
+		if err != nil {
+			c.logf("codex did not tell which commands run: %v", err)
+		}
+		found(reply.Running, err)
+	})
+}
+
+// end has codex end a process of the thread. terminated is false when codex knows none or could not end it. done is not
+// called when codex ends first.
+func (c *connection) end(thread, process string, done func(terminated bool, err error)) {
+	c.call("thread/backgroundTerminals/terminate", map[string]string{"threadId": thread, "processId": process}, func(r json.RawMessage, err error) {
+		if c.rpc.Ended() {
+			return
+		}
+		var reply struct {
+			Terminated bool `json:"terminated"`
+		}
+		_ = json.Unmarshal(r, &reply)
+		if err != nil {
+			c.logf("codex did not stop a command: %v", err)
+		}
+		done(reply.Terminated, err)
+	})
+}
+
 // unnamed are the commands of the turn whose process codex has not named: it names none of a command that needed an
 // approval until that ends.
 func (c *connection) unnamed() []*call {
 	return slices.DeleteFunc(slices.Clone(c.calls), func(call *call) bool {
-		return call.command == "" || call.process != "" || call.background
+		return call.by != nil || call.command == "" || call.process != "" || call.background
 	})
 }
 
@@ -431,23 +480,14 @@ func (c *connection) terminate(done func()) {
 		}
 	}
 	for _, call := range slices.Clone(c.calls) {
-		if call.background || call.process == "" {
+		if call.by != nil || call.background || call.process == "" {
 			continue
 		}
 		left++
-		c.call("thread/backgroundTerminals/terminate", map[string]string{"threadId": c.thread, "processId": call.process}, func(r json.RawMessage, err error) {
-			if c.rpc.Ended() {
-				return
-			}
-			var reply struct {
-				Terminated bool `json:"terminated"`
-			}
-			_ = json.Unmarshal(r, &reply)
-			if err != nil {
-				c.logf("codex did not stop a command: %v", err)
-			} else if !reply.Terminated {
+		c.end(c.thread, call.process, func(terminated bool, err error) {
+			if err == nil && !terminated {
 				c.lose(call)
-			} else if slices.Contains(c.calls, call) && !call.background {
+			} else if terminated && slices.Contains(c.calls, call) && !call.background {
 				c.finish(call, whyStopped, true)
 			}
 			stopped()

@@ -38,6 +38,8 @@ type Provider struct {
 	stopLimit time.Duration
 	// editLimit is how long codex may take to go back to before a message.
 	editLimit time.Duration
+	// nameLimit is how long what codex tells of a thread waits for the item that names it as a subagent's.
+	nameLimit time.Duration
 }
 
 // New is the agent whose command is found in env.
@@ -123,10 +125,12 @@ func (p Provider) Connect(ctx context.Context, s agent.Start, h agent.Host) (age
 	p.stopLimit = cmp.Or(p.stopLimit, 20*time.Second)
 	// Codex itself gives the thread it closes for a revert 20 seconds.
 	p.editLimit = cmp.Or(p.editLimit, time.Minute)
+	p.nameLimit = cmp.Or(p.nameLimit, 10*time.Second)
 	c := &connection{
 		ctx: ctx, start: s, host: h, process: process, stop: stop, limits: p, server: server,
 		answered: new(atomic.Bool), access: thread.StoredAccess(string(s.Launch.Access)),
 		effort: s.Launch.Effort, totals: map[string]breakdown{}, openedWith: map[string][]*message{},
+		strangers: map[string][]rpc.Request{},
 	}
 	if s.PlanOnly {
 		c.access = thread.Read

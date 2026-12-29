@@ -21,8 +21,8 @@ func TestTheConfigOfAThread(t *testing.T) {
 			r.untilKind(chat.KindInit)
 			config := paramsOf(t, r.wrote(method)[0])["config"].(map[string]any)
 			delete(config, "shell_environment_policy")
-			want := `{"agents.enabled":false,"allow_login_shell":false,"features.apps":false,"features.default_mode_request_user_input":true,"features.goals":false,` +
-				`"features.shell_snapshot":false,"features.write_stdin_approval":true,"model_reasoning_effort":"low",` +
+			want := `{"agents.enabled":true,"allow_login_shell":false,"features.apps":false,"features.default_mode_request_user_input":true,"features.goals":false,` +
+				`"features.multi_agent_v2":{"enabled":true,"max_concurrent_threads_per_session":4},"features.shell_snapshot":false,"features.wake_on_agent_messages":false,"features.write_stdin_approval":true,"model_reasoning_effort":"low",` +
 				`"project_doc_fallback_filenames":["CLAUDE.md"],"project_doc_max_bytes":262144,"project_root_markers":[".git"]}`
 			if got := object(config); got != want {
 				t.Errorf("the config is %s\nwant %s", got, want)
