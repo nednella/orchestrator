@@ -3012,6 +3012,11 @@ func (s *Threads) Fork(id, at string) (Thread, error) {
 	if at == "" || cut < 0 {
 		return Thread{}, errors.New("That message is not in the thread's chat")
 	}
+	if p.Capabilities().TurnsHoldJoined {
+		if cut = lastOfTurn(events, cut); cut < 0 {
+			return Thread{}, errors.New("Fork when the turn ends")
+		}
+	}
 	if cut < chat.Began(events, p.Name()) {
 		return Thread{}, fmt.Errorf("This reply is from before the thread changed to %s, so a fork cannot start there", p.Label())
 	}
@@ -3024,14 +3029,28 @@ func (s *Threads) Fork(id, at string) (Thread, error) {
 	}
 	issue, _ := strconv.Atoi(in.Issue)
 	title, model := cmp.Or(in.Title, defaultTitle)+" (fork)", modelOf(in)
-	fork := forkStart{of: id, title: cmp.Or(in.Title, defaultTitle), conversation: conversation, at: at, events: forkedEvents(p, events, cut)}
+	fork := forkStart{of: id, title: cmp.Or(in.Title, defaultTitle), conversation: conversation, at: events[cut].UUID, events: forkedEvents(p, events, cut)}
 	return s.createIn(proj, title, "", issue, "", s.handoverOf(id), "", fork, StartOptions{Provider: p.Name(), Model: model, Access: in.Access, Grant: in.Grant, Place: InProject, dir: in.Path})
 }
 
+// lastOfTurn is the last reply of the turn that the reply events[cut] is in, -1 while that turn runs.
+func lastOfTurn(events []chat.Event, cut int) int {
+	for i := cut + 1; i < len(events); i++ {
+		switch e := events[i]; {
+		case e.Kind == chat.KindTurnEnd || e.Kind == chat.KindExit || e.Kind == chat.KindStart:
+			return cut
+		case e.Kind == chat.KindMessage && e.Agent == "" && e.UUID != "":
+			cut = i
+		}
+	}
+	return -1
+}
+
 // forkedEvents are the source's events that the chat of a fork at its reply events[cut] starts with: those up to the
-// reply, and for an agent that keeps whole turns also what it did after the reply and before the next message. The
-// result of a tool may come after a message that did not wait for it. What the agent does after a denial, a subagent's
-// too, may answer the reason, which is a message for it and which the log does not hold.
+// reply, and for an agent that keeps whole turns also what it did after the reply and before the next message, or up to
+// the turn's end when a message that joined the turn is part of it. The result of a tool may come after a message that did
+// not wait for it. What comes after a denial, a subagent's too, may answer the reason, which is a message for the agent
+// and which the log does not hold.
 func forkedEvents(p agent.Provider, events []chat.Event, cut int) []chat.Event {
 	kept := slices.Clone(events[:cut+1])
 	if !p.Capabilities().WholeTurns {
@@ -3044,9 +3063,9 @@ func forkedEvents(p agent.Provider, events []chat.Event, cut int) []chat.Event {
 	for _, e := range events[cut+1:] {
 		own := e.Agent == ""
 		switch {
-		case e.Kind == chat.KindTurnEnd || e.Kind == chat.KindExit:
+		case e.Kind == chat.KindTurnEnd || e.Kind == chat.KindExit || e.Kind == chat.KindStart:
 			return kept
-		case e.Kind == chat.KindUser, own && e.Kind == chat.KindMessage, own && denied && e.Kind == chat.KindToolUse:
+		case e.Kind == chat.KindUser && (denied || !p.Capabilities().TurnsHoldJoined), own && e.Kind == chat.KindMessage, own && denied && e.Kind == chat.KindToolUse:
 			over = true
 		case e.Kind == chat.KindAnswer && e.Text == "deny":
 			denied = true

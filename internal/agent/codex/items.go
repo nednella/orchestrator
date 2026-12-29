@@ -329,7 +329,7 @@ func (c *connection) said(kind chat.Kind, turn, id, body string) {
 	c.turn.shown = true
 	e := chat.Event{Kind: kind, ID: id, Text: body}
 	if kind == chat.KindMessage {
-		e.UUID = turn + "/" + id
+		e.UUID = replyUUID(turn, id)
 	}
 	c.host.Event(e)
 }
