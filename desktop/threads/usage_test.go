@@ -82,6 +82,40 @@ func TestUsageIsCountedOncePerMessage(t *testing.T) {
 	}
 }
 
+func TestForkCountsOnlyItsOwnUsage(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	src := talkedThread(t, h)
+	copied := []string{assistantLine("msg_1", time.Now().Add(-time.Minute), 1000, 100), assistantLine("msg_2", time.Now(), 2000, 200)}
+	fork, err := h.ForkThread(src.ID, "r1b")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	transcript := writtenTranscript(t)
+	appendLines(t, transcript, `{"type":"queue-operation"}`+"\n")
+	reads := h.Threads().UsageReads()
+	h.Observe(t, fork.ID, "UserPromptSubmit", fmt.Sprintf(`{"prompt":"go","transcript_path":%q}`, transcript))
+	eventually(t, "a read before Claude has copied the source's messages", func() bool { return h.Threads().UsageReads() > reads })
+	time.Sleep(100 * time.Millisecond) // the read is counted as it begins
+	appendLines(t, transcript, copied...)
+	appendLines(t, transcript, assistantLine("msg_3", time.Now(), 10, 1))
+	h.Observe(t, fork.ID, "Stop", "{}")
+	eventually(t, "the fork's turn in the event log", func() bool { return len(h.Events(t, "usage")) > 0 })
+	if row, _ := h.Thread(fork.ID); row.Tokens != 11 {
+		t.Errorf("tokens = %d, want the 11 of the fork's own message", row.Tokens)
+	}
+
+	second := h.Restart(t)
+	appendLines(t, transcript, assistantLine("msg_4", time.Now(), 100, 10))
+	second.Observe(t, fork.ID, "UserPromptSubmit", `{"prompt":"more"}`)
+	second.Observe(t, fork.ID, "Stop", "{}")
+	eventually(t, "the fork's own tokens after a restart", func() bool {
+		row, _ := second.Thread(fork.ID)
+		return row.Tokens == 121
+	})
+}
+
 func TestRowShowsTheModelAndEffortTheAgentUsedLast(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

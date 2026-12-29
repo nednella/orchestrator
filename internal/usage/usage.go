@@ -85,6 +85,7 @@ type Mark struct {
 // Cursor reads a thread's transcripts a little at a time. Claude Code writes each API response
 // once per content block, so a message is counted once by its id.
 type Cursor struct {
+	start time.Time // no message up to this time is ever counted
 	after time.Time // a file read for the first time is counted from this time on
 	tail
 	seen      map[string]bool
@@ -95,7 +96,7 @@ type Cursor struct {
 // NewCursor counts only the messages written after the mark's time: the ones before were counted
 // by an earlier run of the app or belong to an earlier session of a resumed conversation.
 func NewCursor(m Mark) *Cursor {
-	return &Cursor{after: m.After, tail: newTail(m.Offsets), seen: map[string]bool{}}
+	return &Cursor{start: m.After, after: m.After, tail: newTail(m.Offsets), seen: map[string]bool{}}
 }
 
 // After is the time of the latest message read.
@@ -239,9 +240,11 @@ func (t tail) lines(file string, each func(b []byte, known bool)) error {
 	return nil
 }
 
-// count counts the line's message, once. In a file read before, every new line is new; in a file
-// read for the first time, only the lines after c.after are. latest moves to the time of the latest line counted,
-// and the thread's own newest line, not a subagent's, sets what the agent used last.
+// count counts the line's message, once. In a file read before, every line after c.start is new; in a file read for the
+// first time, only the lines after c.after are. The lines up to c.start can come after the first read too: Claude Code
+// writes a fork's transcript with its source's messages first, under their own times, and a read may come before it has
+// written them all. latest moves to the time of the latest line counted, and the thread's own newest line, not a
+// subagent's, sets what the agent used last.
 func (c *Cursor) count(b []byte, known, subagent bool, latest *time.Time, each func(model string, t Tokens)) {
 	if !bytes.Contains(b, []byte(`"usage"`)) {
 		return
@@ -251,7 +254,8 @@ func (c *Cursor) count(b []byte, known, subagent bool, latest *time.Time, each f
 		return
 	}
 	// The event log keeps the time of the latest message in milliseconds.
-	if !known && !l.Timestamp.Truncate(time.Millisecond).After(c.after) {
+	at := l.Timestamp.Truncate(time.Millisecond)
+	if !at.After(c.start) || !known && !at.After(c.after) {
 		return
 	}
 	if l.Timestamp.After(*latest) {
