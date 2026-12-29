@@ -21,6 +21,9 @@ export const RESTARTS_FOR_FULL = ['claude', 'codex']
 // The agents whose tokens have no price.
 export const UNPRICED = ['agy', 'codex']
 
+// The agents that tell of a subagent's end in a turn of their own. The Go side keeps this capability to itself.
+export const REPORTS_TASKS = ['claude']
+
 // The levels that the agents beside Claude name for their models. Antigravity tells its own only once a session is open.
 export const DEFAULT_LEVELS: Record<string, string> = { 'codex/gpt-6-luna': 'medium', 'codex/gpt-5.6-luna': 'low' }
 
