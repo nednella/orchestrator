@@ -11,13 +11,18 @@ const efforts = [
 
 const claude = (id: string, short: string, full: string, fast = false) => ({ id, name: `Claude ${short}`, short, full, efforts, fast })
 
-const agy = (id: string, name: string, levels: string[]) => ({ id: `agy/${id}`, name, short: name, full: `agy/${id}`, efforts: efforts.filter((e) => levels.includes(e.id)), fast: false })
+const plain = (provider: string) => (id: string, name: string, levels: string[]) => ({ id: `${provider}/${id}`, name, short: name, full: `${provider}/${id}`, efforts: efforts.filter((e) => levels.includes(e.id)), fast: false })
+const agy = plain('agy')
+const codex = plain('codex')
 
 // The agents that start again for a change to or from Full access. The Go side keeps this capability to itself.
-export const RESTARTS_FOR_FULL = ['claude']
+export const RESTARTS_FOR_FULL = ['claude', 'codex']
 
 // The agents whose tokens have no price.
-export const UNPRICED = ['agy']
+export const UNPRICED = ['agy', 'codex']
+
+// The levels that the agents beside Claude name for their models. Antigravity tells its own only once a session is open.
+export const DEFAULT_LEVELS: Record<string, string> = { 'codex/gpt-6-luna': 'medium', 'codex/gpt-5.6-luna': 'low' }
 
 // The agents as the Go side gives them, for the mock and the tests.
 export const MOCK_AGENTS: Agent[] = [
@@ -43,6 +48,15 @@ export const MOCK_AGENTS: Agent[] = [
       agy('gemini-carbon', 'Gemini Carbon', ['low', 'medium', 'high']),
       agy('gemini-pro-orchestrator', 'Gemini Pro Orchestrator', []),
       agy('claude-opus-5-5', 'Claude Opus 5.5', ['low', 'medium', 'high']),
+    ],
+  },
+  {
+    provider: 'codex',
+    providerLabel: 'Codex',
+    capabilities: { rewindFiles: false, rewindConversation: false, fork: false, fastMode: false, signIn: false, readsUnasked: true },
+    models: [
+      codex('gpt-6-luna', 'GPT-6-Luna', ['low', 'medium', 'high', 'xhigh', 'max']),
+      codex('gpt-5.6-luna', 'GPT-5.6-Luna', ['low', 'medium', 'high']),
     ],
   },
 ]

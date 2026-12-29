@@ -3,11 +3,11 @@ import { clickAt, newPage, normalizeUrl, pageRects, pageTitle, renderPage, typeT
 import type { PageModel } from './mockBrowser'
 import { mockChat } from './mockChat'
 import { branchFromTitle, freeBranch } from './branch'
-import { MOCK_AGENTS, NEW_AGENT, RESTARTS_FOR_FULL, UNPRICED } from './mockAgents'
+import { DEFAULT_LEVELS, MOCK_AGENTS, NEW_AGENT, RESTARTS_FOR_FULL, UNPRICED } from './mockAgents'
 import { agentNamed, agentOf, effortsOf, optionsAfterModel, supportsFast } from './model'
 import { folderName } from './projectPath'
 import { PROJECT_COLORS, tileHue } from './projectTile'
-import type { Access, AuthLogin, AuthStatus, BrowserState, Changes, ChatImage, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, Digest, DigestItem, DigestSchedule, EventMap, Evidence, GitHubStatus, Issue, LightTheme, Ledger, LedgerRow, Limits, Memory, Note, BranchStatus, Place, PR, Project, Release, RepoPull, RepoPulls, Server, Thread, ThreadAgent, Settings, Snapshot, State, ThemeSetting, UpdateState, UsageRow, WorkRow } from './types'
+import type { Access, Agent, AuthLogin, AuthStatus, BrowserState, Changes, ChatImage, Cleanup, CleanupEvent, CleanupMode, DarkTheme, DeletePlan, Digest, DigestItem, DigestSchedule, EventMap, Evidence, GitHubStatus, Issue, LightTheme, Ledger, LedgerRow, Limits, Memory, Note, BranchStatus, Place, PR, Project, Release, RepoPull, RepoPulls, Server, Thread, ThreadAgent, Settings, Snapshot, State, ThemeSetting, UpdateState, UsageRow, WorkRow } from './types'
 
 type Handler = (payload: never) => void
 
@@ -130,8 +130,9 @@ export function createMock(params: URLSearchParams) {
     whatsNew: params.get('whatsnew'),
     fullDataDir: params.has('fulldata'),
     noModel: params.has('nomodel'),
-    // agy=none is a Mac without Antigravity, agy=fails one whose Antigravity does not give its models.
-    agy: params.get('agy'),
+    // agy=none and codex=none are a Mac without that agent, =fails one whose agent does not give its models, and
+    // =signedout one whose agent says why.
+    agents: { agy: params.get('agy'), codex: params.get('codex') } as Record<string, string | null>,
     // newagent adds an agent the front end has no mark for.
     newAgent: params.has('newagent'),
     // nogithub is a gh that is not signed in.
@@ -145,7 +146,7 @@ export function createMock(params: URLSearchParams) {
     lineage: params.has('lineage'),
     // childask=question or childask=plan has the child ask that; any other value a tool approval.
     childAsk: params.get('childask'),
-    // limits=unsupported is a Claude Code without get_usage, limits=failed a probe that did not answer, limits=none nothing read yet, limits=near windows almost used up.
+    // limits=unsupported is a Claude Code without get_usage, limits=failed a probe that did not answer, limits=none nothing read yet, limits=bare answers with no limits, limits=near windows almost used up.
     limits: params.get('limits'),
     // startms=<ms> is how long a new thread takes to start, as its worktree and its agent do; startfail has the first start of each thread fail, so its retry can be tried.
     startMs: Number(params.get('startms') ?? 1200),
@@ -154,6 +155,7 @@ export function createMock(params: URLSearchParams) {
     setup: params.get('setup'),
   }
   const agents = flags.newAgent ? [...MOCK_AGENTS, NEW_AGENT] : MOCK_AGENTS
+  const installed = () => agents.filter((a) => flags.agents[a.provider] !== 'none')
   const handlers = new Map<string, Set<Handler>>()
   // The reader of each open terminal's output, as GET /term/<id> has one.
   const termReaders = new Map<string, { onData: (bytes: Uint8Array) => void; onEnd: () => void }>()
@@ -559,7 +561,8 @@ export function createMock(params: URLSearchParams) {
     Object.assign(seed('Measure the thumbnail sizes', 0, 'settled', [['working', 55], ['settled', 40]]), { parent: ratio.id, branch: 'measure-the-thumbnail-sizes', worktree: '~/code/acme/storefront/trees/measure-the-thumbnail-sizes' })
     Object.assign(seed('Check the image CDN headers', 0, 'settled', [['working', 50], ['settled', 42]], data[0], 'read'), { parent: ratio.id, branch: '', worktree: '' })
     seed('#12 thread memory', 12, 'waiting', [['working', 30], ['waiting', 7]], data[1])
-    seed('notes sync spike', 0, 'working', [['working', 11]], data[1])
+    const spike = seed('notes sync spike', 0, 'working', [['working', 11]], data[1])
+    Object.assign(spike, { ...runs('codex/gpt-6-luna'), model: 'codex/gpt-6-luna', effort: 'low', cost: 0, unpriced: spike.tokens })
     seed('Why does checkout call the cart API twice?', 0, 'waiting', [['working', 6], ['waiting', 2]], data[0], 'read')
     const headers = seed('Where do we set the cache headers?', 0, 'idle', [['working', 30], ['idle', 24]], data[0], 'read')
     Object.assign(headers, { ...runs('agy/gemini-neon'), model: 'agy/gemini-neon', effort: 'high', cost: 0, unpriced: headers.tokens })
@@ -688,7 +691,7 @@ export function createMock(params: URLSearchParams) {
     if (where) Object.assign(s, where)
     s.action = action
     // As for the real threads, a model of another agent's with no level picked gets the one that agent starts it at.
-    if (model) Object.assign(s, { model, ...runs(model), ...(UNPRICED.includes(runs(model).provider) ? { cost: 0, unpriced: s.tokens } : {}), effort: agentOf(agents, model) === agents[0] ? s.effort : (effortsOf(agentOf(agents, model), model).at(-1)?.id ?? '') })
+    if (model) Object.assign(s, { model, ...runs(model), ...(UNPRICED.includes(runs(model).provider) ? { cost: 0, unpriced: s.tokens } : {}), effort: agentOf(agents, model) === agents[0] ? s.effort : (DEFAULT_LEVELS[model] ?? effortsOf(agentOf(agents, model), model).at(-1)?.id ?? '') })
     if (effort) s.effort = effort
     s.fast = fast && supportsFast(agentNamed(agents, s.provider), s.model)
     // As the Go side does, the thread is listed at once, starting, and its agent and first message come after.
@@ -820,6 +823,7 @@ export function createMock(params: URLSearchParams) {
   function ledgerFor(days: number, project: string): Ledger {
     const dayKey = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10)
     const scale = days === 0 ? 1 : 0.05 + 0.75 * (days / 365)
+    const unpriced = installed().filter((a) => UNPRICED.includes(a.provider))
     const row = (project: string, prompts: number): LedgerRow => ({
       project,
       prompts: Math.round(prompts * scale),
@@ -836,7 +840,7 @@ export function createMock(params: URLSearchParams) {
       avgLeadMs: prompts > 100 ? 5 * 3_600_000 : 0,
       tokens: Math.round(prompts * scale * 61_000),
       cost: prompts * scale * 0.083,
-      unpriced: flags.agy === 'none' ? 0 : Math.round(prompts * scale * 4_000),
+      unpriced: unpriced.length === 0 ? 0 : Math.round(prompts * scale * 4_000),
     })
     const all = [row('storefront', 3104), row('orchestrator', 1209), row('scratch', 38)]
     const projects = all.filter((r) => !project || r.project === project)
@@ -880,13 +884,16 @@ export function createMock(params: URLSearchParams) {
         unpriced: 0,
       }
     }
-    const antigravity = { ...usageRow('agy/gemini-neon', 'high', totals.unpriced / (totals.tokens || 1), 1), cost: 0, unpriced: totals.unpriced }
+    const freeRow = (a: Agent): UsageRow => {
+      const tokens = totals.unpriced / unpriced.length
+      return { ...usageRow(a.models[0].id, 'high', tokens / (totals.tokens || 1), 1), cost: 0, unpriced: Math.round(tokens) }
+    }
     const byModel = [
       usageRow('claude-opus-5-6', 'high', 0.62, Math.round(totals.threads * 0.6)),
       usageRow('claude-opus-5-6', '', 0.21, Math.round(totals.threads * 0.3)),
       usageRow('claude-sonnet-5-6', 'medium', 0.12, Math.round(totals.threads * 0.1)),
       usageRow('claude-haiku-5-5', '', 0.05, Math.round(totals.threads * 0.4)),
-      ...(totals.unpriced > 0 ? [antigravity] : []),
+      ...unpriced.map(freeRow),
     ]
     const hoursAgo = (h: number) => Date.now() - h * 3_600_000
     const titles = ['Retry banner on websocket drop', 'Postcode match ignores case', 'Rename Catalogue to Shop', 'Weekly sales sparkline', 'Dark mode for emails', 'Order export as CSV', 'Faster product search', 'Gift card balance check', 'Stock alerts by email', 'Split the admin bundle']
@@ -1285,17 +1292,26 @@ export function createMock(params: URLSearchParams) {
       unsupported: { windows: [weekly], unsupported: true },
     }
     const all = [of('claude', 'Claude', claude[flags.limits ?? ''] ?? { windows: [session, weekly, fable] })]
-    if (flags.newAgent) all.push(of(NEW_AGENT.provider, NEW_AGENT.providerLabel, { windows: [session, weekly] }))
-    if (flags.agy === 'none') return all
     const gemini = { group: 'Gemini models' }
     const others = { group: 'Other models' }
-    const agy = [
-      { ...session, ...gemini, left: near ? 2 : 80 },
-      { ...weekly, ...gemini, left: near ? 41 : 95 },
-      { ...session, ...others, left: 100, resetsAt: hours(5) },
-      { ...weekly, ...others, left: 100, resetsAt: hours(7 * 24) },
+    const windows: Record<string, Limits['windows']> = {
+      agy: [
+        { ...session, ...gemini, left: near ? 2 : 80 },
+        { ...weekly, ...gemini, left: near ? 41 : 95 },
+        { ...session, ...others, left: 100, resetsAt: hours(5) },
+        { ...weekly, ...others, left: 100, resetsAt: hours(7 * 24) },
+      ],
+      codex: [{ group: '', name: 'minutes:43200', label: '30 days', left: near ? 4 : 88, resetsAt: hours(26 * 24) }],
+      new: [session, weekly],
+    }
+    const beside = installed().slice(1)
+    return [
+      ...all,
+      ...beside.map(({ provider, providerLabel }) => {
+        if (none) return of(provider, providerLabel, { at: 0 })
+        return of(provider, providerLabel, { windows: flags.limits === 'bare' ? [] : windows[provider], error: failed ? `${providerLabel} did not answer in time` : '' })
+      }),
     ]
-    return [...all, of('agy', 'Antigravity', none ? { at: 0 } : { windows: agy, error: failed ? 'agy usage did not answer in 15s' : '' })]
   }
   let limits = limitsNow()
 
@@ -1870,14 +1886,15 @@ export function createMock(params: URLSearchParams) {
     DefaultModel: async (model: string) => {
       if (flags.noModel) return { model, effort: '' }
       const picked = model || 'opus'
-      if (agentOf(agents, picked) !== agents[0]) return { model: picked, effort: '' }
+      if (agentOf(agents, picked) !== agents[0]) return { model: picked, effort: DEFAULT_LEVELS[picked] ?? '' }
       return { model: picked, effort: picked === 'haiku' ? 'low' : 'high' }
     },
-    Agents: async () => agents.filter((a) => a.provider !== 'agy' || flags.agy !== 'none'),
+    Agents: async () => installed(),
     Models: async (provider: string) => {
       const agent = agentNamed(agents, provider)
       if (!agent) throw `no agent "${provider}"`
-      if (provider === 'agy' && flags.agy === 'fails') throw `${agent.providerLabel} did not give its models`
+      if (flags.agents[provider] === 'fails') throw `${agent.providerLabel} did not give its models`
+      if (flags.agents[provider] === 'signedout') throw `${agent.providerLabel} is not signed in: run \`${provider} login\` in a terminal`
       return agent.models
     },
     BrowserOpen: async (id: string, url: string) => {
