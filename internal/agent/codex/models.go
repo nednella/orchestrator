@@ -89,8 +89,7 @@ func askAlone(ctx context.Context, limit time.Duration, argv, env []string, do f
 	case late != nil:
 		return errors.New("Codex did not answer in time")
 	}
-	said, _, _ := strings.Cut(strings.TrimSpace(process.Stderr()), "\n")
-	return errors.New(strings.TrimSuffix("Codex ended before it answered: "+said, ": "))
+	return endedBefore("it answered", process.Stderr())
 }
 
 // listModels asks codex for the models of the owner's account, page by page.
