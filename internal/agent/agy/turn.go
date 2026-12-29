@@ -46,9 +46,9 @@ type turn struct {
 	refusals int
 	// halted is set when a denial ends agy's turn, until the next prompt.
 	halted bool
-	// split is the step whose text the latest message of the host's came in the middle of. The rest of that text has no
-	// uuid, since a fork at the step ends before the message.
-	split string
+	// wrote is the step of the latest piece of text, and split the one it was at when the latest message of the host's
+	// joined. The rest of that text has no uuid, since a fork at the step ends before the message.
+	wrote, split string
 	// own is set while agy works with no prompt open, as when a daemon of its own ended.
 	own         bool
 	interrupted bool
@@ -171,7 +171,6 @@ func (c *connection) responded(p *prompt, r result, err error) {
 		c.flush()
 		return
 	}
-	open := c.text
 	c.closeText()
 	why, failed := outcome(r, err)
 	if p == c.overtaken && why == whyCancelled {
@@ -189,9 +188,7 @@ func (c *connection) responded(p *prompt, r result, err error) {
 			c.logf("agy answered an earlier message: %v", err)
 		}
 		c.spent = usage.Tokens{}
-		if open != nil {
-			c.split = open.id
-		}
+		c.split = c.wrote
 		if c.prompts[0] == c.overtaken {
 			c.endTurn("", true)
 		}

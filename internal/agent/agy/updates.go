@@ -64,8 +64,7 @@ func (c *connection) update(params json.RawMessage) {
 	default:
 		return
 	}
-	// The end of a call that a stop ended may come once the message that the stop overtook has its turn.
-	if c.overtaken == nil || p.Update.Kind != "tool_call_update" {
+	if c.overtaken == nil || !c.ofStopped(u) {
 		c.worked = true
 		if !c.interrupted {
 			c.overtaken = nil
@@ -73,6 +72,12 @@ func (c *connection) update(params json.RawMessage) {
 	}
 	c.rest(false)
 	c.flush()
+}
+
+// ofStopped reports whether u is from the turn before a stop, though the message that the stop overtook has its turn: the
+// end of a call, or the rest of a reply.
+func (c *connection) ofStopped(u update) bool {
+	return u.Kind == "tool_call_update" || u.MessageID != "" && u.MessageID == c.split
 }
 
 // turnUsage is what agy used so far for the oldest open prompt, after each of its model calls. agy tells nothing of what
@@ -119,6 +124,7 @@ func (c *connection) chunk(kind chat.Kind, u update) {
 		c.closeText()
 		c.text = &text{kind: kind, id: u.MessageID}
 	}
+	c.wrote = u.MessageID
 	t, piece := c.text, u.piece()
 	t.body.WriteString(piece)
 	if !t.shown {
