@@ -1931,8 +1931,29 @@ func pastMilli(t *testing.T, ms int64) {
 // of the fetch on the bare origin.
 func slowOrigin(t *testing.T, h *apptest.Harness, origin string, wait time.Duration) {
 	t.Helper()
+	originAfter(t, h, origin, fmt.Sprintf("sleep %g", wait.Seconds()))
+}
+
+// heldOrigin makes each fetch from origin wait until release is called.
+func heldOrigin(t *testing.T, h *apptest.Harness, origin string) (release func()) {
+	t.Helper()
+	held := filepath.Join(t.TempDir(), "held")
+	if err := os.WriteFile(held, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	originAfter(t, h, origin, fmt.Sprintf("while [ -e '%s' ]; do sleep 0.05; done", held))
+	return func() {
+		if err := os.Remove(held); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// originAfter makes each fetch from origin run the shell command wait first.
+func originAfter(t *testing.T, h *apptest.Harness, origin, wait string) {
+	t.Helper()
 	ssh := filepath.Join(t.TempDir(), "slow-ssh")
-	script := fmt.Sprintf("#!/bin/sh\nsleep %g\nfor last; do :; done\nexec sh -c \"$last\"\n", wait.Seconds())
+	script := fmt.Sprintf("#!/bin/sh\n%s\nfor last; do :; done\nexec sh -c \"$last\"\n", wait)
 	if err := os.WriteFile(ssh, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
