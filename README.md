@@ -18,6 +18,8 @@
 
 You need a Mac with Apple silicon, [Claude Code](https://docs.claude.com/en/docs/claude-code), [tmux](https://github.com/tmux/tmux) and the [GitHub CLI](https://cli.github.com) 2.99 or later, logged in.
 
+A thread can also run on OpenAI's [Codex](https://github.com/openai/codex) or Google's Antigravity: put `codex` or `agy` on your PATH and sign in with it, and its models show in the model menu.
+
 Then run:
 
 ```sh

@@ -23,3 +23,4 @@ Start the real app in a browser with the isolation env from `docs/testing.md`: `
 - [Thread browser](thread-browser.md): a thread's window in the project's Chrome for Testing, which the `browser` tool opens, and which a child keeps when the app puts it to sleep after its result.
 - [Usage window](usage-window.md): the plan limits of each agent, their groups and failures, and today's tokens and cost.
 - [Antigravity threads](antigravity.md): threads on Google's `agy`, how to start one from Home, what to check and what agy never asks for.
+- [Codex threads](codex.md): threads on OpenAI's `codex`, how to start one from Home, what to check, what its sandbox asks for and what it cannot do yet.
