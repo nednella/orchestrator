@@ -69,7 +69,7 @@ func startFiles(h *apptest.Harness, id string) (launch, tools string) {
 // params are the parameters of the last request of the method that the thread's agy got.
 func params(t *testing.T, h *apptest.Harness, id, method string) string {
 	t.Helper()
-	requests := h.AgyRequests(t, id, method)
+	requests := h.AgentRequests(t, id, method)
 	if len(requests) == 0 {
 		t.Fatalf("agy got no %s", method)
 	}
@@ -93,7 +93,7 @@ func TestARowShowsTheEffortAgyPicks(t *testing.T) {
 	}
 	levels := func() (sent []string) {
 		t.Helper()
-		for _, r := range h.AgyRequests(t, s.ID, "session/set_config_option") {
+		for _, r := range h.AgentRequests(t, s.ID, "session/set_config_option") {
 			var p struct{ ConfigID, Value string }
 			if err := json.Unmarshal(r.Params, &p); err != nil {
 				t.Fatal(err)
@@ -330,7 +330,7 @@ func TestAnAntigravityThatCannotRunFailsTheStartWithItsReason(t *testing.T) {
 				t.Fatal(err)
 			}
 			said(t, h, s.ID, "You said: hello")
-			if got := len(h.AgyRequests(t, s.ID, "session/prompt")); got != 1 {
+			if got := len(h.AgentRequests(t, s.ID, "session/prompt")); got != 1 {
 				t.Errorf("agy got the first message %d times", got)
 			}
 
@@ -436,7 +436,7 @@ func TestAnAntigravityThatDoesNotAnswerHoldsUpNoOtherThread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "agy asked for its session", func() bool { return len(h.AgyRequests(t, starting.ID, "initialize")) == 1 })
+	eventually(t, "agy asked for its session", func() bool { return len(h.AgentRequests(t, starting.ID, "initialize")) == 1 })
 	others("while an agy starts", "read")
 	if row, _ := h.Thread(starting.ID); row.Start != threads.Starting {
 		t.Errorf("the start = %q, want it still waiting", row.Start)
@@ -577,7 +577,7 @@ func TestAnAntigravityThreadAnswersToItsApprovals(t *testing.T) {
 	if _, err := h.ChatSend(s.ID, "keep working"); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "the turn", func() bool { return stateOf(h, s.ID) == "working" && len(h.AgyRequests(t, s.ID, "session/prompt")) == 2 })
+	eventually(t, "the turn", func() bool { return stateOf(h, s.ID) == "working" && len(h.AgentRequests(t, s.ID, "session/prompt")) == 2 })
 	if err := h.Interrupt(s.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -794,7 +794,7 @@ func TestAMessageThatAStopOvertookKeepsItsPlaceInTheConversation(t *testing.T) {
 	if _, err := h.ChatSend(s.ID, "two"); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "the message that joins", func() bool { return len(h.AgyRequests(t, s.ID, "session/prompt")) == 2 })
+	eventually(t, "the message that joins", func() bool { return len(h.AgentRequests(t, s.ID, "session/prompt")) == 2 })
 	if err := h.Interrupt(s.ID); err != nil {
 		t.Fatal(err)
 	}

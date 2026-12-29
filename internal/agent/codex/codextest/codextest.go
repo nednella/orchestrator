@@ -1,5 +1,5 @@
-// Package codextest is a fake codex, for the tests of the connection. It plays turns of the real codex 0.180.0, which
-// testdata holds, and steps that a test writes.
+// Package codextest is a fake codex, for the tests of the connection and of the app. It plays turns of the real codex
+// 0.180.0, which testdata holds, and steps that a test writes.
 package codextest
 
 import (
@@ -18,8 +18,21 @@ import (
 	"time"
 )
 
-// Thread is the id of the thread that the fake starts.
-const Thread = "22222222-2222-7222-8222-222222222222"
+const (
+	// Thread is the id of the thread that a fake with a script starts.
+	Thread = "22222222-2222-7222-8222-222222222222"
+	// Server is the orchestrator server's name in testdata, for which a fake with no script writes the one it was given.
+	Server = "orchestrator-00000000"
+	// Models is the answer to model/list: the two models of a free account, one that is hidden and one with the level of
+	// turns that go on for days.
+	Models = `{"data":[` +
+		`{"id":"gpt-5.6-luna","model":"gpt-5.6-luna","displayName":"GPT-5.6-Luna","hidden":false,"isDefault":false,"defaultReasoningEffort":"low","supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"medium"},{"reasoningEffort":"high"}]},` +
+		`{"id":"gpt-6-luna","model":"gpt-6-luna","displayName":"GPT-6-Luna","hidden":false,"isDefault":true,"defaultReasoningEffort":"medium","supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"medium"},{"reasoningEffort":"high"},{"reasoningEffort":"xhigh"},{"reasoningEffort":"max"},{"reasoningEffort":"persistent"}]},` +
+		`{"id":"gpt-6-review","model":"gpt-6-review","displayName":"GPT-6-Review","hidden":true,"isDefault":false,"defaultReasoningEffort":"low","supportedReasoningEfforts":[{"reasoningEffort":"low"}]}],"nextCursor":null}`
+	// Limits is the answer to account/rateLimits/read of a free account: one window of 30 days.
+	Limits = `{"rateLimits":{"limitId":"codex","limitName":null,"primary":{"usedPercent":25,"windowDurationMins":43200,"resetsAt":4102444800},"secondary":null},` +
+		`"rateLimitsByLimitId":{"codex":{"limitId":"codex","limitName":null,"primary":{"usedPercent":25,"windowDurationMins":43200,"resetsAt":4102444800},"secondary":null}}}`
+)
 
 // step is one line of a fake codex's script. out is a line the client wrote, and in a line codex wrote; gate
 // waits until the test opens it, none fails when the client wrote a request that no step has taken, and exit ends codex
@@ -63,11 +76,23 @@ type fakeCodex struct {
 	// ids are the client's ids of the script's requests, and messages the ids the client gave the script's messages.
 	ids      map[string]json.RawMessage
 	messages map[string]string
+	// thread is the open thread, and server the name of the orchestrator server it was given.
+	thread, server string
+	// turns counts the turns that a fake with no script made up, and spent the turns whose tokens it has told.
+	turns, spent int
 }
 
 // Run is codex in a process that has FAKE_CODEX_RECORD set, the file it keeps the client's lines in, and nothing in any
 // other. It answers the handshake and then follows the steps in the file FAKE_CODEX_SCRIPT, whose requests the client must
 // send in their order, with the parameters a step names. It does not return.
+//
+// With no script it answers each message in its own way: one that names a recorded turn with that turn, "keep working"
+// with a turn that lasts until it is stopped, "say nothing" with no reply, "what was said" with the messages its
+// conversation holds, and any other with "You said: " and its text. A turn takes 100 tokens in and 10 out. It keeps its
+// conversations in CODEX_HOME, so that another process can go on with one, and fails when that is not set.
+//
+// FAKE_CODEX_MODELS is its answer to model/list, a JSON object with one for each cursor, and FAKE_CODEX_LIMITS the one to
+// account/rateLimits/read.
 //
 // FAKE_CODEX_VERSION is its version, FAKE_CODEX_ACCOUNT its answer to account/read, FAKE_CODEX_REFUSES a method with the
 // error it gets, FAKE_CODEX_SILENT keeps it from answering initialize, FAKE_CODEX_LAST is an in step
@@ -76,10 +101,6 @@ type fakeCodex struct {
 func Run() {
 	if os.Getenv("FAKE_CODEX_RECORD") == "" {
 		return
-	}
-	data, err := os.ReadFile(os.Getenv("FAKE_CODEX_SCRIPT"))
-	if err != nil {
-		fail("%v", err)
 	}
 	f := &fakeCodex{opened: make(chan struct{}), asked: make(chan Msg, 1024), replies: map[string]Msg{}, ids: map[string]json.RawMessage{}, messages: map[string]string{}}
 	f.replied = sync.NewCond(&f.mu)
@@ -94,16 +115,35 @@ func Run() {
 		}
 		os.Exit(0)
 	}()
+	if !scripted() && os.Getenv("CODEX_HOME") == "" {
+		fail("CODEX_HOME is not set")
+	}
 	go f.read()
 	<-f.opened
-	for line := range bytes.Lines(data) {
-		var s step
-		if err := json.Unmarshal(line, &s); err != nil {
-			fail("script: %v", err)
-		}
+	if !scripted() {
+		f.converse()
+	}
+	data, err := os.ReadFile(os.Getenv("FAKE_CODEX_SCRIPT"))
+	if err != nil {
+		fail("%v", err)
+	}
+	for _, s := range steps(string(data)) {
 		f.play(s)
 	}
 	select {}
+}
+
+func scripted() bool { return os.Getenv("FAKE_CODEX_SCRIPT") != "" }
+
+func steps(script string) (steps []step) {
+	for line := range strings.Lines(script) {
+		var s step
+		if err := json.Unmarshal([]byte(line), &s); err != nil {
+			fail("script: %v", err)
+		}
+		steps = append(steps, s)
+	}
+	return steps
 }
 
 // Failed is the file beside the record in which the fake says why it gave up.
@@ -153,15 +193,19 @@ func (f *fakeCodex) play(s step) {
 			f.answered(s.Msg)
 			return
 		}
-		got := <-f.asked
-		if got.Method() != s.Msg.Method() {
-			fail("got %s, want %s", got.Method(), s.Msg.Method())
-		}
-		f.ids[string(s.Msg["id"])] = got["id"]
-		f.compare(got.Method(), params(got), params(s.Msg))
+		f.took(<-f.asked, s)
 	default:
 		fail("no step %q", s.Dir)
 	}
+}
+
+// took checks that got is the request of the step.
+func (f *fakeCodex) took(got Msg, s step) {
+	if got.Method() != s.Msg.Method() {
+		fail("got %s, want %s", got.Method(), s.Msg.Method())
+	}
+	f.ids[string(s.Msg["id"])] = got["id"]
+	f.compare(got.Method(), params(got), params(s.Msg))
 }
 
 func params(m Msg) Msg {
@@ -263,19 +307,46 @@ func (f *fakeCodex) take(m Msg) {
 	case "account/read":
 		account := cmp.Or(os.Getenv("FAKE_CODEX_ACCOUNT"), `{"account":{"type":"chatgpt","email":"owner@example.invalid","planType":"free"},"requiresOpenaiAuth":true}`)
 		f.send(Msg{"id": m["id"], "result": json.RawMessage(account)})
+	case "model/list":
+		pages := map[string]json.RawMessage{"": json.RawMessage(Models)}
+		if set := os.Getenv("FAKE_CODEX_MODELS"); set != "" {
+			clear(pages)
+			_ = json.Unmarshal([]byte(set), &pages)
+		}
+		var cursor string
+		_ = json.Unmarshal(params(m)["cursor"], &cursor)
+		f.send(Msg{"id": m["id"], "result": pages[cursor]})
+	case "account/rateLimits/read":
+		f.send(Msg{"id": m["id"], "result": json.RawMessage(cmp.Or(os.Getenv("FAKE_CODEX_LIMITS"), Limits))})
 	case "thread/start", "thread/resume":
-		p := params(m)
-		id := p["threadId"]
-		if id == nil {
-			id = json.RawMessage(`"` + Thread + `"`)
-		}
-		model := p["model"]
-		if model == nil {
-			model = json.RawMessage(`"gpt-6-luna"`)
-		}
-		f.send(Msg{"id": m["id"], "result": json.RawMessage(fmt.Sprintf(`{"thread":{"id":%s},"model":%s}`, id, model))})
-		close(f.opened)
+		f.open(m)
 	default:
 		f.asked <- m
 	}
+}
+
+// open answers a request that opens a thread. The real codex, too, knows only the threads that have had a message.
+func (f *fakeCodex) open(m Msg) {
+	var p struct {
+		Thread string `json:"threadId"`
+		Model  string `json:"model"`
+		Config struct {
+			Servers map[string]json.RawMessage `json:"mcp_servers"`
+		} `json:"config"`
+	}
+	_ = json.Unmarshal(m["params"], &p)
+	f.thread = cmp.Or(p.Thread, Thread)
+	if !scripted() {
+		if p.Thread == "" {
+			f.thread = newThread()
+		} else if len(messagesOf(p.Thread)) == 0 {
+			f.send(Msg{"id": m["id"], "error": json.RawMessage(fmt.Sprintf(`{"code":-32600,"message":"no rollout found for thread id %s"}`, p.Thread))})
+			return
+		}
+	}
+	for name := range p.Config.Servers {
+		f.server = name
+	}
+	f.send(Msg{"id": m["id"], "result": json.RawMessage(fmt.Sprintf(`{"thread":{"id":%q},"model":%q}`, f.thread, cmp.Or(p.Model, "gpt-6-luna")))})
+	close(f.opened)
 }
