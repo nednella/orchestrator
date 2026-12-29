@@ -65,8 +65,6 @@
   --bg-thread-waiting-hover: rgba(255, 90, 74, 0.11);
   --border-thread-waiting: rgba(255, 90, 74, 0.22);
   --bg-thread-question: rgba(255, 255, 255, 0.04);
-  --agent-claude: #e0875f;
-  --agent-codex: oklch(0.77 0.105 200);
   --bg-user-message: color-mix(in srgb, var(--bg-surface) 92%, #fff);
   /* Links and file chips in a chat, a blue that reads at 4.5:1 or more on the chat in every theme, and the fenced code's surface. */
   --link: #51a2ff;
@@ -74,7 +72,8 @@
   --code-bg: color-mix(in srgb, var(--bg-surface) 90%, var(--bg-app));
   --claude-mark: #d97757;
   --provider-claude: var(--claude-mark);
-  --provider-codex: var(--agent-codex);
+  --provider-codex: var(--text);
+  --provider-agy: #8c7bd1;
   --provider-other: var(--text-soft);
   --vscode-mark: #1f9cf0;
 
@@ -263,8 +262,6 @@
   --bg-thread-waiting-hover: rgba(217, 58, 43, 0.11);
   --border-thread-waiting: rgba(217, 58, 43, 0.25);
   --bg-thread-question: rgba(0, 0, 0, 0.04);
-  --agent-claude: #c15f3c;
-  --agent-codex: oklch(0.495 0.09 200);
   --vscode-mark: #007acc;
   --bg-user-message: color-mix(in srgb, #e4e4e7 55%, #f4f4f5);
   /* Links and file chips in a chat, a blue that reads at 4.5:1 or more on the chat in every theme, and the fenced code's surface. */
@@ -370,8 +367,6 @@
   --bg-thread-waiting-hover: oklch(0.72 0.17 28 / 0.13);
   --border-thread-waiting: oklch(0.72 0.17 28 / 0.26);
   --bg-thread-question: oklch(0.92 0.036 262 / 0.05);
-  --agent-claude: oklch(0.709 0.122 44.5);
-  --agent-codex: oklch(0.77 0.105 200);
   --bg-user-message: oklch(0.285 0.034 262);
   /* Links and file chips in a chat, a blue that reads at 4.5:1 or more on the chat in every theme, and the fenced code's surface. */
   --link: #51a2ff;
@@ -470,8 +465,6 @@
   --bg-thread-waiting-hover: oklch(0.72 0.17 30 / 0.13);
   --border-thread-waiting: oklch(0.72 0.17 30 / 0.26);
   --bg-thread-question: oklch(0.92 0.014 58 / 0.05);
-  --agent-claude: oklch(0.709 0.122 44.5);
-  --agent-codex: oklch(0.77 0.105 200);
   --bg-user-message: oklch(0.3 0.014 58);
   /* Links and file chips in a chat, a blue that reads at 4.5:1 or more on the chat in every theme, and the fenced code's surface. */
   --link: #51a2ff;
@@ -572,8 +565,6 @@
   --bg-thread-waiting-hover: oklch(0.52 0.19 28 / 0.12);
   --border-thread-waiting: oklch(0.52 0.19 28 / 0.26);
   --bg-thread-question: oklch(0.3 0.02 60 / 0.04);
-  --agent-claude: oklch(0.597 0.135 39.9);
-  --agent-codex: oklch(0.495 0.09 200);
   --bg-user-message: oklch(0.925 0.013 85);
   /* Links and file chips in a chat, a blue that reads at 4.5:1 or more on the chat in every theme, and the fenced code's surface. */
   --link: #1447e6;
@@ -677,8 +668,6 @@
   --bg-thread-waiting-hover: oklch(0.5 0.19 28 / 0.12);
   --border-thread-waiting: oklch(0.5 0.19 28 / 0.26);
   --bg-thread-question: oklch(0.3 0.02 262 / 0.04);
-  --agent-claude: oklch(0.597 0.135 39.9);
-  --agent-codex: oklch(0.495 0.09 200);
   --bg-user-message: oklch(0.925 0.019200000000000002 262);
   /* Links and file chips in a chat, a blue that reads at 4.5:1 or more on the chat in every theme, and the fenced code's surface. */
   --link: #1447e6;
@@ -782,8 +771,6 @@
   --bg-thread-waiting-hover: oklch(0.5 0.19 28 / 0.12);
   --border-thread-waiting: oklch(0.5 0.19 28 / 0.26);
   --bg-thread-question: oklch(0.3 0.02 55 / 0.04);
-  --agent-claude: oklch(0.597 0.135 39.9);
-  --agent-codex: oklch(0.495 0.09 200);
   --bg-user-message: oklch(0.915 0.022400000000000003 62);
   /* Links and file chips in a chat, a blue that reads at 4.5:1 or more on the chat in every theme, and the fenced code's surface. */
   --link: #1447e6;
@@ -885,8 +872,6 @@
   --bg-thread-waiting-hover: oklch(0.72 0.17 28 / 0.13);
   --border-thread-waiting: oklch(0.72 0.17 28 / 0.26);
   --bg-thread-question: oklch(0.92 0.02 82 / 0.05);
-  --agent-claude: oklch(0.709 0.122 44.5);
-  --agent-codex: oklch(0.77 0.105 200);
   --bg-user-message: oklch(0.31 0.01 82);
   /* Links and file chips in a chat, a blue that reads at 4.5:1 or more on the chat in every theme, and the fenced code's surface. */
   --link: #51a2ff;
@@ -987,8 +972,6 @@
   --bg-thread-waiting-hover: oklch(0.5 0.19 28 / 0.12);
   --border-thread-waiting: oklch(0.5 0.19 28 / 0.26);
   --bg-thread-question: oklch(0.3 0.02 295 / 0.04);
-  --agent-claude: oklch(0.597 0.135 39.9);
-  --agent-codex: oklch(0.495 0.09 200);
   --bg-user-message: oklch(0.945 0.012 298);
   /* Links and file chips in a chat, a blue that reads at 4.5:1 or more on the chat in every theme, and the fenced code's surface. */
   --link: #1447e6;
@@ -1091,8 +1074,6 @@
   --bg-thread-waiting-hover: oklch(0.72 0.17 28 / 0.13);
   --border-thread-waiting: oklch(0.72 0.17 28 / 0.26);
   --bg-thread-question: oklch(0.92 0.0048 295 / 0.05);
-  --agent-claude: oklch(0.709 0.122 44.5);
-  --agent-codex: oklch(0.77 0.105 200);
   --bg-user-message: color-mix(in srgb, var(--accent) 16%, var(--bg-surface));
   /* Links and file chips in a chat, a blue that reads at 4.5:1 or more on the chat in every theme, and the fenced code's surface. */
   --link: #51a2ff;

@@ -54,11 +54,6 @@ export function providerColor(provider: string): string {
   return `var(--provider-${provider}, var(--provider-other))`
 }
 
-// providerInk is the colour of a line icon in an agent's colour, which must read at a small size.
-export function providerInk(provider: string): string {
-  return `var(--agent-${provider}, var(--provider-other))`
-}
-
 // liveColor is the colour of the dot beside what an agent does now. The neutral one does not look live, so an agent with
 // no colour of its own gets Claude's orange.
 export function liveColor(provider: string): string {

@@ -1,31 +1,19 @@
-import { Asterisk, Bot } from 'lucide-react'
+import { Bot } from 'lucide-react'
 import type { ReactElement } from 'react'
-import { providerColor, providerInk } from '../usage'
+import { providerColor } from '../usage'
 import { AntigravityMark } from './AntigravityMark'
 import { ClaudeMark } from './ClaudeMark'
 import { CodexMark } from './CodexMark'
 
-type ProviderMarkProps = { provider: string; size?: number; outline?: boolean }
+type ProviderMarkProps = { provider: string; size?: number }
 
-// Each agent's mark, and the outlined one that stands among line icons.
-const MARKS: Record<string, { mark(size: number): ReactElement; outline(size: number): ReactElement }> = {
-  claude: {
-    mark: (size) => <ClaudeMark size={size} />,
-    outline: (size) => <Asterisk size={size} aria-hidden="true" style={{ color: providerInk('claude') }} />,
-  },
-  agy: {
-    mark: (size) => <AntigravityMark size={size} />,
-    outline: (size) => <AntigravityMark size={size} outline />,
-  },
-  codex: {
-    mark: (size) => <CodexMark size={size} />,
-    outline: (size) => <CodexMark size={size} outline />,
-  },
+const MARKS: Record<string, (size: number) => ReactElement> = {
+  claude: (size) => <ClaudeMark size={size} />,
+  agy: (size) => <AntigravityMark size={size} />,
+  codex: (size) => <CodexMark size={size} />,
 }
 
-// ProviderMark is an agent's icon, and a robot in the agent's colour for one with no mark here.
-export function ProviderMark({ provider, size = 20, outline = false }: ProviderMarkProps) {
-  const marks = MARKS[provider]
-  if (marks) return outline ? marks.outline(size) : marks.mark(size)
-  return <Bot size={size} className="flex-none" aria-hidden="true" style={{ color: outline ? providerInk(provider) : providerColor(provider) }} />
+// ProviderMark is an agent's logo, and a robot in the agent's colour for one with no logo here.
+export function ProviderMark({ provider, size = 20 }: ProviderMarkProps) {
+  return MARKS[provider]?.(size) ?? <Bot size={size} className="flex-none" aria-hidden="true" style={{ color: providerColor(provider) }} />
 }
