@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
 
@@ -109,30 +108,12 @@ func (c *connection) initialize() {
 			} `json:"agentInfo"`
 		}
 		_ = json.Unmarshal(r, &agy)
-		if older(agy.Info.Version, oldest) {
+		if agent.Older(agy.Info.Version, oldest) {
 			c.fail(fmt.Errorf("Antigravity %s is too old for orchestrator: run `agy update` in a terminal", agy.Info.Version))
 			return
 		}
 		c.openSession()
 	})
-}
-
-// older reports whether version, as 1.5.26, comes before v. A version it cannot read does not.
-func older(version string, v [3]int) bool {
-	parts := strings.SplitN(version, ".", 3)
-	if len(parts) != 3 {
-		return false
-	}
-	parts[2], _, _ = strings.Cut(parts[2], "-")
-	var got [3]int
-	for i, part := range parts {
-		n, err := strconv.Atoi(part)
-		if err != nil {
-			return false
-		}
-		got[i] = n
-	}
-	return slices.Compare(got[:], v[:]) < 0
 }
 
 // session is a conversation that agy has open, with the model and the effort it is at.
