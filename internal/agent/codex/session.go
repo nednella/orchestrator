@@ -41,7 +41,7 @@ func (c *connection) initialize() {
 			c.fail(errors.New("Codex did not start its session in time"))
 		}
 	})
-	c.rpc.Call("initialize", map[string]any{
+	c.call("initialize", map[string]any{
 		"clientInfo": clientInfo,
 		// Only thread/backgroundTerminals/terminate needs it.
 		"capabilities": map[string]bool{"experimentalApi": true},
@@ -85,7 +85,7 @@ func (c *connection) open() {
 		}
 		c.begin()
 	}
-	c.rpc.Call("account/read", map[string]bool{"refreshToken": false}, func(r json.RawMessage, err error) {
+	c.call("account/read", map[string]bool{"refreshToken": false}, func(r json.RawMessage, err error) {
 		if err != nil {
 			c.logf("codex did not tell its account: %v", err)
 		} else {
@@ -137,14 +137,7 @@ func (c *connection) openThread(done func(error)) {
 	params := threadParams{
 		Dir: c.start.Dir, Model: strings.TrimPrefix(launch.Model, modelPrefix),
 		Policy: approvalPolicy, Reviewer: approvalsReviewer, Sandbox: "read-only",
-		Config: map[string]any{
-			"model_reasoning_effort": c.effort,
-			// The owner's login files and a snapshot of their shell would put another gh before the app's.
-			"allow_login_shell":       false,
-			"features.shell_snapshot": false,
-			// A goal starts a turn by itself when its thread resumes.
-			"features.goals": false,
-		},
+		Config: c.config(),
 		Prompt: launch.Prompt,
 	}
 	method := "thread/start"
@@ -152,9 +145,9 @@ func (c *connection) openThread(done func(error)) {
 		method = "thread/resume"
 		params.Thread, params.ExcludeTurns = launch.Resume, true
 	}
-	c.rpc.Call(method, params, func(r json.RawMessage, err error) {
+	c.call(method, params, func(r json.RawMessage, err error) {
 		if err != nil {
-			done(reason(err))
+			done(c.reason(err))
 			return
 		}
 		var reply struct {

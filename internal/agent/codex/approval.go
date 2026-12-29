@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -54,21 +55,23 @@ func (c *connection) asked(r rpc.Request) {
 		Turn   string `json:"turnId"`
 	}
 	_ = json.Unmarshal(r.Params, &of)
+	// The owner sees codex's words without the thread's token. An answer that repeats them does so as codex wrote them.
+	params := c.hidden(r.Params)
 	a := &ask{request: r.ID}
 	var err error
 	switch r.Method {
 	case "item/commandExecution/requestApproval":
 		a.yes, a.no = accept, decline
-		err = c.readCommand(a, r.Params)
+		err = c.readCommand(a, params)
 	case "item/fileChange/requestApproval":
 		a.yes, a.no = accept, decline
-		err = c.readChange(a, r.Params)
+		err = c.readChange(a, params)
 	case "item/permissions/requestApproval":
 		a.no = grant(nil)
-		err = c.readPermissions(a, r.Params)
+		err = c.readPermissions(a, params, r.Params)
 	case "mcpServer/elicitation/request":
 		a.yes, a.no = acceptCall, declineCall
-		err = c.readServerCall(a, r.Params)
+		err = c.readServerCall(a, params)
 	case "item/tool/requestUserInput":
 		a.no = map[string]any{"answers": struct{}{}}
 		err = errors.New("orchestrator does not show it yet")
@@ -162,22 +165,31 @@ func (c *connection) readChange(a *ask, params json.RawMessage) error {
 	return nil
 }
 
-func (c *connection) readPermissions(a *ask, params json.RawMessage) error {
-	var p struct {
-		Item        string                     `json:"itemId"`
-		Reason      string                     `json:"reason"`
-		Dir         string                     `json:"cwd"`
-		Permissions map[string]json.RawMessage `json:"permissions"`
-	}
-	if err := json.Unmarshal(params, &p); err != nil {
+// rightsAsk is an ask for more permissions, which are kept as codex wrote them.
+type rightsAsk struct {
+	Item        string                     `json:"itemId"`
+	Reason      string                     `json:"reason"`
+	Dir         string                     `json:"cwd"`
+	Permissions map[string]json.RawMessage `json:"permissions"`
+}
+
+func readRights(params json.RawMessage) (p rightsAsk, err error) {
+	err = json.Unmarshal(params, &p)
+	maps.DeleteFunc(p.Permissions, func(_ string, asked json.RawMessage) bool { return !isSet(asked) })
+	return p, err
+}
+
+// readPermissions shows the permissions of params, and a yes gives those of whole, which are the ones codex asked for.
+func (c *connection) readPermissions(a *ask, params, whole json.RawMessage) error {
+	p, err := readRights(params)
+	if err != nil {
 		return err
 	}
-	for name, asked := range p.Permissions {
-		if !isSet(asked) {
-			delete(p.Permissions, name)
-		}
+	asked, err := readRights(whole)
+	if err != nil {
+		return err
 	}
-	a.about, a.yes = p.Item, grant(p.Permissions)
+	a.about, a.yes = p.Item, grant(asked.Permissions)
 	a.tool, a.input, a.reason = "request_permissions", encode(map[string]any{"permissions": p.Permissions}), p.Reason
 	a.notes = []string{"Holds until this turn ends"}
 	if p.Dir != c.start.Dir {

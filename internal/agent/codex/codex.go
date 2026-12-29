@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -43,7 +44,14 @@ func (p Provider) Capabilities() agent.Capabilities {
 	return agent.Capabilities{LaunchFile: true, SessionFirst: true, KeepsPrompt: true, ReadsUnasked: true, FullNeedsRestart: true}
 }
 
-func (p Provider) OrchestratorTool(string) string { return "" }
+// OrchestratorTool trusts the prefix: the connection gives it to the tools of its own server alone.
+func (p Provider) OrchestratorTool(tool string) string {
+	name, ok := strings.CutPrefix(tool, orchestratorPrefix)
+	if !ok {
+		return ""
+	}
+	return name
+}
 
 // Command takes nothing of the launch: the connection gives codex all of it on stdin.
 func (p Provider) Command(agent.Launch) []string { return []string{name, "app-server"} }
@@ -89,6 +97,14 @@ var errNotInstalled = errors.New("Codex is not installed: install it or put `cod
 
 // Connect starts codex. Its thread is opened while Wait runs, and a message sent before it is open waits for it.
 func (p Provider) Connect(ctx context.Context, s agent.Start, h agent.Host) (agent.Connection, error) {
+	var server agent.MCPServer
+	if path := s.Launch.MCPConfig; path != "" {
+		var err error
+		if server, err = agent.ReadMCPServer(path); err != nil {
+			return nil, err
+		}
+		s.Secret = server.Token()
+	}
 	run, stop := context.WithCancel(ctx)
 	process, err := agent.StartProcess(run, s)
 	if err != nil {
@@ -101,7 +117,7 @@ func (p Provider) Connect(ctx context.Context, s agent.Start, h agent.Host) (age
 	p.handshake = cmp.Or(p.handshake, 90*time.Second)
 	p.stopLimit = cmp.Or(p.stopLimit, 20*time.Second)
 	c := &connection{
-		ctx: ctx, start: s, host: h, process: process, stop: stop, limits: p,
+		ctx: ctx, start: s, host: h, process: process, stop: stop, limits: p, server: server,
 		answered: new(atomic.Bool), access: thread.StoredAccess(string(s.Launch.Access)),
 		effort: cmp.Or(s.Launch.Effort, defaultEffort),
 	}

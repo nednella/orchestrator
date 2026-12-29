@@ -182,6 +182,9 @@ const orchestratorPrefix = "mcp__orchestrator__"
 // serverTool is the chat's name of the tool of an MCP server. The host runs the orchestrator server's tools without
 // asking, so no server that only has its name gets one that reads as one of them.
 func (c *connection) serverTool(server, tool string) string {
+	if server != "" && server == c.server.Name {
+		return orchestratorPrefix + tool
+	}
 	name := "mcp__" + server + "__" + tool
 	if strings.HasPrefix(name, orchestratorPrefix) {
 		return strings.Replace(name, "mcp__", "mcp_", 1)

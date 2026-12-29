@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -124,7 +123,7 @@ func (c *connection) startTurn(m *message) {
 		return true
 	})
 	c.host.Taken(m.id)
-	c.rpc.Call("turn/start", map[string]any{
+	c.call("turn/start", map[string]any{
 		"threadId": c.thread, "clientUserMessageId": m.id, "input": input, "effort": c.effort, "summary": "auto",
 		"approvalPolicy": approvalPolicy, "approvalsReviewer": approvalsReviewer,
 		"sandboxPolicy": c.sandbox(),
@@ -134,7 +133,7 @@ func (c *connection) startTurn(m *message) {
 		}
 		c.sending = false
 		if err != nil {
-			c.endTurn(t, reason(err).Error(), true)
+			c.endTurn(t, c.reason(err).Error(), true)
 			return
 		}
 		var reply struct {
@@ -167,7 +166,7 @@ func (c *connection) sandbox() map[string]any {
 // next one.
 func (c *connection) steer(t *turn, m *message) {
 	c.sending = true
-	c.rpc.Call("turn/steer", map[string]any{
+	c.call("turn/steer", map[string]any{
 		"threadId": c.thread, "expectedTurnId": t.id, "clientUserMessageId": m.id, "input": m.input,
 	}, func(_ json.RawMessage, err error) {
 		if c.rpc.Ended() {
@@ -357,7 +356,7 @@ func (c *connection) interrupt(t *turn) {
 	if c.turn != t || t.over {
 		return
 	}
-	c.rpc.Call("turn/interrupt", map[string]string{"threadId": c.thread, "turnId": t.id}, func(_ json.RawMessage, err error) {
+	c.call("turn/interrupt", map[string]string{"threadId": c.thread, "turnId": t.id}, func(_ json.RawMessage, err error) {
 		if err != nil && !c.rpc.Ended() {
 			c.logf("codex did not take a stop: %v", err)
 			c.rpc.After(200*time.Millisecond, func() { c.interrupt(t) })
@@ -378,7 +377,7 @@ func (c *connection) stopCommands(done func()) {
 			continue
 		}
 		left++
-		c.rpc.Call("thread/backgroundTerminals/terminate", map[string]string{"threadId": c.thread, "processId": call.process}, func(r json.RawMessage, err error) {
+		c.call("thread/backgroundTerminals/terminate", map[string]string{"threadId": c.thread, "processId": call.process}, func(r json.RawMessage, err error) {
 			if c.rpc.Ended() {
 				return
 			}
@@ -422,12 +421,12 @@ func (e turnError) sentence() string {
 }
 
 // reason is a refusal of codex's in words for the owner.
-func reason(err error) error {
+func (c *connection) reason(err error) error {
 	switch {
 	case strings.HasPrefix(err.Error(), "no rollout found"):
 		return errGone
 	case strings.Contains(err.Error(), "already has an active writer"):
 		return errInUse
 	}
-	return fmt.Errorf("Codex refused: %w", err)
+	return errors.New("Codex refused: " + err.Error())
 }

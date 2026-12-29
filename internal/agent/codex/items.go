@@ -337,7 +337,7 @@ func (c *connection) said(kind chat.Kind, turn, id, body string) {
 // closeTexts keeps what codex wrote of the texts it did not end. They have no uuid, since codex does not hold them.
 func (c *connection) closeTexts() {
 	for _, t := range c.texts {
-		c.host.Event(chat.Event{Kind: t.kind, ID: t.id, Text: t.body.String()})
+		c.host.Event(chat.Event{Kind: t.kind, ID: t.id, Text: c.start.Hide(t.body.String())})
 	}
 	c.texts = nil
 }
