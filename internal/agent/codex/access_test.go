@@ -1,12 +1,15 @@
 package codex
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/agent/codex/codextest"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/host"
+	"github.com/nednella/orchestrator/internal/prompts"
 	"github.com/nednella/orchestrator/internal/thread"
 )
 
@@ -84,6 +87,62 @@ func TestAnAccessChangesBetweenTurns(t *testing.T) {
 	r.open()
 	r.untilKind(chat.KindTurnEnd)
 	same(t, "the sandboxes", r.sandboxes(), []string{readOnly, readOnly, readOnly})
+}
+
+func TestTheModelKnowsTheSandboxOnceItIsIn(t *testing.T) {
+	t.Parallel()
+	sandbox := prompts.CodexSandbox()
+	for name, tt := range map[string]struct {
+		launch agent.Launch
+		// modes are the accesses that the owner picks before the second and the third turn.
+		modes  []string
+		prompt any
+		// told is the turn whose message has the text before it, 0 for none.
+		told int
+	}{
+		"Read":      {agent.Launch{Access: thread.Read, Prompt: "Be brief."}, []string{"default", "plan"}, "Be brief.\n\n" + sandbox, 0},
+		"no prompt": {agent.Launch{Access: thread.Supervised}, nil, sandbox, 0},
+		"Full":      {agent.Launch{Access: thread.Full, Prompt: "Be brief."}, nil, "Be brief.", 0},
+		// The conversation may have begun with Full access, and then has no such text.
+		"after a sleep":         {agent.Launch{Access: thread.Supervised, Resume: codextest.Thread}, []string{"plan"}, nil, 1},
+		"after a sleep in Full": {agent.Launch{Access: thread.Full, Resume: codextest.Thread}, nil, nil, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var steps []string
+			for n := range len(tt.modes) + 1 {
+				steps = append(steps, replied(n+1, "OK")...)
+			}
+			r := start(t, tt.launch, steps)
+			for n := range len(tt.modes) + 1 {
+				if n > 0 {
+					r.setMode(tt.modes[n-1])
+				}
+				r.send("go")
+				r.untilKind(chat.KindTurnEnd)
+			}
+			told := 1 + slices.IndexFunc(r.messages(), func(m string) bool { return strings.HasPrefix(m, "start "+sandbox+" ") })
+			if times := strings.Count(strings.Join(r.messages(), ""), sandbox); told != tt.told || times != min(tt.told, 1) {
+				t.Errorf("turn %d of %d has the text, want turn %d, once", told, times, tt.told)
+			}
+			opened := r.wrote("thread/start", "thread/resume")[0]
+			if prompt := paramsOf(t, opened)["developerInstructions"]; prompt != tt.prompt {
+				t.Errorf("the prompt is %v, want %v", prompt, tt.prompt)
+			}
+		})
+	}
+}
+
+// The turn that codex refused never reached the model.
+func TestTheSandboxIsToldAgainAfterARefusal(t *testing.T) {
+	t.Parallel()
+	r := start(t, agent.Launch{Access: thread.Supervised, Resume: codextest.Thread}, script(asks(1, "turn/start", `{}`), refuses(1, "busy"), replied(2, "OK"), replied(3, "OK")))
+	for _, text := range []string{"one", "two", "three"} {
+		r.send(text)
+		r.untilKind(chat.KindTurnEnd)
+	}
+	sandbox := prompts.CodexSandbox()
+	same(t, "what codex gets", r.messages(), []string{"start " + sandbox + " one", "start " + sandbox + " two", "start three"})
 }
 
 // Codex ends with the run that had Full access, and with it what it started there: a turn of its own, whose sandbox is

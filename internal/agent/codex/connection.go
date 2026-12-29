@@ -37,6 +37,8 @@ type connection struct {
 	// ready is set once the thread is open.
 	ready  bool
 	access thread.Access
+	// knowsSandbox is set once this run told the model which commands fail in the sandbox.
+	knowsSandbox bool
 	// thread is codex's id of the conversation, and model the one it runs on. effort goes with each turn.
 	thread, model, effort string
 	// saved is set once codex has the thread on disk.

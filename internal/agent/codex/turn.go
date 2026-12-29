@@ -115,6 +115,10 @@ func (c *connection) startTurn(m *message) {
 	}
 	c.turn, c.sending = t, true
 	var input []userInput
+	tells := c.access != thread.Full && !c.knowsSandbox
+	if tells {
+		input = append(input, userInput{Type: "text", Text: prompts.CodexSandbox()})
+	}
 	c.waiting = slices.DeleteFunc(c.waiting, func(w *message) bool {
 		if w != m && !w.reason {
 			return false
@@ -141,6 +145,7 @@ func (c *connection) startTurn(m *message) {
 		}
 		_ = json.Unmarshal(r, &reply)
 		t.accepted = true
+		c.knowsSandbox = c.knowsSandbox || tells
 		c.name(t, reply.Turn.ID)
 		if t.early != nil && t.early.ID == t.id {
 			c.completed(t, *t.early)
