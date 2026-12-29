@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.23.0](https://github.com/nednella/orchestrator/compare/v0.22.1...v0.23.0) (2026-12-29)
+
+
+### Features
+
+* **agents:** fork, side chats and edit from here on Antigravity ([8633bd6](https://github.com/nednella/orchestrator/commit/8633bd6882fad179186675c6570ec75760a14483))
+* **agents:** name the model whose effort is wrong ([9b42a62](https://github.com/nednella/orchestrator/commit/9b42a624a4ba68c2f6ddb4f0c44280ac0cdc1728))
+* **agents:** start and run threads on Antigravity ([5d75b17](https://github.com/nednella/orchestrator/commit/5d75b173117c7d69a708189487217130bb2da95d))
+* **agy:** log the tokens of each model call ([941d221](https://github.com/nednella/orchestrator/commit/941d2214921d0d7e6fb8ce60e80f156bdb942a6c))
+* **agy:** read the plan limits of Antigravity ([ffddc1a](https://github.com/nednella/orchestrator/commit/ffddc1ab32efd75cd7340b373f251b0ffb20dc79))
+* **agy:** show the level a thread's session runs at ([99b23c7](https://github.com/nednella/orchestrator/commit/99b23c7375786a86ae40d7f9280161ad07ae7adb))
+* **chat:** keep the slash commands of each agent for Home ([d220887](https://github.com/nednella/orchestrator/commit/d2208871cdd5a39a482b6bf6e71bfa3db9612343))
+* **chat:** say in the edit confirm when an agent cannot undo files ([c2edd9f](https://github.com/nednella/orchestrator/commit/c2edd9f25eb1f28dd9251f46cb6c6c076fd0cdc0))
+* **host:** give a new agent of a thread the chat before it ([36f2788](https://github.com/nednella/orchestrator/commit/36f2788a72e216c9fcd07c2780559fe431fcd393))
+* **host:** let an agent go on in a new conversation after an edit ([a4364cf](https://github.com/nednella/orchestrator/commit/a4364cf3ae056a8b7c9d9b4ae2d9402df6091e5e))
+* **host:** run Antigravity over the Agent Client Protocol ([67a1e73](https://github.com/nednella/orchestrator/commit/67a1e73bbee43c5619e73b996adf940380ba8250))
+* **host:** take what a thread starts with from a file ([26141d1](https://github.com/nednella/orchestrator/commit/26141d12ae2ab783ecc1f57e0979ef29b56ee4af))
+* **host:** tell a resumed agent what its system prompt misses ([2e5a225](https://github.com/nednella/orchestrator/commit/2e5a2251d89e3cf50de25192139b645d9c823880))
+* **issues:** check labels and actions against each agent's models ([5ee3edd](https://github.com/nednella/orchestrator/commit/5ee3edd0ec6ac59dd23f1ec2a025569181f5ec43))
+* **limits:** keep the limits of each agent ([925f1f0](https://github.com/nednella/orchestrator/commit/925f1f0c87d1c21b9fa358c10b9e4df73137f5c2))
+* **mcp:** answer a wait before the agent ends the call ([e730182](https://github.com/nednella/orchestrator/commit/e7301827488534896336b97225f4ff37e4474620))
+* **mcp:** let an agent pick a model of any agent ([afe810a](https://github.com/nednella/orchestrator/commit/afe810ab23e68d92352298f8a878a9b0dae8fcd3))
+* **menu:** offer the models of every agent ([e99ce4f](https://github.com/nednella/orchestrator/commit/e99ce4f7edc17f6671e5f11ebc53cad6cd86643a))
+* **menu:** pick another model or agent in a thread ([6365171](https://github.com/nednella/orchestrator/commit/63651711ea1acf55cd1640dc3ba898a60efc72aa))
+* **threads:** change the agent of a thread ([cde3ad8](https://github.com/nednella/orchestrator/commit/cde3ad81c6f94299a5d29d9fe2fb32780924a622))
+* **threads:** count the tokens the chat log tells of ([fa4690c](https://github.com/nednella/orchestrator/commit/fa4690c2b11842272cc12b5b51b90f8193ad5fb6))
+* **threads:** give the front end the agents with their models ([74ba4fa](https://github.com/nednella/orchestrator/commit/74ba4fa032162c6c57364aa46319d6fb9fdd2622))
+* **usage:** show the limits of a plan by the models they are for ([08d3a9e](https://github.com/nednella/orchestrator/commit/08d3a9ed24d40f1b5505eb21ec7a6387bf595139))
+
+
+### Bug Fixes
+
+* **github:** read the 1Password token without gh ([71150cb](https://github.com/nednella/orchestrator/commit/71150cb9949dc1964c4b6894cdca9b528946a82f))
+* **host:** count a change of access that the agent answered in time ([e5fdc8d](https://github.com/nednella/orchestrator/commit/e5fdc8dc1d2994f98c768ecb9cbc57609a790f90))
+* **host:** end Antigravity's turn only once it has answered every message ([f5e9d2a](https://github.com/nednella/orchestrator/commit/f5e9d2a2dc5263d380fb9bca0b2b10205103a3c0))
+* **host:** keep reading Claude's output while its input is full ([984e9fc](https://github.com/nednella/orchestrator/commit/984e9fcb0af5532595cc8ee1dddbe40efd083959))
+* **host:** let a second stop end the message that the first one overtook ([4ae72b9](https://github.com/nednella/orchestrator/commit/4ae72b9615f658b854698c5f6cedf9a0e3b75a0d))
+* **threads:** count a turn with the agent the thread has by then ([e7bbdad](https://github.com/nednella/orchestrator/commit/e7bbdad28007e90e825fe56d63aa7b6eeed2d06f))
+* **threads:** drop a pull request update that comes as a changing thread is put to sleep ([4540725](https://github.com/nednella/orchestrator/commit/454072571a9eb5d8eb49953556779b344070f62d))
+* **threads:** hold a message that comes while the thread is edited ([a92bbfd](https://github.com/nednella/orchestrator/commit/a92bbfd17d926b8a56b7ee9bcdbf52f3e9cf0199))
+* **threads:** keep an effort the thread's model does not take from its agent ([06da8f9](https://github.com/nednella/orchestrator/commit/06da8f91fe9297132b747510ca988f23b0a46730))
+* **threads:** wait for a thread's old host before a wake ([5703e97](https://github.com/nednella/orchestrator/commit/5703e97ffe67da909594c16f7e2d8ed99329c1c2))
+* **threads:** wake on the conversation the chat log names last ([283ec6e](https://github.com/nednella/orchestrator/commit/283ec6eec10e6a299f47120e3145c335fe1a4f25))
+* **usage:** say which tokens have no known price ([2fc23a1](https://github.com/nednella/orchestrator/commit/2fc23a1b3041789eb1afb2e684a6e3e012676dc7))
+
 ## [0.22.1](https://github.com/nednella/orchestrator/compare/v0.22.0...v0.22.1) (2026-12-23)
 
 
