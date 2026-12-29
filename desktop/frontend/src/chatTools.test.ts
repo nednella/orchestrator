@@ -25,6 +25,15 @@ test('Edit, MultiEdit and Write count their lines', () => {
   assert.deepEqual([write.title, write.detail], ['Write', 'a.ts +3 −0'])
 })
 
+test('a line break at the end of a text is no line of its own', () => {
+  const detail = (tool: string, input: object) => toolSummary(tool, { file_path: 'a', ...input }, folder).detail
+  assert.equal(detail('Write', { content: 'green\n' }), 'a +1 −0')
+  assert.equal(detail('Edit', { old_string: 'x\n', new_string: 'y\nz\n' }), 'a +2 −1')
+  assert.equal(detail('Edit', { old_string: '', new_string: '\n' }), 'a +1 −0')
+  assert.equal(detail('Write', { content: 'x\n\n' }), 'a +2 −0')
+  assert.deepEqual(toolBody('Edit', { file_path: 'a', old_string: 'x\n', new_string: 'y\n' }), { diff: [{ sign: '−', text: 'x' }, { sign: '+', text: 'y' }] })
+})
+
 test('an Edit that replaces every match says so', () => {
   assert.equal(toolSummary('Edit', { file_path: 'a.ts', old_string: 'a', new_string: 'b', replace_all: true }, folder).detail, 'a.ts +1 −1 · all')
 })

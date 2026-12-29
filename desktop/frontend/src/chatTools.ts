@@ -12,7 +12,8 @@ type Input = Record<string, unknown>
 
 const asInput = (input: unknown): Input => (input && typeof input === 'object' ? (input as Input) : {})
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
-const lines = (s: string): string[] => (s === '' ? [] : s.split('\n'))
+// A line break ends its line and starts no other.
+const lines = (s: string): string[] => (s === '' ? [] : s.replace(/\n$/, '').split('\n'))
 
 // relative is path inside folder, or path itself when it is not inside.
 export function relative(path: string, folder: string): string {
