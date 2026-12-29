@@ -1786,12 +1786,16 @@ func (s *Threads) record(id string, e activity.Event) {
 	s.activity.Record(thread.ProjectKey(id), e)
 }
 
-// holdAwake keeps the Mac awake while a thread is working, unless the config says no. It needs mu.
+// holdAwake keeps the Mac awake while a thread is working, or a subagent of one that waits may be, unless the config
+// says no. It needs mu.
 func (s *Threads) holdAwake() {
 	if s.awake == nil {
 		return
 	}
-	working := s.keepAwake() && slices.ContainsFunc(s.info, func(in term.Info) bool { return s.stateOf(in.Name.String()) == thread.Working })
+	working := s.keepAwake() && slices.ContainsFunc(s.info, func(in term.Info) bool {
+		id := in.Name.String()
+		return s.stateOf(id) == thread.Working || s.background[id].working()
+	})
 	s.awake.Hold(working)
 }
 
@@ -3678,14 +3682,13 @@ func (s *Threads) endTurns() {
 	}
 }
 
-// turnRuns says whether the live thread's turn runs: it works, or it waits on the owner in the middle of the turn, for
-// a permission or a question tool. A reply that ends in a question waits too, but its turn is over. It needs mu.
+// turnRuns says whether the live thread's turn runs: it works, or it waits on the owner's answer to an approval, its own
+// or a subagent's. A reply that ends in a question waits too, but its turn is over. It needs mu.
 func (s *Threads) turnRuns(id string) bool {
 	if _, live := s.seen[id]; !live {
 		return false
 	}
-	rec := s.records[id]
-	return s.stateOf(id) == thread.Working || awaitsOwner(rec)
+	return s.stateOf(id) == thread.Working || s.asks(id)
 }
 
 // awaitsOwner says whether the thread waits on the owner in the middle of its turn, for a permission or a question tool.
@@ -5072,9 +5075,13 @@ func (s *Threads) BackgroundChanged(id string, b Background) {
 	s.sync()
 }
 
-// stateOf is the live thread's state: its events', but working while it is idle and its Claude works beside its turns.
-// It needs mu.
+// stateOf is the live thread's state: its events', but waiting while an approval waits, and working while it is idle and
+// its Claude works beside its turns. No event tells of a subagent's approval, and the ones of its tool calls say the
+// thread works. It needs mu.
 func (s *Threads) stateOf(id string) thread.State {
+	if s.background[id].Asks {
+		return thread.Waiting
+	}
 	state := thread.Idle
 	if rec, ok := s.records[id]; ok {
 		state = rec.State

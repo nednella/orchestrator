@@ -28,7 +28,7 @@ func TestHeldPromptsWaitForTheirTurn(t *testing.T) {
 		{"waiting mid-turn", thread.Record{State: thread.Waiting, Event: "Notification"}, Background{}, false, false, true, true},
 		{"a reply that asks", thread.Record{State: thread.Waiting, Event: "Stop"}, Background{}, false, false, false, true},
 		{"a subagent's approval after the turn", thread.Record{State: thread.Idle, Event: "Stop"}, Background{Subagents: 1, Asks: true}, false, false, true, true},
-		{"an approval only the log shows", thread.Record{State: thread.Idle, Event: "Stop"}, Background{Asks: true}, false, false, true, false},
+		{"an approval only the log shows", thread.Record{State: thread.Idle, Event: "Stop"}, Background{Asks: true}, false, false, true, true},
 		{"going to sleep", thread.Record{State: thread.Idle, Event: "Stop"}, Background{}, true, false, true, true},
 		{"restarting for a change of access", thread.Record{State: thread.Idle, Event: "Stop"}, Background{}, false, true, true, true},
 	} {

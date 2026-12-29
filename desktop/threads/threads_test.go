@@ -828,6 +828,46 @@ func TestWorkBesideTheTurnKeepsAThreadWorking(t *testing.T) {
 	}
 }
 
+func TestAThreadWaitsWhileItsSubagentAsksAfterTheTurn(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	s, err := h.StartThread("asks", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The thread's chat follower has read its log, and says from now on only what the log says.
+	if err := h.ChatWatch(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	h.Observe(t, s.ID, "UserPromptSubmit", `{"prompt":"go"}`)
+	for _, step := range []struct {
+		name             string
+		hook             string
+		background       threads.Background
+		state            thread.State
+		waiting, replied int // the alerts so far
+	}{
+		{"the turn ends while the subagent works", "Stop", threads.Background{Subagents: 1}, thread.Working, 0, 0},
+		{"the subagent asks", "", threads.Background{Subagents: 1, Asks: true}, thread.Waiting, 1, 0},
+		{"the approval is answered", "", threads.Background{Subagents: 1}, thread.Working, 1, 0},
+		{"the subagent asks at a tool call", "PreToolUse", threads.Background{Subagents: 1, Asks: true}, thread.Waiting, 2, 0},
+		{"that approval is answered", "PostToolUse", threads.Background{Subagents: 1}, thread.Working, 2, 0},
+		{"the subagent ends", "Stop", threads.Background{}, thread.Idle, 2, 1},
+	} {
+		h.Threads().BackgroundChanged(s.ID, step.background)
+		if step.hook != "" {
+			h.Observe(t, s.ID, step.hook, `{}`)
+		}
+		eventually(t, step.name, func() bool { got, _ := h.Thread(s.ID); return got.State == step.state })
+		if awake := h.Rec.Last("awake"); awake != (step.background.Subagents > 0) {
+			t.Errorf("%s: awake %v", step.name, awake)
+		}
+		if waiting, replied := h.Rec.CountAttentionFor(s.ID, "waiting"), h.Rec.CountAttentionFor(s.ID, "replied"); waiting != step.waiting || replied != step.replied {
+			t.Errorf("%s: %d waiting and %d replied alerts, want %d and %d", step.name, waiting, replied, step.waiting, step.replied)
+		}
+	}
+}
+
 func TestReplyEndingInAQuestionWaits(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

@@ -628,14 +628,19 @@ func TestASubagentsApprovalWaitsPastTheTurnUntilItIsAnswered(t *testing.T) {
 	if p := pending[0]; p.Request != "sub-1" || p.Tool != "Write" || p.Summary != "sub.txt" {
 		t.Fatalf("pending = %+v, want the subagent's Write", p)
 	}
+	state := func(h *apptest.Harness) thread.State { got, _ := h.Thread(id); return got.State }
+	eventually(t, "waiting on the subagent's approval", func() bool { return state(h) == thread.Waiting })
+	if n := h.Rec.CountAttentionFor(id, "waiting"); n != 1 {
+		t.Errorf("%d waiting alerts for one approval, want 1", n)
+	}
 
 	second := h.Restart(t)
-	eventually(t, "the approval read again after a restart of the app", func() bool { return len(second.ChatPending()) == 1 })
+	eventually(t, "the approval read again after a restart of the app", func() bool { return len(second.ChatPending()) == 1 && state(second) == thread.Waiting })
 	if err := second.ChatAnswer(id, "sub-1", true, ""); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "nothing waiting", func() bool { return len(second.ChatPending()) == 0 })
-	eventually(t, "Claude's report of the subagent's end", func() bool { return turnEnds(t, second, id) == 2 })
+	eventually(t, "Claude's report of the subagent's end", func() bool { return turnEnds(t, second, id) == 2 && state(second) == thread.Idle })
 }
 
 func TestAThreadWhoseSubagentsEndWasMissedStopsWorkingWhenClaudeListsNoTask(t *testing.T) {
