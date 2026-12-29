@@ -142,11 +142,16 @@ func TestNoteToIssue(t *testing.T) {
 func TestNoteToIssueWithoutRepo(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	h.GH.Repo = errors.New("not a repo")
+	h.GH.SetRepo(errors.New("gh repo view: exit status 1: no git remotes found"))
 	n, _ := h.AddNote("x")
-	if err := h.NoteToIssue(n.ID); err == nil {
-		t.Error("filed an issue without a repo")
-	}
+	// The look-up at the app's start may have found the repo before SetRepo, and may store it after a refresh.
+	eventually(t, "the note to be refused for want of a repo", func() bool {
+		if _, err := h.Issues(true); err != nil {
+			t.Fatal(err)
+		}
+		err := h.NoteToIssue(n.ID)
+		return err != nil && err.Error() == "this project has no GitHub repo"
+	})
 }
 
 func TestNoteToThread(t *testing.T) {

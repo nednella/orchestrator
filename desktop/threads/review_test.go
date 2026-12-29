@@ -349,7 +349,7 @@ func TestPollFailuresAreWarnedAboutOnce(t *testing.T) {
 	if err := os.Rename(filepath.Join(h.Dir, ".git"), filepath.Join(h.Dir, "git-gone")); err != nil { // listing the worktrees fails too
 		t.Fatal(err)
 	}
-	h.GH.PRErr = errors.New("gh pr list: exit status 1: HTTP 502 from GitHub\nmore detail")
+	h.GH.SetPRErr(errors.New("gh pr list: exit status 1: HTTP 502 from GitHub\nmore detail"))
 	h.RefreshPRs()
 	h.RefreshPRs()
 
@@ -365,7 +365,7 @@ func TestPollFailuresAreWarnedAboutOnce(t *testing.T) {
 		t.Errorf("worktree warnings = %q", got)
 	}
 
-	h.GH.PRErr = nil
+	h.GH.SetPRErr(nil)
 	h.RefreshPRs()
 	got := bySource["pull requests"]
 	for _, w := range h.Rec.Warnings() {
