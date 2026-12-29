@@ -1724,6 +1724,31 @@ func TestMergeDuringAPermissionPromptWaitsForTheTurn(t *testing.T) {
 	}
 }
 
+func TestMergeWhileASubagentAsksWaitsForItsEnd(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	repoFixture(t, h)
+	s := issueThread(h, t, 7)
+	wt := s.Worktree
+	pushWork(t, wt)
+	if err := h.ChatWatch(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	h.Observe(t, s.ID, "Stop", `{}`)
+	h.Threads().BackgroundChanged(s.ID, threads.Background{Subagents: 1, Asks: true})
+	eventually(t, "waiting on the subagent's approval", func() bool { return stateOf(h, s.ID) == "waiting" })
+
+	openThenMerge(h)
+	h.RefreshPRs()
+	time.Sleep(300 * time.Millisecond)
+	if got, _ := h.Thread(s.ID); got.State != "waiting" || got.Cleanup != "" || !exists(wt) || len(h.Cleanups()) != 0 {
+		t.Fatalf("the merge cut the subagent off: row %+v, worktree there %v, log %+v", got, exists(wt), h.Cleanups())
+	}
+
+	h.Threads().BackgroundChanged(s.ID, threads.Background{})
+	eventually(t, "the clean-up once the subagent ended", cleanedUp(h, s.ID))
+}
+
 func TestQuestionReplyDoesNotKeepTheWorktree(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
