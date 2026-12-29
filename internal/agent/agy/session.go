@@ -42,22 +42,22 @@ type envVar struct {
 	Value string `json:"value"`
 }
 
-// sessionServers are the servers of a session of a thread whose MCP config is at path, "" for none. own is the name agy
-// gets for the orchestrator server: agy names a tool mcp_<server>_<tool> and renames a server whose name another has too.
-func sessionServers(path string) (servers []mcpServer, own string, err error) {
+// sessionServers are the servers of a session of a thread whose MCP config is at path, "" for none. own is the one of
+// orchestrator, under a name for agy, which names a tool mcp_<server>_<tool> and renames a server whose name another has
+// too.
+func sessionServers(path string) (servers []mcpServer, own agent.MCPServer, err error) {
 	servers = []mcpServer{}
 	if path == "" {
-		return servers, "", nil
+		return servers, own, nil
 	}
-	s, err := agent.ReadMCPServer(path)
-	if err != nil {
-		return nil, "", err
+	if own, err = agent.ReadMCPServer(path); err != nil {
+		return nil, own, err
 	}
 	env := []envVar{}
-	for _, key := range slices.Sorted(maps.Keys(s.Env)) {
-		env = append(env, envVar{key, s.Env[key]})
+	for _, key := range slices.Sorted(maps.Keys(own.Env)) {
+		env = append(env, envVar{key, own.Env[key]})
 	}
-	return append(servers, mcpServer{s.Name, s.Command, append([]string{}, s.Args...), env}), s.Name, nil
+	return append(servers, mcpServer{own.Name, own.Command, append([]string{}, own.Args...), env}), own, nil
 }
 
 // sessionParams are what each request that opens a session takes. ID is the conversation to go on with or to fork.

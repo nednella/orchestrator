@@ -19,6 +19,9 @@ type MCPServer struct {
 	Env     map[string]string `json:"env"`
 }
 
+// Token is what lets the server act as the thread.
+func (s MCPServer) Token() string { return s.Env[mcp.TokenEnv] }
+
 // ReadMCPServer reads the server in the MCP config at path. The path is the thread's, so the name stays when the thread
 // wakes.
 func ReadMCPServer(path string) (MCPServer, error) {

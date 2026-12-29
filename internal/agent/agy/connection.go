@@ -59,7 +59,7 @@ type connection struct {
 }
 
 func (c *connection) logf(format string, args ...any) {
-	fmt.Fprintf(c.start.Echo, "host: "+format+"\n", args...)
+	fmt.Fprintln(c.start.Echo, "host: "+c.start.Hide(fmt.Sprintf(format, args...)))
 }
 
 func (c *connection) Wait() error {
