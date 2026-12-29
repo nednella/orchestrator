@@ -142,7 +142,7 @@ export function ThreadComposer({ inputRef: input, draftRef, reply, onReply, thre
   const agents = useOrchestratorSelector((a) => a.agents)
   const agent = agentNamed(agents, thread.provider)
   const hasFast = capabilities.fastMode && supportsFast(agent, thread.model)
-  const fastNote = fastModeNote(events, thread.fast && hasFast)
+  const fastNote = fastModeNote(events, thread.fast && hasFast, thread.providerLabel)
 
   // fast is the mode as the app sets it, so /fast reads it from the row.
   const setFast = (on: boolean) => report(() => api.setFast(id, on))

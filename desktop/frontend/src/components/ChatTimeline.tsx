@@ -47,13 +47,14 @@ const markMs = 1800
 // a way to ask for it, which stays the same from render to render so that the rows stay memoised.
 export type ChatEdit = { blocked(uuid: string): string; onOpen(uuid: string): void }
 
-// agentLabel names the thread's agent, and signIn is whether the app signs in to it. inset is the height at the bottom
+// provider is the thread's agent and agentLabel its name, and signIn is whether the app signs in to it. inset is the height at the bottom
 // that the composer covers, which the last row scrolls clear of. onFollowing says whether the chat follows its end, as
 // the reader scrolls away from it and back. onFork is left out where no reply forks, as in a side chat.
 type ChatTimelineProps = {
   id: string
   items: TimelineItem[]
   folder: string
+  provider: string
   agentLabel: string
   signIn: boolean
   inset: number
@@ -67,7 +68,7 @@ type ChatTimelineProps = {
 
 // rowOf gives each row only the plain values it shows, so that a memoised row renders again only when they change:
 // the timeline is built anew on every streamed delta, and only the streaming reply's text is new.
-function rowOf(items: TimelineItem[], index: number, thread: string, folder: string, agentLabel: string, signIn: boolean, onReply: (text: string) => void, onFork: ((at: string, draft: string) => Promise<void>) | undefined, onOpenImage: (url: string) => void, onOpenMedia: (thread: string, id: string) => void, onOpenThread: (id: string) => void, edit?: ChatEdit) {
+function rowOf(items: TimelineItem[], index: number, thread: string, folder: string, provider: string, agentLabel: string, signIn: boolean, onReply: (text: string) => void, onFork: ((at: string, draft: string) => Promise<void>) | undefined, onOpenImage: (url: string) => void, onOpenMedia: (thread: string, id: string) => void, onOpenThread: (id: string) => void, edit?: ChatEdit) {
   const item = items[index]
   switch (item.kind) {
     case 'user':
@@ -95,7 +96,7 @@ function rowOf(items: TimelineItem[], index: number, thread: string, folder: str
         <>
           <ChatReplyRow thread={thread} uuid={item.uuid} text={item.text} at={item.at} streaming={item.streaming} ended={item.ended} toolsAfter={next?.kind === 'work' && next.endedAt === null} onReply={onReply} onFork={onFork} />
           {signIn && authFailed(item.apiError) && <ChatAuthNote agentLabel={agentLabel} />}
-          {refused !== '' && <ChatRefusedNote command={refused} />}
+          {refused !== '' && <ChatRefusedNote provider={provider} agentLabel={agentLabel} command={refused} />}
         </>
       )
     }
@@ -161,7 +162,7 @@ function rowOf(items: TimelineItem[], index: number, thread: string, folder: str
 // own space below it.
 const headsSteps = (items: TimelineItem[], index: number) => items[index].kind === 'working' && items[index + 1]?.kind === 'work'
 
-export function ChatTimeline({ id, items, folder, agentLabel, signIn, inset, endRef, onFollowing, onReply, onQuote, onFork, edit }: ChatTimelineProps) {
+export function ChatTimeline({ id, items, folder, provider, agentLabel, signIn, inset, endRef, onFollowing, onReply, onQuote, onFork, edit }: ChatTimelineProps) {
   const { select } = useOrchestrator('select')
   const scroller = useRef<HTMLDivElement>(null)
   const lane = useRef<HTMLDivElement>(null)
@@ -263,7 +264,7 @@ export function ChatTimeline({ id, items, folder, agentLabel, signIn, inset, end
         <div ref={lane} className="chat-column relative" style={{ height: total }}>
           {virtualizer.getVirtualItems().map((row) => (
             <div key={row.key} data-index={row.index} data-marked={row.key === marked || undefined} ref={virtualizer.measureElement} className={`absolute top-0 left-0 w-full ${headsSteps(items, row.index) ? '' : 'pb-5'}`} style={{ transform: `translateY(${row.start}px)` }}>
-              {rowOf(items, row.index, id, folder, agentLabel, signIn, onReply, onFork, setViewing, openMedia, select, edit)}
+              {rowOf(items, row.index, id, folder, provider, agentLabel, signIn, onReply, onFork, setViewing, openMedia, select, edit)}
             </div>
           ))}
         </div>

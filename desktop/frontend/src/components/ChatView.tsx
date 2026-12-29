@@ -246,6 +246,7 @@ export function ChatView({ thread, embedded = false, onAsked }: ChatViewProps) {
           id={thread.id}
           items={shown}
           folder={folder}
+          provider={thread.provider}
           agentLabel={providerLabel}
           signIn={capabilities.signIn}
           inset={inset}
