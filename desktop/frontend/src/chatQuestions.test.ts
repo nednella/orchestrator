@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { answeredLate, approvalLine, firstOpenStep, isAnswered, keepPicks, keptPicks, pickedAnswer, questionAnswer, questionKey, questionsOf, toggledOther, withLabel, withOther } from './chatQuestions.ts'
+import { answeredLate, answersInRow, approvalLine, firstOpenStep, isAnswered, keepPicks, keptPicks, pickedAnswer, questionAnswer, questionKey, questionsOf, toggledOther, withLabel, withOther } from './chatQuestions.ts'
+import type { Pending } from './types.ts'
 
 const colour = { question: 'Which colour do you like?', header: 'Colour', options: [{ label: 'Red', description: 'Warm', preview: '' }, { label: 'Blue', description: 'Cool', preview: '' }], multiSelect: false, isSecret: false }
 const sizes = { question: 'Which sizes do you stock?', header: 'Sizes', options: [{ label: 'Small', description: '', preview: '' }, { label: 'Medium', description: '', preview: '' }, { label: 'Large', description: '', preview: '' }], multiSelect: true, isSecret: false }
@@ -38,9 +39,17 @@ test('a refused answer to an approval that ended', () => {
 })
 
 test('a tool approval reads as its tool and summary', () => {
-  const p = { id: 'p/a', request: 'r1', tool: 'Bash', summary: 'npm install', kind: 'tool' as const, input: { command: 'npm install' }, inputTooLarge: false }
+  const p = { id: 'p/a', request: 'r1', tool: 'Bash', summary: 'npm install', kind: 'tool' as const, input: { command: 'npm install' }, inputTooLarge: false, notes: [], reason: '' }
   assert.equal(approvalLine(p), 'Bash: npm install')
   assert.equal(approvalLine({ ...p, tool: 'mcp__browser__click', summary: '' }), 'mcp__browser__click')
+})
+
+test('a row allows only a call that its one line tells enough of', () => {
+  const p: Pending = { id: 'p/a', request: 'r1', tool: 'Bash', summary: 'npm install', kind: 'tool', input: { command: 'npm install' }, inputTooLarge: false, notes: [], reason: '' }
+  assert.equal(answersInRow(p), true)
+  for (const over of [{ input: null, inputTooLarge: true }, { input: null }, { notes: ['Runs outside the sandbox'] }, { reason: 'To install' }, { kind: 'question' as const }]) {
+    assert.equal(answersInRow({ ...p, ...over }), false, JSON.stringify(over))
+  }
 })
 
 test('a pick gives the labels and the Other text', () => {

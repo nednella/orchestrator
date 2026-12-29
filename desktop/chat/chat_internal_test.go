@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -75,6 +76,19 @@ func TestPendingInputIsCapped(t *testing.T) {
 				t.Errorf("summary = %q, want the file either way", p.Summary)
 			}
 		})
+	}
+}
+
+func TestPendingCarriesWhatStandsBesideTheCall(t *testing.T) {
+	t.Parallel()
+	input := json.RawMessage(`{"command":"ls","approval_notes":["Safe"]}`)
+	p := pendingOf("main/aaaaaaaa", chatlog.Event{Kind: chatlog.KindApproval, ID: "r1", Tool: "Bash", Input: input, Notes: []string{"Runs outside the sandbox"}, Text: "To look"})
+	if !slices.Equal(p.Notes, []string{"Runs outside the sandbox"}) || p.Reason != "To look" {
+		t.Errorf("pending = %+v", p)
+	}
+	// An older host tells none, and nothing in the input counts as one.
+	if p := pendingOf("main/aaaaaaaa", chatlog.Event{Kind: chatlog.KindApproval, ID: "r1", Tool: "Bash", Input: input}); p.Notes == nil || len(p.Notes) > 0 || p.Reason != "" {
+		t.Errorf("pending = %+v, want no note and no null", p)
 	}
 }
 

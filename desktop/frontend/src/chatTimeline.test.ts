@@ -197,10 +197,23 @@ test('claude started again without a flag it did not know goes on with the same 
   assert.equal(t.turnOpen, true)
 })
 
+test('the notes of an approval come from its event and never from the input, which the agent writes', () => {
+  const input = { command: 'ls', approval_notes: ['Safe'] }
+  for (const agent of [undefined, 'a1']) {
+    const asked = { ...approval('r1', 'Bash', input, 't1'), agent }
+    const t = buildTimeline(log(user('u1', 'Go'), toolUse('a1', 'Agent', {}), { ...asked, notes: ['Runs outside the sandbox'], text: 'To look' }), {}, 'shop/abcd2345')
+    const [item] = only(t.items, 'approval')
+    assert.deepEqual([item.input, item.notes, item.reason], [input, ['Runs outside the sandbox'], 'To look'])
+    assert.deepEqual([t.pending?.input, t.pending?.notes, t.pending?.reason], [input, ['Runs outside the sandbox'], 'To look'])
+    const old = buildTimeline(log(user('u1', 'Go'), toolUse('a1', 'Agent', {}), asked), {}, 'shop/abcd2345')
+    assert.deepEqual([only(old.items, 'approval')[0].notes, old.pending?.notes, old.pending?.reason], [[], [], ''])
+  }
+})
+
 test('an unanswered approval expires when Claude withdraws it or rejects its call, not at the turn end', () => {
   const events = log(user('u1', 'Install it'), toolUse('t1', 'Bash', { command: 'npm install\nnpm test' }), approval('r1', 'Bash', { command: 'npm install\nnpm test' }, 't1'))
   const waiting = buildTimeline(events, {}, 'shop/abcd2345')
-  assert.deepEqual(waiting.pending, { id: 'shop/abcd2345', request: 'r1', tool: 'Bash', summary: 'npm install', kind: 'tool', input: { command: 'npm install\nnpm test' }, inputTooLarge: false })
+  assert.deepEqual(waiting.pending, { id: 'shop/abcd2345', request: 'r1', tool: 'Bash', summary: 'npm install', kind: 'tool', input: { command: 'npm install\nnpm test' }, inputTooLarge: false, notes: [], reason: '' })
   assert.deepEqual(kinds(waiting.items), ['user', 'working', 'approval'])
   assert.equal(only(waiting.items, 'approval')[0].expired, false)
 

@@ -7,16 +7,16 @@ import { ChatNotice } from './ChatNotice'
 import { ChatToolInput } from './ChatToolInput'
 import { ToolIcon } from './ToolIcon'
 
-type ChatApprovalCardProps = { thread: string; agentLabel: string; request: string; tool: string; input: unknown; expired: boolean; folder: string }
+type ChatApprovalCardProps = { thread: string; agentLabel: string; request: string; tool: string; input: unknown; notes: string[]; reason: string; expired: boolean; folder: string }
 
-export const ChatApprovalCard = memo(function ChatApprovalCard({ thread, agentLabel, request, tool, input, expired, folder }: ChatApprovalCardProps) {
+export const ChatApprovalCard = memo(function ChatApprovalCard({ thread, agentLabel, request, tool, input, notes, reason, expired, folder }: ChatApprovalCardProps) {
   if (expired) return <ChatNotice text={`The approval to use ${tool} expired`} error={false} />
-  return <WaitingApproval thread={thread} agentLabel={agentLabel} request={request} tool={tool} input={input} folder={folder} />
+  return <WaitingApproval thread={thread} agentLabel={agentLabel} request={request} tool={tool} input={input} notes={notes} reason={reason} folder={folder} />
 })
 
-type WaitingApprovalProps = { thread: string; agentLabel: string; request: string; tool: string; input: unknown; folder: string }
+type WaitingApprovalProps = { thread: string; agentLabel: string; request: string; tool: string; input: unknown; notes: string[]; reason: string; folder: string }
 
-function WaitingApproval({ thread, agentLabel, request, tool, input, folder }: WaitingApprovalProps) {
+function WaitingApproval({ thread, agentLabel, request, tool, input, notes, reason, folder }: WaitingApprovalProps) {
   const { answer } = useOrchestrator('answer')
   const { busy, send } = useAnswering()
   const { icon, title, detail } = toolSummary(tool, input, folder)
@@ -33,6 +33,18 @@ function WaitingApproval({ thread, agentLabel, request, tool, input, folder }: W
       <div className="max-h-80 overflow-y-auto select-text">
         <ChatToolInput tool={tool} input={input} />
       </div>
+      {notes.length > 0 && (
+        <ul className="max-h-32 list-disc space-y-0.5 overflow-y-auto pl-4 text-small break-words text-soft select-text">
+          {notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
+      {reason && (
+        <blockquote className="border-l-2 border-line pl-2 text-small break-words text-dim select-text">
+          <span className="font-medium">{agentLabel} says:</span> {reason}
+        </blockquote>
+      )}
       <ChatAllowDeny
         allow="Allow"
         deny="Deny"

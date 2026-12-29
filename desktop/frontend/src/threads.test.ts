@@ -210,7 +210,7 @@ test('a thread counts its descendants at work, grandchildren included', () => {
   assert.equal(working.get('alone'), undefined)
 })
 
-const asking = (kind: Pending['kind']): Pending => ({ id: 'p/x', request: 'r', tool: 'Bash', summary: '', kind, input: {}, inputTooLarge: false })
+const asking = (kind: Pending['kind']): Pending => ({ id: 'p/x', request: 'r', tool: 'Bash', summary: '', kind, input: {}, inputTooLarge: false, notes: [], reason: '' })
 
 test('questionDescendant is the first descendant in the chat order that waits on a question', () => {
   const threads = [thread('lead', 'idle'), thread('a', 'waiting', 0, 'lead'), thread('b', 'waiting', 0, 'lead'), thread('c', 'waiting', 0, 'b'), thread('other', 'waiting')]

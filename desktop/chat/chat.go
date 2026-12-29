@@ -70,6 +70,9 @@ type Pending struct {
 	// maxPendingInput, as a whole file an Edit or a Write carries can be, and InputTooLarge says so.
 	Input         json.RawMessage `json:"input"`
 	InputTooLarge bool            `json:"inputTooLarge"`
+	// Notes and Reason are the approval's: what the app tells the owner beside the call, and why the agent says it asks.
+	Notes  []string `json:"notes"`
+	Reason string   `json:"reason"`
 }
 
 // maxPendingInput is the most input a Pending carries: each change of what a thread waits on sends it to the front end.
@@ -747,7 +750,7 @@ func (f *follower) flush() {
 
 // pendingOf describes the approval e of the thread id.
 func pendingOf(id string, e chatlog.Event) Pending {
-	p := Pending{ID: id, Request: e.ID, Tool: e.Tool, Kind: "tool", Summary: chatlog.ToolSummary(e.Tool, e.Input), Input: e.Input}
+	p := Pending{ID: id, Request: e.ID, Tool: e.Tool, Kind: "tool", Summary: chatlog.ToolSummary(e.Tool, e.Input), Input: e.Input, Notes: append([]string{}, e.Notes...), Reason: e.Text}
 	if len(e.Input) > maxPendingInput {
 		p.Input, p.InputTooLarge = nil, true
 	}

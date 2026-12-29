@@ -21,10 +21,11 @@ export function relative(path: string, folder: string): string {
   return path.slice(base.length + 1)
 }
 
-function edits(tool: string, input: Input): { old: string; next: string }[] {
-  if (tool === 'Write') return [{ old: '', next: str(input.content) }]
-  if (tool === 'MultiEdit') return (Array.isArray(input.edits) ? input.edits : []).map((e) => ({ old: str(asInput(e).old_string), next: str(asInput(e).new_string) }))
-  return [{ old: str(input.old_string), next: str(input.new_string) }]
+// An edit of a call that changes more than one file names its own.
+function edits(tool: string, input: Input): { path: string; old: string; next: string }[] {
+  if (tool === 'Write') return [{ path: '', old: '', next: str(input.content) }]
+  if (tool === 'MultiEdit') return (Array.isArray(input.edits) ? input.edits : []).map((e) => ({ path: str(asInput(e).file_path), old: str(asInput(e).old_string), next: str(asInput(e).new_string) }))
+  return [{ path: '', old: str(input.old_string), next: str(input.new_string) }]
 }
 
 function clip(s: string, max: number): string {
@@ -102,8 +103,16 @@ export function callsState(calls: ToolCall[], running: boolean): { running: bool
 export function toolBody(tool: string, input: unknown): { diff: DiffLine[] } | { text: string } {
   const i = asInput(input)
   if (tool === 'Edit' || tool === 'MultiEdit' || tool === 'Write') {
-    const hunks = edits(tool, i).map((e): DiffLine[] => [...lines(e.old).map((text) => ({ sign: '−' as const, text })), ...lines(e.next).map((text) => ({ sign: '+' as const, text }))])
-    return { diff: hunks.flatMap((h, n) => (n === 0 ? h : [{ sign: ' ' as const, text: '…' }, ...h])) }
+    const all = edits(tool, i)
+    const diff = all.flatMap((e, n): DiffLine[] => {
+      const heading = e.path !== (all[n - 1]?.path ?? '') ? e.path : n > 0 ? '…' : ''
+      return [
+        ...lines(heading).map((text) => ({ sign: ' ' as const, text })),
+        ...lines(e.old).map((text) => ({ sign: '−' as const, text })),
+        ...lines(e.next).map((text) => ({ sign: '+' as const, text })),
+      ]
+    })
+    return { diff }
   }
   if (tool === 'Bash' && typeof i.command === 'string') return { text: i.command }
   return { text: JSON.stringify(input ?? {}, null, 2) }

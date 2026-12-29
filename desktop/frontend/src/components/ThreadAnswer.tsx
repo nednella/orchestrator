@@ -1,5 +1,5 @@
 import { useOrchestrator } from '../OrchestratorContext'
-import { approvalLine } from '../chatQuestions'
+import { answersInRow, approvalLine } from '../chatQuestions'
 import type { Pending, Thread } from '../types'
 import { useAnswering } from '../useAnswering'
 
@@ -11,7 +11,7 @@ export function ThreadAnswer({ thread, pending }: ThreadAnswerProps) {
   const a = useOrchestrator('answer', 'select')
   const { busy, send } = useAnswering()
 
-  if (pending.kind !== 'tool') {
+  if (!answersInRow(pending)) {
     return (
       <span className="relative z-[1] flex">
         <button className="btn btn-primary h-[1.375rem] px-2 text-label" onClick={() => a.select(thread.id)}>

@@ -130,7 +130,7 @@ function rowOf(items: TimelineItem[], index: number, thread: string, folder: str
     case 'startFailed':
       return <ChatStartFailed thread={thread} text={item.text} cancelled={item.cancelled} />
     case 'approval':
-      return <ChatApprovalCard thread={thread} agentLabel={agentLabel} request={item.request} tool={item.tool} input={item.input} expired={item.expired} folder={folder} />
+      return <ChatApprovalCard thread={thread} agentLabel={agentLabel} request={item.request} tool={item.tool} input={item.input} notes={item.notes} reason={item.reason} expired={item.expired} folder={folder} />
     case 'question':
       return <ChatQuestionCard thread={thread} agentLabel={agentLabel} id={item.id} request={item.request} input={item.input} answer={item.answer} answers={item.answers} expired={item.expired} result={item.result} />
     case 'plan':

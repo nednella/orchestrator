@@ -536,6 +536,9 @@ export type ChatEvent = {
   // and result marks a child's result.
   body?: string
   result?: boolean
+  // notes are, on an approval, what the app tells the owner beside the call, a line each. Its text is the agent's own
+  // reason for the call, which vouches for nothing.
+  notes?: string[]
   // provider and providerLabel are a start's: the agent of the run it begins and its name in a sentence, missing in an
   // older log, where it is Claude.
   provider?: string
@@ -569,7 +572,7 @@ export type ChatSent = { id: string; notice?: string }
 
 // Pending is the approval a thread waits on; id is the thread's and request the approval's. input is the tool's, for a
 // card that answers the approval away from the thread's chat; null when the log holds none, or when its JSON is over
-// 64 KiB, which inputTooLarge says.
+// 64 KiB, which inputTooLarge says. notes and reason are the approval event's notes and text.
 export type Pending = {
   id: string
   request: string
@@ -578,6 +581,8 @@ export type Pending = {
   kind: 'tool' | 'question' | 'plan'
   input: unknown
   inputTooLarge: boolean
+  notes: string[]
+  reason: string
 }
 
 export type ChatUpdate = { id: string; events: ChatEvent[] }

@@ -117,6 +117,21 @@ test('the edits of a MultiEdit are told apart', () => {
   })
 })
 
+test('each file of an edit of several is named once', () => {
+  const edits = [{ file_path: 'a', old_string: 'x', new_string: '' }, { file_path: 'a', old_string: 'y', new_string: '' }, { file_path: 'b → c', old_string: '', new_string: '' }, { file_path: 'd', old_string: '', new_string: 'z' }]
+  assert.deepEqual(toolBody('MultiEdit', { file_path: 'a, b → c, d', edits }), {
+    diff: [
+      { sign: ' ', text: 'a' },
+      { sign: '−', text: 'x' },
+      { sign: ' ', text: '…' },
+      { sign: '−', text: 'y' },
+      { sign: ' ', text: 'b → c' },
+      { sign: ' ', text: 'd' },
+      { sign: '+', text: 'z' },
+    ],
+  })
+})
+
 test('a result shows its first 20 lines until all are asked for', () => {
   const text = Array.from({ length: 25 }, (_, i) => `l${i + 1}`).join('\n')
   const clipped = resultLines(text, false)

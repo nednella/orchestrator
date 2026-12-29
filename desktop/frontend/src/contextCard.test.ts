@@ -249,7 +249,7 @@ test('a working child shows its step', () => {
 })
 
 test('a waiting child shows its question, from its approval', () => {
-  const pending = (over: Partial<Pending>): Pending => ({ id: 'shop/kid22345', request: 'r1', tool: 'AskUserQuestion', summary: 'Keep the old hook?', kind: 'question', input: null, inputTooLarge: false, ...over })
+  const pending = (over: Partial<Pending>): Pending => ({ id: 'shop/kid22345', request: 'r1', tool: 'AskUserQuestion', summary: 'Keep the old hook?', kind: 'question', input: null, inputTooLarge: false, notes: [], reason: '', ...over })
   const waits = thread({ state: 'waiting', detail: 'AskUserQuestion Keep the old hook?' })
   assert.equal(childWork(waits, pending({})).question, 'Keep the old hook?')
   assert.equal(childWork(waits, pending({ kind: 'plan', tool: 'ExitPlanMode', summary: 'Split the page' })).question, 'Split the page')
