@@ -1,0 +1,16 @@
+{"dir":"out","msg":{"method":"turn/start","id":3,"params":{"clientUserMessageId":"u-1"}}}
+{"dir":"in","msg":{"id":3,"result":{"turn":{"id":"turn-1","clientTurnId":null,"rootTurnId":"turn-1","items":[],"itemsView":"notLoaded","status":"inProgress","error":null}}}}
+{"dir":"in","msg":{"method":"thread/status/changed","params":{"threadId":"22222222-2222-7222-8222-222222222222","status":{"type":"active","activeFlags":[]}}}}
+{"dir":"in","msg":{"method":"turn/started","params":{"threadId":"22222222-2222-7222-8222-222222222222","turn":{"id":"turn-1","clientTurnId":null,"rootTurnId":"turn-1","items":[],"itemsView":"notLoaded","status":"inProgress","error":null}}}}
+{"dir":"in","msg":{"method":"skills/changed","params":{}}}
+{"dir":"in","msg":{"method":"item/started","params":{"item":{"type":"userMessage","id":"item-1","clientId":"u-1","content":[{"type":"text","text":"Run `sleep 43`, then reply ok.","text_elements":[]}]},"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1"}}}
+{"dir":"in","msg":{"method":"item/completed","params":{"item":{"type":"userMessage","id":"item-1","clientId":"u-1","content":[{"type":"text","text":"Run `sleep 43`, then reply ok.","text_elements":[]}]},"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","contentTokenCount":null}}}
+{"dir":"in","msg":{"method":"item/started","params":{"item":{"type":"commandExecution","id":"exec-1","pluginId":null,"scriptPath":null,"command":"/bin/zsh -c 'sleep 43'","cwd":"/work/r6","processId":"73723","source":"unifiedExecStartup","status":"inProgress","commandActions":[{"type":"unknown","command":"sleep 43"}],"aggregatedOutput":null,"exitCode":null},"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1"}}}
+{"dir":"out","msg":{"method":"turn/interrupt","id":4,"params":{"turnId":"turn-1"}}}
+{"dir":"in","msg":{"method":"thread/tokenUsage/updated","params":{"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","tokenUsage":{"total":{"totalTokens":11541,"inputTokens":11506,"cachedInputTokens":9344,"cacheWriteInputTokens":0,"outputTokens":35,"reasoningOutputTokens":0},"last":{"totalTokens":11541,"inputTokens":11506,"cachedInputTokens":9344,"cacheWriteInputTokens":0,"outputTokens":35,"reasoningOutputTokens":0},"modelContextWindow":258400}}}}
+{"dir":"in","msg":{"id":4,"result":{}}}
+{"dir":"in","msg":{"method":"thread/status/changed","params":{"threadId":"22222222-2222-7222-8222-222222222222","status":{"type":"idle"}}}}
+{"dir":"in","msg":{"method":"turn/completed","params":{"threadId":"22222222-2222-7222-8222-222222222222","turn":{"id":"turn-1","clientTurnId":null,"rootTurnId":"turn-1","items":[],"itemsView":"notLoaded","status":"interrupted","error":null}}}}
+{"dir":"out","msg":{"method":"thread/backgroundTerminals/terminate","id":6,"params":{"processId":"73723"}}}
+{"dir":"in","msg":{"id":6,"result":{"terminated":true}}}
+{"dir":"in","msg":{"method":"item/completed","params":{"item":{"type":"commandExecution","id":"exec-1","pluginId":null,"scriptPath":null,"command":"/bin/zsh -c 'sleep 43'","cwd":"/work/r6","processId":"73723","source":"unifiedExecStartup","status":"failed","commandActions":[{"type":"unknown","command":"sleep 43"}],"aggregatedOutput":null,"exitCode":-1},"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","contentTokenCount":null}}}

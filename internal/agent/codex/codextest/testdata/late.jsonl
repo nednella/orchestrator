@@ -1,0 +1,29 @@
+{"dir":"out","msg":{"method":"turn/start","id":7,"params":{"clientUserMessageId":"u-4"}}}
+{"dir":"in","msg":{"id":7,"result":{"turn":{"id":"turn-1","clientTurnId":null,"rootTurnId":"turn-1","items":[],"itemsView":"notLoaded","status":"inProgress","error":null}}}}
+{"dir":"in","msg":{"method":"thread/status/changed","params":{"threadId":"22222222-2222-7222-8222-222222222222","status":{"type":"active","activeFlags":[]}}}}
+{"dir":"in","msg":{"method":"turn/started","params":{"threadId":"22222222-2222-7222-8222-222222222222","turn":{"id":"turn-1","clientTurnId":null,"rootTurnId":"turn-1","items":[],"itemsView":"notLoaded","status":"inProgress","error":null}}}}
+{"dir":"in","msg":{"method":"item/started","params":{"item":{"type":"userMessage","id":"item-1","clientId":"u-4","content":[{"type":"text","text":"Run `sleep 60`, then reply with the word delta.","text_elements":[]}]},"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1"}}}
+{"dir":"in","msg":{"method":"item/completed","params":{"item":{"type":"userMessage","id":"item-1","clientId":"u-4","content":[{"type":"text","text":"Run `sleep 60`, then reply with the word delta.","text_elements":[]}]},"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","contentTokenCount":null}}}
+{"dir":"in","msg":{"method":"item/started","params":{"item":{"type":"agentMessage","moderation":null,"id":"msg-1","text":"","phase":"commentary","memoryCitation":null,"delivery":null,"questions":null,"fileEnvironment":null},"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1"}}}
+{"dir":"in","msg":{"method":"item/agentMessage/delta","params":{"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","itemId":"msg-1","delta":"I"}}}
+{"dir":"in","msg":{"method":"item/agentMessage/delta","params":{"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","itemId":"msg-1","delta":"’ll"}}}
+{"dir":"in","msg":{"method":"item/agentMessage/delta","params":{"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","itemId":"msg-1","delta":" run"}}}
+{"dir":"in","msg":{"method":"item/agentMessage/delta","params":{"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","itemId":"msg-1","delta":" the"}}}
+{"dir":"in","msg":{"method":"item/agentMessage/delta","params":{"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","itemId":"msg-1","delta":" requested"}}}
+{"dir":"in","msg":{"method":"item/agentMessage/delta","params":{"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","itemId":"msg-1","delta":" "}}}
+{"dir":"in","msg":{"method":"item/agentMessage/delta","params":{"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","itemId":"msg-1","delta":"60"}}}
+{"dir":"in","msg":{"method":"item/agentMessage/delta","params":{"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","itemId":"msg-1","delta":"-second"}}}
+{"dir":"in","msg":{"method":"item/agentMessage/delta","params":{"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","itemId":"msg-1","delta":" sleep"}}}
+{"dir":"in","msg":{"method":"item/agentMessage/delta","params":{"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","itemId":"msg-1","delta":","}}}
+{"dir":"in","msg":{"method":"item/agentMessage/delta","params":{"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","itemId":"msg-1","delta":" then"}}}
+{"dir":"in","msg":{"method":"item/agentMessage/delta","params":{"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","itemId":"msg-1","delta":" reply"}}}
+{"dir":"in","msg":{"method":"item/agentMessage/delta","params":{"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","itemId":"msg-1","delta":"."}}}
+{"dir":"in","msg":{"method":"item/completed","params":{"item":{"type":"agentMessage","moderation":null,"id":"msg-1","text":"I’ll run the requested 60-second sleep, then reply.","phase":"commentary","memoryCitation":null,"delivery":null,"questions":null,"fileEnvironment":null},"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","contentTokenCount":14}}}
+{"dir":"in","msg":{"method":"item/started","params":{"item":{"type":"commandExecution","id":"exec-1","pluginId":null,"scriptPath":null,"command":"/bin/zsh -c 'sleep 60'","cwd":"/work/r6","processId":"48410","source":"unifiedExecStartup","status":"inProgress","commandActions":[{"type":"unknown","command":"sleep 60"}],"aggregatedOutput":null,"exitCode":null},"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1"}}}
+{"dir":"out","msg":{"method":"turn/steer","id":8,"params":{"clientUserMessageId":"u-5","expectedTurnId":"turn-1"}}}
+{"dir":"in","msg":{"id":8,"result":{"turnId":"turn-1"}}}
+{"dir":"out","msg":{"method":"turn/interrupt","id":9,"params":{"turnId":"turn-1"}}}
+{"dir":"in","msg":{"method":"thread/tokenUsage/updated","params":{"threadId":"22222222-2222-7222-8222-222222222222","turnId":"turn-1","tokenUsage":{"total":{"totalTokens":46967,"inputTokens":46825,"cachedInputTokens":44116,"cacheWriteInputTokens":0,"outputTokens":142,"reasoningOutputTokens":0},"last":{"totalTokens":12099,"inputTokens":12044,"cachedInputTokens":11657,"cacheWriteInputTokens":0,"outputTokens":55,"reasoningOutputTokens":0},"modelContextWindow":258400}}}}
+{"dir":"in","msg":{"id":9,"result":{}}}
+{"dir":"in","msg":{"method":"thread/status/changed","params":{"threadId":"22222222-2222-7222-8222-222222222222","status":{"type":"idle"}}}}
+{"dir":"in","msg":{"method":"turn/completed","params":{"threadId":"22222222-2222-7222-8222-222222222222","turn":{"id":"turn-1","clientTurnId":null,"rootTurnId":"turn-1","items":[],"itemsView":"notLoaded","status":"interrupted","error":null}}}}

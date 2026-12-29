@@ -1,0 +1,229 @@
+package codex
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync/atomic"
+
+	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/rpc"
+	"github.com/nednella/orchestrator/internal/chat"
+	"github.com/nednella/orchestrator/internal/thread"
+)
+
+// connection is one run of `codex app-server`, with one thread of codex's. The goroutine that runs Wait does all its
+// work, which reaches it through rpc, so it alone uses the fields below rpc and calls the Host.
+type connection struct {
+	// ctx is the host's, and stop ends codex alone.
+	ctx     context.Context
+	stop    context.CancelFunc
+	start   agent.Start
+	host    agent.Host
+	process *agent.Process
+	limits  Provider
+
+	answered *atomic.Bool
+
+	rpc *rpc.Conn
+
+	// failure is why orchestrator ended codex: its thread did not open, or a turn did not stop.
+	failure error
+	// ready is set once the thread is open.
+	ready  bool
+	access thread.Access
+	// thread is codex's id of the conversation, and model the one it runs on. effort goes with each turn.
+	thread, model, effort string
+	// saved is set once codex has the thread on disk.
+	saved bool
+
+	// turn is the open turn, nil while none is.
+	turn *turn
+	// waiting are the messages that codex has not taken in, oldest first.
+	waiting []*message
+	// sending is set while codex has not answered whether it has a message, so that messages stay in order.
+	sending bool
+	// latest is the id of the latest turn of this run.
+	latest string
+
+	// texts are the replies and the thinking that codex still writes.
+	texts []*text
+	// calls are the tool calls whose end codex has not told.
+	calls []*call
+	// plans counts the plans the chat has shown.
+	plans int
+
+	// spent is what codex has counted for the conversation so far.
+	spent breakdown
+}
+
+func (c *connection) logf(format string, args ...any) {
+	fmt.Fprintf(c.start.Echo, "host: "+format+"\n", args...)
+}
+
+func (c *connection) Wait() error {
+	c.initialize()
+	c.rpc.Run(c.process.Stdout)
+	byItself := c.failure == nil && c.ctx.Err() == nil
+	if c.ready {
+		c.leave(byItself)
+		c.host.Ended()
+	}
+	c.rpc.End()
+	err := c.process.Wait()
+	c.stop()
+	switch {
+	case c.failure != nil:
+		return c.failure
+	case !byItself:
+		return err
+	case !c.ready:
+		said, _, _ := strings.Cut(strings.TrimSpace(c.process.Stderr()), "\n")
+		return errors.New(strings.TrimSuffix("Codex ended before its session started: "+said, ": "))
+	case err != nil:
+		return fmt.Errorf("Codex ended by itself: %w", err)
+	}
+	return nil
+}
+
+// leave closes what codex left open when it ended: its turn, unless the host ended the run, and the messages it never took
+// in.
+func (c *connection) leave(byItself bool) {
+	c.closeTexts()
+	if c.turn != nil && c.ctx.Err() == nil {
+		for _, call := range slices.Clone(c.calls) {
+			if !call.background {
+				c.finish(call, "Codex ended before this did", true)
+			}
+		}
+		// Wait returns why orchestrator ended codex, which the chat shows after the turn.
+		why := ""
+		if byItself {
+			why = "Codex ended before the turn did"
+			if !c.turn.accepted || c.waits(c.turn.awaited) {
+				why = "Codex ended before it took the message: send it again"
+			}
+		}
+		c.host.Event(chat.Event{Kind: chat.KindTurnEnd, Error: true, Text: why})
+	}
+	var ids []string
+	for _, m := range c.waiting {
+		ids = append(ids, m.id)
+	}
+	c.waiting = nil
+	c.host.Dropped(ids)
+}
+
+// fail ends codex for the reason err.
+func (c *connection) fail(err error) {
+	if c.failure == nil {
+		c.failure = err
+	}
+	c.stop()
+}
+
+func (c *connection) Answered() bool { return c.answered.Load() }
+
+func (c *connection) Err() error { return c.rpc.Err() }
+
+func (c *connection) receive(r rpc.Request) {
+	if r.ID != nil {
+		c.refuse(r)
+		return
+	}
+	var of struct {
+		Thread string `json:"threadId"`
+	}
+	_ = json.Unmarshal(r.Params, &of)
+	// Codex's subagents have threads of their own, whose turns are not this thread's.
+	if of.Thread != "" && of.Thread != c.thread {
+		return
+	}
+	switch r.Method {
+	case "turn/started":
+		c.turnStarted(r.Params)
+	case "turn/completed":
+		c.turnCompleted(r.Params)
+	case "turn/plan/updated":
+		c.planned(r.Params)
+	case "item/started":
+		c.itemStarted(r.Params)
+	case "item/completed":
+		c.itemCompleted(r.Params)
+	case "item/agentMessage/delta":
+		c.wrote(chat.KindMessage, r.Params)
+	case "item/reasoning/summaryTextDelta":
+		c.wrote(chat.KindThought, r.Params)
+	case "thread/tokenUsage/updated":
+		c.used(r.Params)
+	case "error":
+		c.failed(r.Params)
+	}
+}
+
+// refusals are the answers that say no to what codex asks.
+var refusals = map[string]any{
+	"item/commandExecution/requestApproval": map[string]any{"decision": "decline"},
+	"item/fileChange/requestApproval":       map[string]any{"decision": "decline"},
+	"item/permissions/requestApproval":      map[string]any{"permissions": struct{}{}, "scope": "turn"},
+	"mcpServer/elicitation/request":         map[string]any{"action": "decline", "content": nil},
+	"item/tool/requestUserInput":            map[string]any{"answers": struct{}{}},
+}
+
+func (c *connection) refuse(r rpc.Request) {
+	no, known := refusals[r.Method]
+	if !known {
+		c.rpc.RefuseUnknown(r)
+		return
+	}
+	c.rpc.Reply(r.ID, no)
+}
+
+func (c *connection) Allow(string, json.RawMessage) error { return nil }
+
+func (c *connection) Deny(string, string) error { return nil }
+
+func (c *connection) SetAccess(thread.Access, func(error)) error { return errNoAccessChange }
+
+// SetOptions needs no answer of codex's: the next turn starts with the settings.
+func (c *connection) SetOptions(_ context.Context, settings map[string]any) error {
+	effort := ""
+	for key, value := range settings {
+		level, ok := value.(string)
+		if key != effortSetting || !ok || level == "" {
+			return fmt.Errorf("Codex has no setting %q with the value %v", key, value)
+		}
+		effort = level
+	}
+	if effort == "" {
+		return nil
+	}
+	return c.rpc.Do(func() { c.effort = effort })
+}
+
+func (c *connection) RewindFiles(context.Context, string, bool) (agent.FileChanges, error) {
+	return agent.FileChanges{}, errNoFileRewind
+}
+
+func (c *connection) RewindConversation(agent.Rewind, func(string, error)) error { return errNoRewind }
+
+func (c *connection) Usage(context.Context) (json.RawMessage, error) { return nil, errNoUsage }
+
+// waits reports whether codex has not taken in the message id.
+func (c *connection) waits(id string) bool {
+	return slices.ContainsFunc(c.waiting, func(m *message) bool { return m.id == id })
+}
+
+// take removes the message id from the ones that wait, nil when it is not among them.
+func (c *connection) take(id string) *message {
+	i := slices.IndexFunc(c.waiting, func(m *message) bool { return m.id == id })
+	if i < 0 {
+		return nil
+	}
+	m := c.waiting[i]
+	c.waiting = slices.Delete(c.waiting, i, i+1)
+	return m
+}

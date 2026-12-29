@@ -1,0 +1,389 @@
+package codex
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/chat"
+	"github.com/nednella/orchestrator/internal/prompts"
+)
+
+// message is one of the host's that codex has not taken in.
+type message struct {
+	id    string
+	input []userInput
+	// steered is set once codex holds the message for the open turn. Codex forgets it when that turn is stopped.
+	steered bool
+}
+
+type userInput struct {
+	Type string `json:"type"`
+	Text string `json:"text,omitempty"`
+	URL  string `json:"url,omitempty"`
+}
+
+// turn is codex's open turn. It stays open after codex ended it until its commands are stopped.
+type turn struct {
+	// id is codex's, "" until codex says it.
+	id string
+	// opener is the message that started the turn, "" for one that codex starts itself.
+	opener string
+	// shown is set once the turn is the host's too, which it is from its opener, from a message that joined it, or from
+	// what codex showed. awaited is the message that opened the host's turn while codex ran this one of its own.
+	shown   bool
+	awaited string
+	// accepted is set once codex answered the turn/start. Codex may have run a turn of its own until then, and early is
+	// the end of a turn that came before the answer.
+	accepted bool
+	early    *ending
+	// closed is set once codex refused a message for the turn: the next ones wait for its end.
+	closed bool
+	// stopping is set once the turn is to stop, and over once codex ended it.
+	stopping, over bool
+	// stopped is set when the turn did not come to its own end.
+	stopped bool
+	// failure is the latest error codex gave up on.
+	failure *turnError
+}
+
+// ending is the turn of a turn/completed.
+type ending struct {
+	ID     string     `json:"id"`
+	Status string     `json:"status"`
+	Error  *turnError `json:"error"`
+}
+
+func (c *connection) Send(m agent.Message) error {
+	waits := &message{id: m.ID}
+	for _, image := range m.Images {
+		waits.input = append(waits.input, userInput{Type: "image", URL: "data:" + image.Mime + ";base64," + image.Data})
+	}
+	if m.Text != "" {
+		waits.input = append(waits.input, userInput{Type: "text", Text: m.Text})
+	}
+	return c.rpc.Do(func() {
+		c.waiting = append(c.waiting, waits)
+		if c.turn != nil && !c.turn.shown && c.turn.awaited == "" {
+			c.turn.awaited = m.ID
+		}
+		c.flush()
+	})
+}
+
+// flush gives codex the oldest message it does not hold, one at a time, so that they stay in order: into the open turn,
+// or as the start of a new one.
+func (c *connection) flush() {
+	i := slices.IndexFunc(c.waiting, func(m *message) bool { return !m.steered })
+	// A codex that orchestrator ends reads no more.
+	leaving := c.failure != nil || c.ctx.Err() != nil
+	if !c.ready || leaving || c.sending || i < 0 {
+		return
+	}
+	switch t := c.turn; {
+	case t == nil:
+		c.startTurn(c.waiting[i])
+	case t.id != "" && !t.closed && !t.stopping && !t.over:
+		c.steer(t, c.waiting[i])
+	}
+}
+
+// startTurn opens a turn with m. The host is told at once, and not at codex's echo of m: Interrupt then knows from the
+// messages that were queued at a stop whether the stop was for this turn or for the one before it.
+func (c *connection) startTurn(m *message) {
+	t := &turn{opener: m.id, shown: true}
+	c.turn, c.sending = t, true
+	c.take(m.id)
+	c.host.Taken(m.id)
+	c.rpc.Call("turn/start", map[string]any{
+		"threadId": c.thread, "clientUserMessageId": m.id, "input": m.input, "effort": c.effort, "summary": "auto",
+		"approvalPolicy": approvalPolicy, "approvalsReviewer": approvalsReviewer,
+		"sandboxPolicy": map[string]any{"type": "readOnly", "networkAccess": false},
+	}, func(r json.RawMessage, err error) {
+		if c.rpc.Ended() {
+			return
+		}
+		c.sending = false
+		if err != nil {
+			c.endTurn(t, reason(err).Error(), true)
+			return
+		}
+		var reply struct {
+			Turn ending `json:"turn"`
+		}
+		_ = json.Unmarshal(r, &reply)
+		t.accepted = true
+		c.name(t, reply.Turn.ID)
+		if t.early != nil && t.early.ID == t.id {
+			c.completed(t, *t.early)
+			return
+		}
+		if t.stopping {
+			c.interrupt(t)
+		}
+		c.flush()
+	})
+}
+
+// steer gives codex m for the open turn. A refusal says that the turn ends or takes no messages, and m waits for the
+// next one.
+func (c *connection) steer(t *turn, m *message) {
+	c.sending = true
+	c.rpc.Call("turn/steer", map[string]any{
+		"threadId": c.thread, "expectedTurnId": t.id, "clientUserMessageId": m.id, "input": m.input,
+	}, func(_ json.RawMessage, err error) {
+		if c.rpc.Ended() {
+			return
+		}
+		c.sending = false
+		if err != nil {
+			c.logf("codex keeps a message for the next turn: %v", err)
+			t.closed = true
+		} else {
+			m.steered = c.turn == t && !t.over
+		}
+		c.flush()
+	})
+}
+
+// joined handles codex's echo of the message id, which it has now put into the conversation of its open turn.
+func (c *connection) joined(id string) {
+	if !c.saved {
+		c.saved = true
+		c.tellSession()
+	}
+	i := slices.IndexFunc(c.waiting, func(m *message) bool { return m.id == id })
+	if i < 0 {
+		return
+	}
+	m := c.waiting[i]
+	if c.host.Joins(id) {
+		c.turn.shown = true
+		c.take(id)
+		return
+	}
+	// The owner stopped the turn before the message joined it, of which Interrupt tells only later. The message has the
+	// next turn, and codex has its words already.
+	m.input = []userInput{{Type: "text", Text: prompts.StoppedOver()}}
+	c.stopTurn()
+}
+
+func (c *connection) name(t *turn, id string) { t.id, c.latest = id, id }
+
+// isOpen reports whether id is the open turn's, which codex has not ended.
+func (c *connection) isOpen(id string) bool { return c.turn != nil && !c.turn.over && c.turn.id == id }
+
+func (c *connection) turnStarted(params json.RawMessage) {
+	var p struct {
+		Turn ending `json:"turn"`
+	}
+	_ = json.Unmarshal(params, &p)
+	switch {
+	case c.turn == nil:
+		c.turn = &turn{accepted: true}
+		c.name(c.turn, p.Turn.ID)
+		c.flush()
+	case !c.turn.accepted:
+		c.name(c.turn, p.Turn.ID)
+	}
+}
+
+func (c *connection) turnCompleted(params json.RawMessage) {
+	var p struct {
+		Turn ending `json:"turn"`
+	}
+	_ = json.Unmarshal(params, &p)
+	switch t := c.turn; {
+	case t == nil:
+	case !t.accepted:
+		t.early = &p.Turn
+	case t.id == p.Turn.ID && !t.over:
+		c.completed(t, p.Turn)
+	}
+}
+
+// completed handles codex's end of t. The commands that t ran go on in codex, so a stop ends each of them first.
+func (c *connection) completed(t *turn, e ending) {
+	t.over = true
+	for _, m := range c.waiting {
+		m.steered = false
+	}
+	t.stopped = t.stopping || e.Status == "interrupted"
+	if t.stopping {
+		c.stopCommands(func() { c.endTurn(t, "", true) })
+		return
+	}
+	switch e.Status {
+	case "completed":
+		c.endTurn(t, "", false)
+	case "interrupted":
+		why := "Codex stopped the turn"
+		if e.Error != nil {
+			why = e.Error.sentence()
+		}
+		c.stopCommands(func() { c.endTurn(t, why, true) })
+	default:
+		c.endTurn(t, cmp.Or(e.Error, t.failure, &turnError{}).sentence(), true)
+	}
+}
+
+// endTurn ends t, once, and the host's turn with it, unless that is of a message which has yet to get its own.
+func (c *connection) endTurn(t *turn, why string, failed bool) {
+	if c.turn != t {
+		return
+	}
+	c.closeTexts()
+	left := c.leaveBehind(t.stopped)
+	c.turn = nil
+	if t.shown && !c.waits(t.awaited) {
+		c.host.Event(chat.Event{Kind: chat.KindTurnEnd, Error: failed, Text: why})
+	}
+	if t.stopped && len(left) > 0 {
+		c.host.Event(chat.Event{Kind: chat.KindNote, Text: "Codex did not stop this command, which may still run: " + strings.Join(left, ", ")})
+	}
+	c.flush()
+}
+
+// failed keeps the error of the open turn that codex gave up on. One that it tries again after is only logged.
+func (c *connection) failed(params json.RawMessage) {
+	var p struct {
+		Error  turnError `json:"error"`
+		Again  bool      `json:"willRetry"`
+		TurnID string    `json:"turnId"`
+	}
+	_ = json.Unmarshal(params, &p)
+	c.logf("codex: %s", p.Error.Message)
+	if !p.Again && c.isOpen(p.TurnID) {
+		c.turn.failure = &p.Error
+	}
+}
+
+// Interrupt stops the turn. The messages codex has not taken in have the next ones. Before the thread is open, a stop
+// takes back the oldest message, which is one of the queued ones when an earlier stop took back the one that opened the
+// host's turn.
+func (c *connection) Interrupt(queued []string) error {
+	return c.rpc.Do(func() {
+		if !c.ready {
+			if len(c.waiting) == 0 {
+				return
+			}
+			id := c.waiting[0].id
+			c.take(id)
+			if slices.Contains(queued, id) {
+				c.host.Dropped([]string{id})
+			} else {
+				c.host.Event(chat.Event{Kind: chat.KindTurnEnd, Error: true})
+			}
+			return
+		}
+		// A message that was queued at the stop and has a turn by now came after the turn that the stop was for.
+		if c.turn != nil && !slices.Contains(queued, c.turn.opener) {
+			// The stop is for the message that opened the host's turn, so that goes with codex's own.
+			if !slices.Contains(queued, c.turn.awaited) && c.take(c.turn.awaited) != nil {
+				c.turn.shown = true
+			}
+			c.stopTurn()
+		}
+	})
+}
+
+func (c *connection) stopTurn() {
+	t := c.turn
+	if t == nil || t.stopping || t.over {
+		return
+	}
+	t.stopping = true
+	c.rpc.After(c.limits.stopLimit, func() {
+		if c.turn == t && !t.over {
+			c.fail(errors.New("Codex did not stop its turn, so orchestrator ended it: your next message starts it again"))
+		}
+	})
+	if t.accepted {
+		c.interrupt(t)
+	}
+}
+
+// interrupt has codex end t. Codex refuses while it has named the turn but not begun it, so a refusal is no answer.
+func (c *connection) interrupt(t *turn) {
+	if c.turn != t || t.over {
+		return
+	}
+	c.rpc.Call("turn/interrupt", map[string]string{"threadId": c.thread, "turnId": t.id}, func(_ json.RawMessage, err error) {
+		if err != nil && !c.rpc.Ended() {
+			c.logf("codex did not take a stop: %v", err)
+			c.rpc.After(200*time.Millisecond, func() { c.interrupt(t) })
+		}
+	})
+}
+
+// stopCommands ends the commands of the turn that is over, which codex leaves running, and then calls done.
+func (c *connection) stopCommands(done func()) {
+	left := 1
+	stopped := func() {
+		if left--; left == 0 {
+			done()
+		}
+	}
+	for _, call := range slices.Clone(c.calls) {
+		if call.background || call.process == "" {
+			continue
+		}
+		left++
+		c.rpc.Call("thread/backgroundTerminals/terminate", map[string]string{"threadId": c.thread, "processId": call.process}, func(r json.RawMessage, err error) {
+			if c.rpc.Ended() {
+				return
+			}
+			var reply struct {
+				Terminated bool `json:"terminated"`
+			}
+			_ = json.Unmarshal(r, &reply)
+			if err != nil {
+				c.logf("codex did not stop a command: %v", err)
+			} else if !reply.Terminated {
+				c.lose(call)
+			} else if slices.Contains(c.calls, call) && !call.background {
+				c.finish(call, whyStopped, true)
+			}
+			stopped()
+		})
+	}
+	c.rpc.After(c.limits.stopLimit, done)
+	stopped()
+}
+
+// turnError is why a turn failed. Info is a name, or an object with one key, the name, and details.
+type turnError struct {
+	Message string          `json:"message"`
+	Info    json.RawMessage `json:"codexErrorInfo"`
+}
+
+func (e turnError) sentence() string {
+	var status map[string]struct {
+		HTTP int `json:"httpStatusCode"`
+	}
+	_ = json.Unmarshal(e.Info, &status)
+	signedOut := string(e.Info) == `"unauthorized"`
+	for _, detail := range status {
+		signedOut = signedOut || detail.HTTP == 401
+	}
+	if signedOut {
+		return errSignedOut.Error()
+	}
+	return cmp.Or(strings.TrimSpace(e.Message), "Codex ended the turn with an error and gave no reason")
+}
+
+// reason is a refusal of codex's in words for the owner.
+func reason(err error) error {
+	switch {
+	case strings.HasPrefix(err.Error(), "no rollout found"):
+		return errGone
+	case strings.Contains(err.Error(), "already has an active writer"):
+		return errInUse
+	}
+	return fmt.Errorf("Codex refused: %w", err)
+}

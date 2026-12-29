@@ -58,7 +58,8 @@ const (
 	// KindCancel is Claude withdrawing the approval it asked for under ID, as it does at an interrupt: it no longer
 	// waits on an answer.
 	KindCancel Kind = "cancel"
-	// KindNote is a note the app wrote into the chat, in Text, before the host's first run: the chat shows it as a notice.
+	// KindNote is a note in the chat, in Text, that the chat shows as a notice: of the app's, before the host's first run,
+	// or of an agent's connection, as when a command that a stop did not end can still run.
 	KindNote Kind = "note"
 	// KindRateLimit is Claude telling of a plan limit during a turn: Input is its rate_limit_info, which names the
 	// window, its utilization from 0 to 1 and its reset in unix seconds. It is never logged.

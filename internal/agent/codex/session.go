@@ -1,0 +1,195 @@
+package codex
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/chat"
+)
+
+// oldest is the first codex whose protocol this package was written for.
+var oldest = [3]int{0, 180, 0}
+
+// defaultEffort is the level of a thread for which nothing picks one. Codex's own config may name one that the model
+// refuses, so each turn names its level.
+const defaultEffort = "medium"
+
+const (
+	approvalPolicy = "on-request"
+	// approvalsReviewer keeps codex from having a model of OpenAI's answer its approvals.
+	approvalsReviewer = "user"
+)
+
+var (
+	errSignedOut = errors.New("Codex is not signed in: run `codex login` in a terminal")
+	errAPIKey    = errors.New("Codex is signed in with an API key, which pays for each message: run `codex login` in a terminal to sign in with ChatGPT")
+	errGone      = errors.New("Codex no longer has this thread's conversation: start a new thread")
+	errInUse     = errors.New("Another codex has this thread's conversation open: close it there, then send your message again")
+)
+
+// clientInfo names orchestrator to OpenAI. It is the same for every version and every thread.
+var clientInfo = map[string]string{"name": "orchestrator", "title": "Orchestrator", "version": "1"}
+
+// initialize begins the handshake: codex's version, then its sign-in and the thread.
+func (c *connection) initialize() {
+	c.rpc.After(c.limits.handshake, func() {
+		if !c.ready {
+			c.fail(errors.New("Codex did not start its session in time"))
+		}
+	})
+	c.rpc.Call("initialize", map[string]any{
+		"clientInfo": clientInfo,
+		// Only thread/backgroundTerminals/terminate needs it.
+		"capabilities": map[string]bool{"experimentalApi": true},
+	}, func(r json.RawMessage, err error) {
+		if err != nil {
+			c.fail(err)
+			return
+		}
+		if v := versionOf(r); agent.Older(v, oldest) {
+			c.fail(fmt.Errorf("Codex %s is too old for orchestrator: run `codex update` in a terminal", v))
+			return
+		}
+		c.rpc.Notify("initialized", nil)
+		c.open()
+	})
+}
+
+// versionOf is the version in codex's answer to initialize, whose user agent begins with orchestrator/<version>.
+func versionOf(answer json.RawMessage) string {
+	var codex struct {
+		UserAgent string `json:"userAgent"`
+	}
+	_ = json.Unmarshal(answer, &codex)
+	_, rest, _ := strings.Cut(codex.UserAgent, "/")
+	version, _, _ := strings.Cut(rest, " ")
+	return version
+}
+
+// open asks for the account and the thread at once: codex opens a thread also when it is signed out, and asks OpenAI
+// for the account, which takes a second.
+func (c *connection) open() {
+	var signIn, opened error
+	left := 2
+	done := func() {
+		if left--; left > 0 {
+			return
+		}
+		if err := cmp.Or(signIn, opened); err != nil {
+			c.fail(err)
+			return
+		}
+		c.begin()
+	}
+	c.rpc.Call("account/read", map[string]bool{"refreshToken": false}, func(r json.RawMessage, err error) {
+		if err != nil {
+			c.logf("codex did not tell its account: %v", err)
+		} else {
+			signIn = signedIn(r)
+		}
+		done()
+	})
+	c.openThread(func(err error) {
+		opened = err
+		done()
+	})
+}
+
+// signedIn is why codex cannot run with the account of its answer, nil when it can.
+func signedIn(answer json.RawMessage) error {
+	var a struct {
+		Account *struct {
+			Type string `json:"type"`
+		} `json:"account"`
+		Needed bool `json:"requiresOpenaiAuth"`
+	}
+	_ = json.Unmarshal(answer, &a)
+	switch {
+	case a.Account == nil && a.Needed:
+		return errSignedOut
+	case a.Account != nil && a.Account.Type == "apiKey":
+		return errAPIKey
+	}
+	return nil
+}
+
+// threadParams are what thread/start and thread/resume take.
+type threadParams struct {
+	Thread       string `json:"threadId,omitempty"`
+	ExcludeTurns bool   `json:"excludeTurns,omitempty"`
+	Dir          string `json:"cwd"`
+	Model        string `json:"model,omitempty"`
+	Policy       string `json:"approvalPolicy"`
+	Reviewer     string `json:"approvalsReviewer"`
+	// Sandbox is always read-only: codex marks a repository as trusted in the owner's config when a thread starts there
+	// that may write, and the repository's own MCP servers then start with no ask. Each turn says its own sandbox.
+	Sandbox string         `json:"sandbox"`
+	Config  map[string]any `json:"config"`
+	Prompt  string         `json:"developerInstructions,omitempty"`
+}
+
+func (c *connection) openThread(done func(error)) {
+	launch := c.start.Launch
+	params := threadParams{
+		Dir: c.start.Dir, Model: strings.TrimPrefix(launch.Model, modelPrefix),
+		Policy: approvalPolicy, Reviewer: approvalsReviewer, Sandbox: "read-only",
+		Config: map[string]any{
+			"model_reasoning_effort": c.effort,
+			// The owner's login files and a snapshot of their shell would put another gh before the app's.
+			"allow_login_shell":       false,
+			"features.shell_snapshot": false,
+			// A goal starts a turn by itself when its thread resumes.
+			"features.goals": false,
+		},
+		Prompt: launch.Prompt,
+	}
+	method := "thread/start"
+	if launch.Resume != "" {
+		method = "thread/resume"
+		params.Thread, params.ExcludeTurns = launch.Resume, true
+	}
+	c.rpc.Call(method, params, func(r json.RawMessage, err error) {
+		if err != nil {
+			done(reason(err))
+			return
+		}
+		var reply struct {
+			Thread struct {
+				ID string `json:"id"`
+			} `json:"thread"`
+			Model string `json:"model"`
+		}
+		if err := json.Unmarshal(r, &reply); err != nil {
+			done(fmt.Errorf("Codex's thread: %w", err))
+			return
+		}
+		c.thread, c.model = reply.Thread.ID, reply.Model
+		done(nil)
+	})
+}
+
+// begin ends the handshake: the thread takes messages.
+func (c *connection) begin() {
+	if c.failure != nil {
+		return
+	}
+	c.ready, c.saved = true, c.start.Launch.Resume != ""
+	c.answered.Store(true)
+	c.tellSession()
+	c.host.Event(chat.Event{Kind: chat.KindMode, Text: chat.ModeOf(c.access)})
+	c.flush()
+}
+
+// tellSession tells the host of the session. It names the conversation only once codex has it on disk, which is at its
+// first message: no later run could resume it before.
+func (c *connection) tellSession() {
+	id := ""
+	if c.saved {
+		id = c.thread
+	}
+	c.host.Event(chat.Event{Kind: chat.KindInit, ID: id, Cwd: c.start.Dir, Origin: c.start.Dir, Model: modelPrefix + c.model, Effort: c.effort})
+}
