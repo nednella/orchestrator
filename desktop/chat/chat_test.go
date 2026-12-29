@@ -557,8 +557,12 @@ func TestASubagentsApprovalWaitsPastTheTurnUntilItIsAnswered(t *testing.T) {
 	t.Parallel()
 	h, id := newThread(t)
 	send(t, h, id, "subagent asks")
-	eventually(t, "the subagent's approval after the turn's end", func() bool { return turnEnds(t, h, id) == 1 && len(h.ChatPending()) == 1 })
-	if p := h.ChatPending()[0]; p.Request != "sub-1" || p.Tool != "Write" || p.Summary != "sub.txt" {
+	var pending []chat.Pending
+	eventually(t, "the subagent's approval after the turn's end", func() bool {
+		pending = h.ChatPending()
+		return turnEnds(t, h, id) == 1 && len(pending) == 1
+	})
+	if p := pending[0]; p.Request != "sub-1" || p.Tool != "Write" || p.Summary != "sub.txt" {
 		t.Fatalf("pending = %+v, want the subagent's Write", p)
 	}
 
