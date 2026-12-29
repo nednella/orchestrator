@@ -484,3 +484,73 @@ func TestTheReasonOfADenialReachesCodex(t *testing.T) {
 		r.endsIdle()
 	})
 }
+
+func TestCommandsThatRunWithNoAsk(t *testing.T) {
+	t.Parallel()
+	const plain = `/bin/zsh -c 'gh issue create --title "A bug"'`
+	for name, tt := range map[string]struct {
+		line, more string
+		browser    bool
+		runs       bool
+	}{
+		"an issue":                        {line: plain, runs: true},
+		"a comment":                       {line: `/bin/zsh -c "gh issue comment 7 --body 'It'\"'\"'s done'"`, runs: true},
+		"a comment in codex's quotes":     {line: `/bin/zsh -c "gh issue comment 7 --body 'Done.'"`, runs: true},
+		"an edit":                         {line: `/bin/zsh -c 'gh issue edit 7 --add-label bug'`, runs: true},
+		"the browser":                     {line: `/bin/zsh -c 'agent-browser open http://localhost:3000/'`, browser: true, runs: true},
+		"the browser of no thread":        {line: `/bin/zsh -c 'agent-browser open http://localhost:3000/'`},
+		"another gh command":              {line: `/bin/zsh -c 'gh pr create'`},
+		"no wrapper":                      {line: `gh issue create`},
+		"a second command":                {line: `/bin/zsh -c 'gh issue create; rm -r x'`},
+		"a second command after &&":       {line: `/bin/zsh -c 'gh issue create && rm -r x'`},
+		"a pipe":                          {line: `/bin/zsh -c 'gh issue create | sh'`},
+		"one in the background":           {line: `/bin/zsh -c 'gh issue create & rm x'`},
+		"a substitution":                  {line: `/bin/zsh -c 'gh issue create --title $(rm x)'`},
+		"a substitution in quotes":        {line: `/bin/zsh -c 'gh issue create --title "$(rm x)"'`},
+		"a substitution in backquotes":    {line: "/bin/zsh -c 'gh issue create --title `rm x`'"},
+		"a process substitution":          {line: `/bin/zsh -c 'gh issue create --body-file <(cat x)'`},
+		"a redirect":                      {line: `/bin/zsh -c 'gh issue create > x'`},
+		"a variable":                      {line: `/bin/zsh -c 'gh issue create --title $HOME'`},
+		"a variable set before":           {line: `/bin/zsh -c 'GH_HOST=x gh issue create'`},
+		"a line break":                    {line: "/bin/zsh -c 'gh issue create\nrm x'"},
+		"a line break after the wrapper":  {line: "/bin/zsh -c 'gh issue create'\nrm x"},
+		"a glob":                          {line: `/bin/zsh -c 'gh issue create *'`},
+		"another shell":                   {line: `/bin/bash -c 'gh issue create'`},
+		"a shell of the model's own":      {line: `/tmp/zsh -c 'gh issue create'`},
+		"a shell found on PATH":           {line: `zsh -c 'gh issue create'`},
+		"a login shell":                   {line: `/bin/zsh -lc 'gh issue create'`},
+		"another option of the shell":     {line: `/bin/zsh -x -c 'gh issue create'`},
+		"an argument after the command":   {line: `/bin/zsh -c 'gh issue create' x`},
+		"a command after the wrapper":     {line: `/bin/zsh -c 'gh issue create'; rm x`},
+		"a wrapper in the wrapper":        {line: `/bin/zsh -c '/bin/zsh -c "gh issue create"'`},
+		"a wrapper with nothing":          {line: `/bin/zsh -c ''`},
+		"a wrapper that is not closed":    {line: `/bin/zsh -c 'gh issue create`},
+		"a path to a gh":                  {line: `/bin/zsh -c './gh issue create'`},
+		"a gh of another name":            {line: `/bin/zsh -c 'ghx issue create'`},
+		"one that asks for more rights":   {line: plain, more: `,"additionalPermissions":{"network":{"enabled":true}}`},
+		"input for a command that runs":   {line: plain, more: `,"kind":"writeStdin"`},
+		"one of a kind that is not known": {line: plain, more: `,"kind":"new"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ask := asking(0, commandAsk, fmt.Sprintf(`{"kind":"command","itemId":"c","command":%s,"cwd":"/work"%s}`, object(tt.line), tt.more))
+			result := no
+			if tt.runs {
+				result = yes
+			}
+			// Read is the access that allows the least.
+			r := start(t, agent.Launch{Access: thread.Read, Browser: tt.browser}, script(begins(1), ask, gets(0, result), ends(1, "completed")))
+			r.send("go")
+			if tt.runs || name == "one of a kind that is not known" {
+				lines, _ := r.untilKind(chat.KindTurnEnd)
+				if slices.Contains(lines, "approval") {
+					t.Errorf("the owner is asked: %q", lines)
+				}
+				return
+			}
+			_, asked := r.untilKind(chat.KindApproval)
+			r.answer(asked.ID, false, "")
+			r.untilKind(chat.KindTurnEnd)
+		})
+	}
+}
