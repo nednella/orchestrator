@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import { providerColor, providerInk } from '../usage'
 import { AntigravityMark } from './AntigravityMark'
 import { ClaudeMark } from './ClaudeMark'
+import { CodexMark } from './CodexMark'
 
 type ProviderMarkProps = { provider: string; size?: number; outline?: boolean }
 
@@ -15,6 +16,10 @@ const MARKS: Record<string, { mark(size: number): ReactElement; outline(size: nu
   agy: {
     mark: (size) => <AntigravityMark size={size} />,
     outline: (size) => <AntigravityMark size={size} outline />,
+  },
+  codex: {
+    mark: (size) => <CodexMark size={size} />,
+    outline: (size) => <CodexMark size={size} outline />,
   },
 }
 
