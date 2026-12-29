@@ -109,8 +109,10 @@ func TestAChangeFromFullStartsCodexAgain(t *testing.T) {
 		t.Run(string(access), func(t *testing.T) {
 			t.Parallel()
 			r := start(t, agent.Launch{Access: access, Resume: codextest.Thread}, script(tells("turn/started", `{"turn":{"id":"turn-0"}}`), ends(0, "completed"),
-				replied(1, "OK")))
+				begins(1), asksToRun(0, "c", "/bin/zsh -c 'touch /etc/x'"), gets(0, no), ends(1, "completed")))
 			r.send("go")
+			_, asked := r.untilKind(chat.KindApproval)
+			r.answer(asked.ID, false, "")
 			r.untilKind(chat.KindTurnEnd)
 			if err := host.SetMode(r.ctx(), r.socket, "bypassPermissions"); err == nil {
 				t.Error("the run changes to Full")

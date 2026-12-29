@@ -42,7 +42,9 @@ type connection struct {
 
 	// turn is the open turn, nil while none is.
 	turn *turn
-	// waiting are the messages that codex has not taken in, oldest first.
+	// asks wait on the owner.
+	asks agent.Asks[*ask]
+	// waiting are the messages that codex has not taken in: the reasons of denials, then the host's, each oldest first.
 	waiting []*message
 	// sending is set while codex has not answered whether it has a message, so that messages stay in order.
 	sending bool
@@ -103,7 +105,7 @@ func (c *connection) leave(byItself bool) {
 		why := ""
 		if byItself {
 			why = "Codex ended before the turn did"
-			if !c.turn.accepted || c.waits(c.turn.awaited) {
+			if !c.turn.accepted && !c.turn.carriesOn || c.waits(c.turn.awaited) {
 				why = "Codex ended before it took the message: send it again"
 			}
 		}
@@ -131,7 +133,7 @@ func (c *connection) Err() error { return c.rpc.Err() }
 
 func (c *connection) receive(r rpc.Request) {
 	if r.ID != nil {
-		c.refuse(r)
+		c.asked(r)
 		return
 	}
 	var of struct {
@@ -157,34 +159,14 @@ func (c *connection) receive(r rpc.Request) {
 		c.wrote(chat.KindMessage, r.Params)
 	case "item/reasoning/summaryTextDelta":
 		c.wrote(chat.KindThought, r.Params)
+	case "serverRequest/resolved":
+		c.resolved(r.Params)
 	case "thread/tokenUsage/updated":
 		c.used(r.Params)
 	case "error":
 		c.failed(r.Params)
 	}
 }
-
-// refusals are the answers that say no to what codex asks.
-var refusals = map[string]any{
-	"item/commandExecution/requestApproval": map[string]any{"decision": "decline"},
-	"item/fileChange/requestApproval":       map[string]any{"decision": "decline"},
-	"item/permissions/requestApproval":      map[string]any{"permissions": struct{}{}, "scope": "turn"},
-	"mcpServer/elicitation/request":         map[string]any{"action": "decline", "content": nil},
-	"item/tool/requestUserInput":            map[string]any{"answers": struct{}{}},
-}
-
-func (c *connection) refuse(r rpc.Request) {
-	no, known := refusals[r.Method]
-	if !known {
-		c.rpc.RefuseUnknown(r)
-		return
-	}
-	c.rpc.Reply(r.ID, no)
-}
-
-func (c *connection) Allow(string, json.RawMessage) error { return nil }
-
-func (c *connection) Deny(string, string) error { return nil }
 
 // SetAccess needs no answer of codex's, whose sandbox is the same for Read and Supervised. A change to or from Full is a
 // restart: what codex started with no sandbox, a turn of its own or a command, would go on with none.

@@ -125,6 +125,9 @@ type Event struct {
 	// carries side chats, or the reason of an answer that denies, and Result marks one that is a child's result.
 	Body   string `json:"body,omitempty"`
 	Result bool   `json:"result,omitempty"`
+	// Notes are, on an approval, what orchestrator tells the owner beside the call, a line each, as that it runs outside the
+	// agent's sandbox. Its Text is the agent's own reason for the call, on one line, which vouches for nothing.
+	Notes []string `json:"notes,omitempty"`
 	// APIError is set on a message that is Claude's report of a failed API call, not a reply: the reason it gives, as
 	// authentication_failed when the owner is not signed in.
 	APIError string `json:"apiError,omitempty"`

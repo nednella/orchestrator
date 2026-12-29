@@ -81,22 +81,29 @@ func TestAMessageTooLateForItsTurnOpensTheNext(t *testing.T) {
 	}
 }
 
-func TestAnImageGoesBeforeItsText(t *testing.T) {
-	t.Parallel()
-	r := start(t, agent.Launch{}, replied(1, "Red"))
-	png, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+const redDot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+
+func writeImage(t *testing.T) (file string) {
+	t.Helper()
+	png, err := base64.StdEncoding.DecodeString(redDot)
 	if err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(t.TempDir(), "a.png")
+	file = filepath.Join(t.TempDir(), "a.png")
 	if err := os.WriteFile(file, png, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := host.SendMessage(r.ctx(), r.socket, host.Message{Text: "which colour?", Files: []string{file}}); err != nil {
+	return file
+}
+
+func TestAnImageGoesBeforeItsText(t *testing.T) {
+	t.Parallel()
+	r := start(t, agent.Launch{}, replied(1, "Red"))
+	if _, err := host.SendMessage(r.ctx(), r.socket, host.Message{Text: "which colour?", Files: []string{writeImage(t)}}); err != nil {
 		t.Fatal(err)
 	}
 	r.untilKind(chat.KindTurnEnd)
-	same(t, "codex got", r.messages(), []string{"start data:image/png;base64," + base64.StdEncoding.EncodeToString(png) + " which colour?"})
+	same(t, "codex got", r.messages(), []string{"start data:image/png;base64," + redDot + " which colour?"})
 }
 
 func TestAStopEndsTheCommandOfTheTurn(t *testing.T) {

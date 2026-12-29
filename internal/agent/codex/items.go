@@ -50,8 +50,10 @@ type item struct {
 
 // call is a tool call the chat shows, which has no result yet.
 type call struct {
-	// id is the chat's, and item the one of the codex item it is of.
-	id, item string
+	use
+	// item is the id of the codex item it is of, and changes are all that item's.
+	item    string
+	changes []change
 	// command and process are set for a command: what it runs, and codex's id of the process once it has one.
 	command, process string
 	// background is set once the turn that made the call is over, with the call's result told.
@@ -141,8 +143,8 @@ func (c *connection) callsOf(item string) []*call {
 func (c *connection) show(i item) []*call {
 	c.turn.shown = true
 	var shown []*call
-	for _, u := range i.uses() {
-		call := &call{id: u.id, item: i.ID}
+	for _, u := range c.uses(i) {
+		call := &call{use: u, item: i.ID, changes: i.Changes}
 		if i.Type == "commandExecution" {
 			call.command, call.process = commandOf(i.Command), i.Process
 		}

@@ -152,6 +152,7 @@ func lineOf(e chat.Event) string {
 		words = append(words, e.Tool, string(e.Input))
 	case chat.KindTaskStart:
 		words = append(words, e.Tool, e.Text)
+	case chat.KindApproval:
 	default:
 		if e.Text != "" {
 			words = append(words, e.Text)

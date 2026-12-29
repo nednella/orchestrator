@@ -176,37 +176,6 @@ func TestLiveTextIsTheMessageItBecomes(t *testing.T) {
 	})
 }
 
-func TestEachAskIsRefused(t *testing.T) {
-	t.Parallel()
-	for name, tt := range map[string]struct{ method, answer string }{
-		"a command":     {"item/commandExecution/requestApproval", `"result":{"decision":"decline"}`},
-		"a change":      {"item/fileChange/requestApproval", `"result":{"decision":"decline"}`},
-		"permissions":   {"item/permissions/requestApproval", `"result":{"permissions":{},"scope":"turn"}`},
-		"a server":      {"mcpServer/elicitation/request", `"result":{"action":"decline","content":null}`},
-		"a question":    {"item/tool/requestUserInput", `"result":{"answers":{}}`},
-		"another thing": {"account/chatgptAuthTokens/refresh", `"error":{"code":-32601,"message":"Method not found: account/chatgptAuthTokens/refresh"}`},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			r := start(t, agent.Launch{}, script(begins(1), asksFor(0, tt.method, `{"threadId":"other"}`, tt.answer), says(1, "OK"), ends(1, "completed")))
-			r.send("go")
-			lines, _ := r.untilKind(chat.KindTurnEnd)
-			same(t, "the turn", lines, []string{"user go", "message OK", "turn_end"})
-		})
-	}
-	t.Run("a recorded one", func(t *testing.T) {
-		t.Parallel()
-		r := start(t, agent.Launch{}, recorded(t, "refused"))
-		r.send("go")
-		lines, _ := r.untilKind(chat.KindTurnEnd)
-		same(t, "the turn", lines, []string{
-			"user go", "message I’ll update `a.txt` to contain exactly `two`.",
-			`tool_use Edit {"file_path":"/work/r3/a.txt","new_string":"two\n","old_string":"one\n"}`, "tool_result Declined failed",
-			"message I would change `a.txt` so it contains `two`.", "turn_end",
-		})
-	})
-}
-
 func TestTheCommandInsideTheShell(t *testing.T) {
 	t.Parallel()
 	for line, want := range map[string]string{
@@ -244,11 +213,11 @@ func TestTheEditsOfADiff(t *testing.T) {
 	t.Parallel()
 	for diff, want := range map[string][]edit{
 		"": {},
-		"@@ -1,3 +1,3 @@ func a\n x\n-one\n+two\n y\n":          {{"x\none\ny\n", "x\ntwo\ny\n"}},
-		"@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n":   {{"a", "b\n"}},
-		"@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n":   {{"a\n", "b"}},
-		"@@ -1,2 +1 @@\n-a\n b\n\\ No newline at end of file\n": {{"a\nb", "b"}},
-		"@@ -1 +1 @@\n--- a\n+++ b\n@@ -7 +7,2 @@\n c\n+@@\n":   {{"-- a\n", "++ b\n"}, {"c\n", "c\n@@\n"}},
+		"@@ -1,3 +1,3 @@ func a\n x\n-one\n+two\n y\n":          {{Old: "x\none\ny\n", New: "x\ntwo\ny\n"}},
+		"@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n":   {{Old: "a", New: "b\n"}},
+		"@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n":   {{Old: "a\n", New: "b"}},
+		"@@ -1,2 +1 @@\n-a\n b\n\\ No newline at end of file\n": {{Old: "a\nb", New: "b"}},
+		"@@ -1 +1 @@\n--- a\n+++ b\n@@ -7 +7,2 @@\n c\n+@@\n":   {{Old: "-- a\n", New: "++ b\n"}, {Old: "c\n", New: "c\n@@\n"}},
 	} {
 		if got := editsOf(diff); !slices.Equal(got, want) {
 			t.Errorf("%q: %q, want %q", diff, got, want)
