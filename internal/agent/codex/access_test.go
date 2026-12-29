@@ -91,21 +91,21 @@ func TestAnAccessChangesBetweenTurns(t *testing.T) {
 
 func TestTheModelKnowsTheSandboxOnceItIsIn(t *testing.T) {
 	t.Parallel()
-	sandbox := prompts.CodexSandbox()
+	questions, sandbox := prompts.CodexQuestions(), prompts.CodexSandbox()
 	for name, tt := range map[string]struct {
 		launch agent.Launch
 		// modes are the accesses that the owner picks before the second and the third turn.
 		modes  []string
-		prompt any
+		prompt string
 		// told is the turn whose message has the text before it, 0 for none.
 		told int
 	}{
-		"Read":      {agent.Launch{Access: thread.Read, Prompt: "Be brief."}, []string{"default", "plan"}, "Be brief.\n\n" + sandbox, 0},
-		"no prompt": {agent.Launch{Access: thread.Supervised}, nil, sandbox, 0},
-		"Full":      {agent.Launch{Access: thread.Full, Prompt: "Be brief."}, nil, "Be brief.", 0},
+		"Read":      {agent.Launch{Access: thread.Read, Prompt: "Be brief."}, []string{"default", "plan"}, "Be brief.\n\n" + questions + "\n\n" + sandbox, 0},
+		"no prompt": {agent.Launch{Access: thread.Supervised}, nil, questions + "\n\n" + sandbox, 0},
+		"Full":      {agent.Launch{Access: thread.Full, Prompt: "Be brief."}, nil, "Be brief.\n\n" + questions, 0},
 		// The conversation may have begun with Full access, and then has no such text.
-		"after a sleep":         {agent.Launch{Access: thread.Supervised, Resume: codextest.Thread}, []string{"plan"}, sandbox, 1},
-		"after a sleep in Full": {agent.Launch{Access: thread.Full, Resume: codextest.Thread}, nil, nil, 0},
+		"after a sleep":         {agent.Launch{Access: thread.Supervised, Resume: codextest.Thread}, []string{"plan"}, questions + "\n\n" + sandbox, 1},
+		"after a sleep in Full": {agent.Launch{Access: thread.Full, Resume: codextest.Thread}, nil, questions, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -47,7 +47,7 @@ func TestAForkGoesOnInACopyThatEndsWithTheTurnOfTheReply(t *testing.T) {
 	delete(got, "config")
 	delete(got, "cwd")
 	want := map[string]any{
-		"threadId": forkedThread, "lastTurnId": "turn-7", "excludeTurns": true, "model": "gpt-6-luna", "developerInstructions": "Be brief.\n\n" + prompts.CodexSandbox(),
+		"threadId": forkedThread, "lastTurnId": "turn-7", "excludeTurns": true, "model": "gpt-6-luna", "developerInstructions": "Be brief.\n\n" + prompts.CodexQuestions() + "\n\n" + prompts.CodexSandbox(),
 		"approvalPolicy": "on-request", "approvalsReviewer": "user", "sandbox": "read-only",
 	}
 	if object(got) != object(want) {
