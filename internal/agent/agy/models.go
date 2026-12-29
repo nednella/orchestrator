@@ -9,79 +9,16 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/environ"
 )
 
-const (
-	// listLimit is how long agy may take to list its models: its command asks Google for them.
-	listLimit = 30 * time.Second
-	// listFresh is how old a list may get before the next look at it asks agy again.
-	listFresh = 10 * time.Minute
-)
+// listLimit is how long agy may take to list its models: its command asks Google for them.
+const listLimit = 30 * time.Second
 
-// catalog keeps the models of the owner's account as agy listed them last.
-type catalog struct {
-	mu     sync.Mutex
-	models []agent.Model
-	err    error // of the last listing
-	at     time.Time
-	// listing is closed when the listing that runs ends, nil while none runs.
-	listing chan struct{}
-}
-
-func (c *catalog) known() []agent.Model {
-	if c == nil {
-		return nil
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.models
-}
-
-// Models gives the last list at once, and has agy list them again when it is old. The first time it waits for agy, which
-// goes on listing for the next call when ctx ends.
-func (p Provider) Models(ctx context.Context) ([]agent.Model, error) {
-	c := p.catalog
-	c.mu.Lock()
-	if c.listing == nil && time.Since(c.at) > listFresh {
-		c.listing = make(chan struct{})
-		go p.list(c.listing)
-	}
-	models, listing := c.models, c.listing
-	c.mu.Unlock()
-	if models != nil {
-		return models, nil
-	}
-	select {
-	case <-listing:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.models == nil {
-		return nil, c.err
-	}
-	return c.models, nil
-}
-
-// list asks agy for its models and keeps them; a failed listing leaves the ones it has.
-func (p Provider) list(done chan struct{}) {
-	models, err := p.listModels()
-	c := p.catalog
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.err = err
-	if err == nil {
-		c.models, c.at = models, time.Now()
-	}
-	c.listing = nil
-	close(done)
-}
+func (p Provider) Models(ctx context.Context) ([]agent.Model, error) { return p.catalog.Models(ctx) }
 
 func (p Provider) listModels() ([]agent.Model, error) {
 	out, err := p.run(context.Background(), listLimit, "models")
@@ -153,5 +90,5 @@ func readModels(out string) []agent.Model {
 }
 
 func (p Provider) ValidModel(model, effort string) error {
-	return agent.CheckModel(label, p.catalog.known(), model, effort)
+	return agent.CheckModel(label, p.catalog.Known(), model, effort)
 }

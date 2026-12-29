@@ -1,15 +1,12 @@
 package agy
 
 import (
-	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/prompts"
@@ -69,31 +66,6 @@ func TestTheModelsAreListedOnce(t *testing.T) {
 	}
 }
 
-func TestAnOldListIsGivenWhileAgyListsAgain(t *testing.T) {
-	p, runs := lister(t, `echo broken >&2; exit 1`)
-	old := []agent.Model{{ID: "agy/old"}}
-	p.catalog.models, p.catalog.at = old, time.Now().Add(-listFresh-time.Second)
-	for range 2 {
-		if models, err := p.Models(t.Context()); err != nil || !reflect.DeepEqual(models, old) {
-			t.Fatalf("Models = %v, %v, want the last good list", models, err)
-		}
-		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
-			p.catalog.mu.Lock()
-			ended := p.catalog.listing == nil
-			p.catalog.mu.Unlock()
-			if ended {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatal("agy still lists")
-			}
-		}
-	}
-	if runs() != 2 {
-		t.Errorf("agy was asked %d times, want again after it failed", runs())
-	}
-}
-
 func TestModelsThatCannotBeRead(t *testing.T) {
 	for script, want := range map[string]string{
 		// What agy writes when nobody is signed in.
@@ -107,18 +79,6 @@ func TestModelsThatCannotBeRead(t *testing.T) {
 	}
 	if _, err := New([]string{"PATH=" + t.TempDir()}).Models(t.Context()); err == nil {
 		t.Error("a missing agy gives models")
-	}
-}
-
-func TestASlowListIsNotWaitedForPastTheContext(t *testing.T) {
-	p, runs := lister(t, `sleep 1; printf 'gemini-4-neon-low\tGemini Neon (Low)\n'`)
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
-	if _, err := p.Models(ctx); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("Models = %v", err)
-	}
-	if models, err := p.Models(t.Context()); err != nil || len(models) != 1 || runs() != 1 {
-		t.Errorf("Models = %v, %v after %d runs, want the list the first call began", models, err, runs())
 	}
 }
 

@@ -36,7 +36,7 @@ const toolLimit = 3 * time.Minute
 type Provider struct {
 	// environ is the environment agy is found and run in to list its models, which catalog keeps.
 	environ []string
-	catalog *catalog
+	catalog *agent.Catalog
 	// handshake is how long agy may take until its session is ready.
 	handshake time.Duration
 	// quiet is how long a turn agy started by itself lasts after a reply of it ended, since agy does not say when such a
@@ -57,7 +57,11 @@ type Provider struct {
 }
 
 // New is the agent whose command is found in env.
-func New(env []string) Provider { return Provider{environ: env, catalog: &catalog{}} }
+func New(env []string) Provider {
+	p := Provider{environ: env}
+	p.catalog = agent.NewCatalog(p.listModels)
+	return p
+}
 
 func (p Provider) Name() string { return name }
 
