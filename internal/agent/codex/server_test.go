@@ -211,6 +211,22 @@ func TestTheTokenIsInNothingCodexSays(t *testing.T) {
 	}
 }
 
+func TestTheTokenIsNotInWhatCodexTellsOfTheLimits(t *testing.T) {
+	t.Parallel()
+	launch, _ := withServer(t, agent.Launch{})
+	update := script(begins(1), tells("account/rateLimits/updated", `{"rateLimits":{"limitName":"`+secret+`"}}`), ends(1, "completed"))
+	r := start(t, launch, update, env(`FAKE_CODEX_REFUSES=account/rateLimits/read {"code":-32600,"message":"config: `+secret+`"}`))
+	if _, err := host.Usage(r.ctx(), r.socket); err == nil || !strings.HasSuffix(err.Error(), "config: …") {
+		t.Errorf("Usage fails with %v", err)
+	}
+	r.send("go")
+	if _, told := r.untilKind(chat.KindRateLimit); !strings.Contains(string(told.Input), `"limitName":"…"`) {
+		t.Errorf("the turn tells %s", told.Input)
+	}
+	r.untilKind(chat.KindTurnEnd)
+	r.hides()
+}
+
 // What the owner allows is what codex asked for, though they see it without the token.
 func TestAnAskKeepsItsWords(t *testing.T) {
 	t.Parallel()
