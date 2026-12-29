@@ -185,21 +185,18 @@ func (s *Threads) changeRun(name thread.Name, from, to agent.Provider, model str
 	s.mu.Unlock()
 	// Before the new agent is stored, since a count reads the way of the agent the thread has.
 	s.countUsage(id, rec, true)
-	next := func(in term.Info, rec thread.Record) thread.Run {
-		if from.Name() != to.Name() {
-			return thread.Run{Provider: to.Name(), Model: model}
-		}
-		run := runOf(in, rec)
+	run := thread.Run{Provider: to.Name(), Model: model}
+	if from.Name() == to.Name() {
+		run, _ = s.latestRun(id)
 		run.Model, run.Fast, run.AgentModel, run.AgentEffort = model, run.Fast && s.hasFast(to, model), "", ""
-		return run
 	}
 	if from.Name() == to.Name() && !live {
-		return s.setRun(name, false, next)
+		return s.setRun(name, run, false)
 	}
 	if from.Name() != to.Name() {
 		s.stopServers(false, id)
 	}
-	if err := s.setRun(name, true, next); err != nil {
+	if err := s.setRun(name, run, true); err != nil {
 		if live {
 			s.wakeAgain(name)
 		}
@@ -212,7 +209,7 @@ func (s *Threads) changeRun(name thread.Name, from, to agent.Provider, model str
 	return s.endChange(name, to, live, err)
 }
 
-// hasFast says whether the agent p has its faster mode for the model.
+// hasFast says whether the agent p has its faster mode for the model. It takes mu.
 func (s *Threads) hasFast(p agent.Provider, model string) bool {
 	models, err := s.Models(s.context(), p.Name())
 	return err == nil && slices.ContainsFunc(models, func(m agent.Model) bool { return m.Fast && (m.ID == model || m.Full == model) })
@@ -223,9 +220,19 @@ func runOf(in term.Info, rec thread.Record) thread.Run {
 	return thread.Run{Provider: in.Provider, Model: in.Model, Effort: in.Effort, Fast: in.Fast, Conversation: rec.Conversation, Transcript: rec.Transcript, AgentModel: rec.AgentModel, AgentEffort: rec.AgentEffort}
 }
 
-// setRun saves what next gives as what the settled thread's agent runs as from its next start. With undo the record
-// keeps the run it had, until endChange. What the chat log holds until now is an earlier run's.
-func (s *Threads) setRun(name thread.Name, undo bool, next func(term.Info, thread.Record) thread.Run) error {
+// latestRun is what the thread's agent runs as, and what it ran as before a change that has not ended, nil for none. It
+// takes mu.
+func (s *Threads) latestRun(id string) (run thread.Run, before *thread.Run) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	in, _ := s.infoOf(id)
+	rec := s.recordOf(id)
+	return runOf(in, rec), rec.Before
+}
+
+// setRun saves run as what the settled thread's agent runs as from its next start. With undo the record keeps the run
+// it had, until endChange. What the chat log holds until now is an earlier run's. It takes mu.
+func (s *Threads) setRun(name thread.Name, run thread.Run, undo bool) error {
 	id := name.String()
 	s.mu.Lock()
 	r := s.readers[id]
@@ -240,7 +247,6 @@ func (s *Threads) setRun(name thread.Name, undo bool, next func(term.Info, threa
 		return fmt.Errorf("Thread %s did not go to sleep", id)
 	}
 	in, rec := e.info, e.rec
-	run := next(in, rec)
 	e.rec.Before = nil
 	if undo {
 		had := runOf(in, rec)
@@ -292,13 +298,11 @@ func (s *Threads) endChange(name thread.Name, to agent.Provider, wake bool, err 
 	}
 	s.stopRun(ctx, name)
 	s.Refresh()
-	var had thread.Run
-	if undo := s.setRun(name, false, func(in term.Info, rec thread.Record) thread.Run {
-		if had = runOf(in, rec); rec.Before != nil {
-			had = *rec.Before
-		}
-		return had
-	}); undo != nil {
+	had, before := s.latestRun(name.String())
+	if before != nil {
+		had = *before
+	}
+	if undo := s.setRun(name, had, false); undo != nil {
 		log.Printf("orchestrator: putting back the agent of thread %s: %v", name, undo)
 		return err
 	}
