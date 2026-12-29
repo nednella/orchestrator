@@ -27,6 +27,15 @@ export function messageTime(at: number, now: number, locale?: string): string {
   return format(locale, { day: 'numeric', month: 'numeric', ...year, ...clock }).format(sent)
 }
 
+// upcomingTime is when something will happen: the time today, "tomorrow at" the time, and the day and month before the
+// time later on, with the year once it is another year.
+export function upcomingTime(at: number, now: number, locale?: string): string {
+  const today = new Date(now)
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+  if (dayOf(new Date(at)) === tomorrow.getTime()) return `tomorrow at ${format(locale, clock).format(at)}`
+  return messageTime(at, now, locale)
+}
+
 const ordinals = new Intl.PluralRules('en', { type: 'ordinal' })
 const suffixes: Record<string, string> = { one: 'st', two: 'nd', few: 'rd', other: 'th' }
 

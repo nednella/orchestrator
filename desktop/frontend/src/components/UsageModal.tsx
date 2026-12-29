@@ -4,8 +4,10 @@ import { useOrchestrator } from '../OrchestratorContext'
 import { keepFocusIn } from '../focusTrap'
 import { spendSummary } from '../spend'
 import { closeUsage, useUsageOpen } from '../usageOpen'
+import { limitNotice } from '../usage'
 import { useUsage } from '../useUsage'
 import { ProviderLimits } from './ProviderLimits'
+import { UsageNotices } from './UsageNotices'
 
 const ICON_BUTTON = 'inline-flex h-[28px] w-[28px] items-center justify-center rounded-[8px] text-soft hover:bg-hover hover:text-ink disabled:opacity-60'
 
@@ -46,35 +48,34 @@ function Usage() {
     }
   }, [])
 
+  const read = providers?.filter((limits) => limits.windows.length > 0) ?? []
+  const notices = [...(providers ?? []).map((limits) => ({ text: limitNotice(limits), detail: limits.error })), { text: failure && 'Could not read plan limits.', detail: failure }].filter((notice) => notice.text)
+  const spent = today ? `Today ${spendSummary(today)}` : ''
+
   return (
-    <div className="confirm-back" onMouseDown={(e) => e.target === e.currentTarget && closeUsage()}>
-      <div ref={dialog} className="confirm-dialog" role="dialog" aria-modal="true" aria-label="Usage">
-        <div className="usage-head">
-          <div className="flex items-center justify-between">
-            <h2 className="confirm-title">Usage</h2>
-            <div className="flex items-center gap-1">
-              <button className={ICON_BUTTON} aria-label="Refresh usage" title="Refresh" disabled={reading} onClick={() => void refresh()}>
-                <RefreshCw size={16} aria-hidden="true" className={reading ? 'animate-spin' : undefined} />
-              </button>
-              <button ref={close} className={ICON_BUTTON} aria-label="Close" onClick={closeUsage}>
-                <X size={16} aria-hidden="true" />
-              </button>
-            </div>
+    <div className="confirm-back usage-back" onMouseDown={(e) => e.target === e.currentTarget && closeUsage()}>
+      <div ref={dialog} className="usage-dialog" role="dialog" aria-modal="true" aria-label="Usage">
+        <header className="flex min-h-12 flex-none items-center gap-3 border-b border-line pr-2 pl-5">
+          <h2 className="text-body font-medium text-ink">Usage</h2>
+          <span className="min-w-0 truncate text-small tabular-nums text-soft" title={spent}>
+            {spent}
+          </span>
+          <div className="ml-auto flex flex-none items-center gap-1">
+            <button className={ICON_BUTTON} aria-label="Refresh limits" title="Refresh limits" disabled={reading} onClick={() => void refresh()}>
+              <RefreshCw size={16} aria-hidden="true" className={reading ? 'animate-spin' : undefined} />
+            </button>
+            <button ref={close} className={ICON_BUTTON} aria-label="Close" title="Close (Esc)" onClick={closeUsage}>
+              <X size={16} aria-hidden="true" />
+            </button>
           </div>
-          <div className="mt-2 flex min-h-0 flex-col gap-5 overflow-y-auto">
-            {providers?.map((limits) => (
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-5 pt-6 pb-12 sm:px-6">
+            {read.map((limits) => (
               <ProviderLimits key={limits.provider} limits={limits} now={now} />
             ))}
-            {failure && (
-              <p className="text-small text-danger" title={failure}>
-                Could not read plan limits.
-              </p>
-            )}
-            {!providers?.length && !failure && <p className="text-small text-dim">Reading plan limits…</p>}
-            <section className="flex flex-col gap-1" aria-label="Today">
-              <h3 className="text-small font-medium text-soft">Today</h3>
-              <p className="min-h-[1.5em] text-body text-ink">{today && spendSummary(today)}</p>
-            </section>
+            {read.length === 0 && notices.length === 0 && <p className="text-body text-soft">{reading ? 'Reading plan limits…' : 'No plan limits yet. Refresh to read them.'}</p>}
+            {notices.length > 0 && <UsageNotices notices={notices} />}
           </div>
         </div>
       </div>

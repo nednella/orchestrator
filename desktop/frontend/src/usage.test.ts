@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Limits } from './types.ts'
-import { liveColor, providerColor, providerInk, resetsIn, usageRows } from './usage.ts'
+import { limitNotice, liveColor, providerColor, providerInk, resetsIn, usageRows } from './usage.ts'
 
 const now = Date.UTC(2026, 10, 26, 12, 0)
 const limits = (windows: Limits['windows']): Limits => ({ provider: 'claude', providerLabel: 'Claude', windows, at: now, unsupported: false, error: '' })
@@ -13,12 +13,38 @@ test('percent left from get_usage', () => {
     { group: '', name: 'model:Fable', label: 'Weekly · Fable', left: 100, resetsAt: now + (4 * 24 + 11) * 3_600_000 },
     { group: '', name: 'spend', label: 'Monthly spend', left: 70, resetsAt: 0 },
   ]), now)
-  assert.deepEqual(rows, [
-    { group: '', label: 'Session', left: 75, resetsIn: '3h' },
-    { group: '', label: 'Weekly', left: 60, resetsIn: '4d 11h' },
-    { group: '', label: 'Weekly · Fable', left: 100, resetsIn: '4d 11h' },
-    { group: '', label: 'Monthly spend', left: 70, resetsIn: '' },
+  assert.deepEqual(rows.map((r) => [r.label, r.left, r.resetsIn]), [
+    ['Session', 75, '3h'],
+    ['Weekly', 60, '4d 11h'],
+    ['Weekly · Fable', 100, '4d 11h'],
+    ['Monthly spend', 70, ''],
   ])
+})
+
+test('pace against the time left of a window', () => {
+  const pace = (name: string, left: number, hoursAhead: number) => {
+    const [row] = usageRows(limits([{ group: '', name, label: '', left, resetsAt: hoursAhead ? now + hoursAhead * 3_600_000 : 0 }]), now)
+    return [row.timeLeft, row.pace]
+  }
+  assert.deepEqual(pace('five_hour', 40, 2.5), [50, 'ahead'])
+  assert.deepEqual(pace('five_hour', 45, 2.5), [50, 'on'])
+  assert.deepEqual(pace('five_hour', 55, 2.5), [50, 'on'])
+  assert.deepEqual(pace('seven_day', 60, 84), [50, 'under'])
+  assert.deepEqual(pace('model:Fable', 60, 84), [50, 'under'])
+  assert.deepEqual(pace('minutes:43200', 50, 15 * 24), [50, 'on'])
+  assert.deepEqual(pace('five_hour', 100, 6), [100, 'on'])
+  assert.deepEqual(pace('five_hour', 40, 0), [null, null])
+  assert.deepEqual(pace('spend', 40, 24), [null, null])
+  assert.deepEqual(pace('new-daily', 40, 24), [null, null])
+})
+
+test('notices beside the windows', () => {
+  const read = limits([{ group: '', name: 'five_hour', label: 'Session', left: 40, resetsAt: 0 }])
+  assert.equal(limitNotice(read), '')
+  assert.equal(limitNotice({ ...read, error: 'no answer' }), 'Claude: Could not read plan limits.')
+  assert.equal(limitNotice({ ...read, unsupported: true }), 'This Claude does not report plan limits. The windows show what its latest turn said.')
+  assert.equal(limitNotice(limits([])), 'Claude gave no plan limits.')
+  assert.equal(limitNotice({ ...limits([]), at: 0 }), '')
 })
 
 test('windows of one name in two groups', () => {
@@ -26,7 +52,7 @@ test('windows of one name in two groups', () => {
     { group: 'Gemini models', name: 'five_hour', label: 'Session', left: 80, resetsAt: 0 },
     { group: 'Other models', name: 'five_hour', label: 'Session', left: 100, resetsAt: 0 },
   ]), now)
-  assert.deepEqual(rows.map((r) => [r.group, r.label, r.left]), [['Gemini models', 'Session', 80], ['Other models', 'Session', 100]])
+  assert.deepEqual(rows.map((r) => [r.label, r.left]), [['Session · Gemini models', 80], ['Session · Other models', 100]])
 })
 
 test('stream utilization is scaled', () => {
@@ -35,7 +61,7 @@ test('stream utilization is scaled', () => {
   assert.equal(row.left, 4)
   assert.equal(row.resetsIn, '45m')
   const [over] = usageRows(limits([{ group: '', name: 'five_hour', label: 'Session', left: -3, resetsAt: now - 1 }]), now)
-  assert.deepEqual(over, { group: '', label: 'Session', left: 0, resetsIn: '' })
+  assert.deepEqual([over.left, over.resetsIn, over.timeLeft], [0, '', 0])
 })
 
 test('resets in', () => {

@@ -1,12 +1,51 @@
 import type { Limits } from './types'
 
-// LimitRow is a plan window as the Usage modal shows it: the models it is for, '' when for all, the whole percent left and how long until it resets, '' when
-// the agent does not say or the time has passed.
-export type LimitRow = { group: string; label: string; left: number; resetsIn: string }
+// Pace compares what is used of a window with how much of its time has passed.
+export type Pace = 'ahead' | 'on' | 'under'
+
+// LimitRow is a plan window as the Usage modal shows it: its label, with the models it is for when not all, the whole
+// percent left, how long until it resets, '' when the agent does not say or the time has passed, and when, unix ms.
+// timeLeft is the whole percent of the window's time still to come, which an even pace would have left; it and pace are
+// null for a window of unknown length or reset.
+export type LimitRow = { label: string; left: number; resetsIn: string; resetsAt: number; timeLeft: number | null; pace: Pace | null }
 
 // usageRows are the limits' windows at now, unix ms, in the order Go gives them.
 export function usageRows(l: Limits, now: number): LimitRow[] {
-  return l.windows.map((w) => ({ group: w.group, label: w.label, left: Math.round(Math.min(100, Math.max(0, w.left))), resetsIn: w.resetsAt > 0 ? resetsIn(w.resetsAt - now) : '' }))
+  return l.windows.map((w) => {
+    const left = Math.min(100, Math.max(0, w.left))
+    const ahead = w.resetsAt - now
+    const length = windowMinutes(w.name) * 60_000
+    const timeLeft = w.resetsAt > 0 && length > 0 ? Math.min(100, Math.max(0, (ahead / length) * 100)) : null
+    return {
+      label: w.group ? `${w.label} · ${w.group}` : w.label,
+      left: Math.round(left),
+      resetsIn: w.resetsAt > 0 ? resetsIn(ahead) : '',
+      resetsAt: w.resetsAt,
+      timeLeft: timeLeft === null ? null : Math.round(timeLeft),
+      pace: timeLeft === null ? null : paceOf(left, timeLeft),
+    }
+  })
+}
+
+// windowMinutes is the length of a window by its name, 0 when the name does not tell it. A limit of one model is weekly.
+function windowMinutes(name: string): number {
+  if (name === 'five_hour') return 5 * 60
+  if (name === 'seven_day' || name.startsWith('model:')) return 7 * 24 * 60
+  return name.startsWith('minutes:') ? Number(name.slice('minutes:'.length)) : 0
+}
+
+function paceOf(left: number, timeLeft: number): Pace {
+  const gap = timeLeft - left
+  if (gap > 5) return 'ahead'
+  return gap < -5 ? 'under' : 'on'
+}
+
+// limitNotice is what the modal says of a provider beside its windows, '' for nothing. One that was never read has
+// nothing to say yet.
+export function limitNotice(l: Limits): string {
+  if (l.error) return `${l.providerLabel}: Could not read plan limits.`
+  if (l.unsupported) return `This ${l.providerLabel} does not report plan limits. The windows show what its latest turn said.`
+  return l.at > 0 && l.windows.length === 0 ? `${l.providerLabel} gave no plan limits.` : ''
 }
 
 // providerColor is the colour token of a provider's mark and bars; a provider with no token of its own gets the neutral
