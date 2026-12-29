@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"sync/atomic"
 	"time"
 
@@ -49,7 +48,7 @@ type connection struct {
 
 	turn
 	text *text
-	asks []*ask
+	asks agent.Asks[*ask]
 	// calls are the tool calls with no result yet, and finished the ids of the others: agy may tell of an end twice.
 	calls    []*call
 	finished map[string]bool
@@ -109,8 +108,8 @@ func (c *connection) whenReady(f func()) {
 
 func (c *connection) Allow(id string, input json.RawMessage) error {
 	return c.rpc.Do(func() {
-		a := c.takeAsk(id)
-		if a == nil {
+		a, waits := c.asks.Take(id)
+		if !waits {
 			return
 		}
 		if a.form != nil {
@@ -125,8 +124,8 @@ func (c *connection) Allow(id string, input json.RawMessage) error {
 
 func (c *connection) Deny(id, reason string) error {
 	return c.rpc.Do(func() {
-		a := c.takeAsk(id)
-		if a == nil {
+		a, waits := c.asks.Take(id)
+		if !waits {
 			return
 		}
 		if a.form == nil {
@@ -250,13 +249,3 @@ func (c *connection) RewindConversation(r agent.Rewind, done func(conversation s
 }
 
 func (c *connection) Usage(context.Context) (json.RawMessage, error) { return nil, errNoUsage }
-
-func (c *connection) takeAsk(id string) *ask {
-	i := slices.IndexFunc(c.asks, func(a *ask) bool { return a.id == id })
-	if i < 0 {
-		return nil
-	}
-	a := c.asks[i]
-	c.asks = slices.Delete(c.asks, i, i+1)
-	return a
-}

@@ -348,17 +348,12 @@ func (c *connection) cancel() {
 
 // withdraw cancels the approvals that match, for the owner and for agy.
 func (c *connection) withdraw(match func(*ask) bool) {
-	c.asks = slices.DeleteFunc(c.asks, func(a *ask) bool {
-		if !match(a) {
-			return false
-		}
+	c.asks.Withdraw(c.host, match, func(a *ask) {
 		if a.form != nil {
 			c.rpc.Reply(a.request, declined)
 		} else {
 			c.rpc.Reply(a.request, cancelledOutcome)
 		}
-		c.host.Event(chat.Event{Kind: chat.KindCancel, ID: a.id})
-		return true
 	})
 }
 

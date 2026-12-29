@@ -57,11 +57,10 @@ func (c *connection) question(id, params json.RawMessage) {
 	c.worked = true
 	call.tool, call.input = askTool, f.input()
 	c.show(call)
-	a := newAsk(id, call)
-	a.form = f
+	a := &ask{request: id, call: call, form: f}
 	c.asks = append(c.asks, a)
 	c.stopTimer()
-	c.host.Event(chat.Event{Kind: chat.KindApproval, ID: a.id, Parent: call.id, Tool: call.tool, Input: call.input, Agent: call.agent})
+	c.host.Event(chat.Event{Kind: chat.KindApproval, ID: a.ApprovalID(), Parent: call.id, Tool: call.tool, Input: call.input, Agent: call.agent})
 }
 
 // readForm reads the schema of a form. One with a field that is no question, or with two questions of one text, which
