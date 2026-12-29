@@ -27,12 +27,11 @@ export function showsAccessIcon(access: Access, defaultAccess: Access | ''): boo
 
 // accessHint says what an agent may do with the access, in a sentence without its full stop.
 export function accessHint(access: Access, agent?: Pick<ThreadAgent, 'providerLabel' | 'capabilities'>): string {
-  const agentLabel = agent?.providerLabel ?? ''
   switch (access) {
     case 'read':
-      return `It reads the project and plans; ${agentLabel} asks before it changes anything`
+      return 'It reads and plans, and changes nothing in the project that you did not allow'
     case 'supervised':
-      return agent?.capabilities.readsUnasked ? `Commands that only read run without asking, and your ${agentLabel} allow rules apply; other tools ask in the chat` : `Your ${agentLabel} allow rules apply; other tools ask in the chat`
+      return `${agent?.capabilities.readsUnasked ? 'Commands that only read run without asking; other commands' : 'Commands'} and edits ask in the chat, unless your ${agent?.providerLabel ?? ''} settings allow them`
     case 'full':
       return 'Every tool runs without asking'
   }
