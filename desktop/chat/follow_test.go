@@ -116,7 +116,6 @@ func TestFollowerResubscribesAfterTheStreamDrops(t *testing.T) {
 	}
 	t.Cleanup(func() { ln.Close() })
 	fake := &fakeHost{}
-	go fake.serve(t, ln, [][]int64{{1, 2, 3}, {4, 5}})
 
 	rec := &apptest.Recorder{}
 	thread := oneThread{threads.Chat{ID: "main/abcdefgh", Project: "main", Log: filepath.Join(dir, "chat.jsonl"), Socket: socket, Live: true}}
@@ -128,6 +127,7 @@ func TestFollowerResubscribesAfterTheStreamDrops(t *testing.T) {
 	if err := svc.ChatWatch(thread.chat.ID); err != nil {
 		t.Fatal(err)
 	}
+	go fake.serve(t, ln, [][]int64{{1, 2, 3}, {4, 5}})
 
 	apptest.Eventually(t, "seqs 1 to 5", func() bool { return len(emittedSeqs(rec, thread.chat.ID)) >= 5 })
 	time.Sleep(100 * time.Millisecond)
