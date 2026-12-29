@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,19 +16,47 @@ import (
 
 const shellPathBudget = 3 * time.Second
 
-// fixPath adopts the login shell's PATH when the tools we run are missing: an app
-// started from Finder gets a minimal one.
+// installFolders are where Homebrew and the agents' own installers put a command, for a login shell that does not add
+// them or does not answer.
+func installFolders() []string {
+	folders := []string{"/opt/homebrew/bin"}
+	if home, err := os.UserHomeDir(); err == nil {
+		folders = append(folders, filepath.Join(home, ".local", "bin"))
+	}
+	return folders
+}
+
+// fixPath completes the PATH when a tool we run is missing on it: an app started from Finder gets a minimal one, and one
+// started another way may lack only the folder of an agent, which the app would then leave out without a word. The
+// login shell's PATH leads when a tool that every thread needs is missing; else it only adds folders after the ones there.
 func fixPath() error {
 	registry := agents.New(nil, nil)
-	missing := registry.CheckInstalled(registry.Default()) != nil
+	minimal := registry.CheckInstalled(registry.Default()) != nil
 	for _, tool := range []string{"tmux", "gh"} {
 		if _, err := exec.LookPath(tool); err != nil {
-			missing = true
+			minimal = true
 		}
 	}
-	if !missing {
+	if !minimal && len(registry.Installed()) == len(registry.Providers) {
 		return nil
 	}
+	own := filepath.SplitList(os.Getenv("PATH"))
+	login, err := loginPath()
+	folders := slices.Concat(own, login)
+	if minimal {
+		folders = slices.Concat(login, own)
+	}
+	var path []string
+	for _, dir := range append(folders, installFolders()...) {
+		if dir != "" && !slices.Contains(path, dir) {
+			path = append(path, dir)
+		}
+	}
+	return errors.Join(err, os.Setenv("PATH", strings.Join(path, string(os.PathListSeparator))))
+}
+
+// loginPath is the folders on the login shell's PATH.
+func loginPath() ([]string, error) {
 	shell := os.Getenv("SHELL")
 	if shell == "" {
 		shell = "/bin/zsh"
@@ -34,14 +65,11 @@ func fixPath() error {
 	defer cancel()
 	out, err := exec.CommandContext(ctx, shell, "-lic", "echo -n $PATH").Output()
 	if err != nil {
-		return fmt.Errorf("reading PATH from %s: %w", shell, err)
+		return nil, fmt.Errorf("reading PATH from %s: %w", shell, err)
 	}
 	// Interactive shells may print a banner first; the PATH is the last line.
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	if path := strings.TrimSpace(lines[len(lines)-1]); path != "" {
-		return os.Setenv("PATH", path)
-	}
-	return nil
+	return filepath.SplitList(strings.TrimSpace(lines[len(lines)-1])), nil
 }
 
 // fixLocale gives an app started from Finder a UTF-8 locale, so the agents' shells handle non-ASCII text.
