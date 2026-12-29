@@ -591,6 +591,33 @@ func TestAnEditKeepsTheReasonOfAnEarlierDenial(t *testing.T) {
 	}
 }
 
+func TestTheReasonOfADenialGoesAgainWhenCodexRefusesItsTurn(t *testing.T) {
+	t.Parallel()
+	r := start(t, agent.Launch{Access: thread.Supervised}, script(begins(1), waitsToRun(0, "c", "ls"), gets(0, no),
+		asks(2, "turn/steer", `{"clientUserMessageId":"why"}`), asks(3, "turn/interrupt", `{}`), answers(3, `{}`), refuses(2, "the turn stops"), declined("c", "ls"), ends(1, "interrupted"),
+		asks(4, "turn/start", `{}`), refuses(4, "busy"),
+		replied(5, "OK"), replied(6, "OK")))
+	r.send("go")
+	r.untilKind(chat.KindApproval)
+	r.send("never run ls")
+	r.untilWrote("turn/steer", 1)
+	r.interrupt()
+	r.untilKind(chat.KindTurnEnd)
+	r.send("go on")
+	if _, end := r.untilKind(chat.KindTurnEnd); !end.Error {
+		t.Errorf("the refused turn ends with %+v", end)
+	}
+	r.endsIdle()
+	r.ask("go on, please")
+	r.ask("thanks")
+	got := r.messages()
+	for i, want := range []int{1, 1, 0} {
+		if text := got[len(got)-3+i]; strings.Count(text, "never run ls") != want {
+			t.Errorf("codex gets %q, with the reason %d times", text, want)
+		}
+	}
+}
+
 func TestTheModelIsToldAgainWhatAnEditTookBack(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()

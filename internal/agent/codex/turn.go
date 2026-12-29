@@ -118,16 +118,20 @@ func (c *connection) startTurn(m *message) {
 	for _, note := range c.untold {
 		input = append(input, userInput{Type: "text", Text: note})
 	}
+	var reasons []*message
 	c.waiting = slices.DeleteFunc(c.waiting, func(w *message) bool {
 		if w != m && !w.reason {
 			return false
 		}
 		input = append(input, w.input...)
-		if w != m && !m.reason {
-			c.openedWith[m.id] = append(c.openedWith[m.id], w)
+		if w.reason {
+			reasons = append(reasons, w)
 		}
 		return true
 	})
+	if !m.reason {
+		c.openedWith[m.id] = reasons
+	}
 	c.host.Taken(m.id)
 	c.call("turn/start", map[string]any{
 		"threadId": c.thread, "clientUserMessageId": m.id, "input": input, "effort": c.effort, "summary": "auto",
@@ -139,6 +143,8 @@ func (c *connection) startTurn(m *message) {
 		}
 		c.sending = false
 		if err != nil {
+			// The chat still shows the denials, so their reasons go with the next message.
+			c.waiting = slices.Concat(reasons, c.waiting)
 			c.endTurn(t, reason(err).Error(), true)
 			return
 		}
