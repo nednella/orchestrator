@@ -14,7 +14,12 @@ import (
 	"github.com/nednella/orchestrator/internal/agents"
 )
 
-const shellPathBudget = 3 * time.Second
+const (
+	shellPathBudget = 3 * time.Second
+	// shellPathGrace is how long the PATH may still come once the shell has ended, for a profile that leaves a process with
+	// the shell's stdout open.
+	shellPathGrace = 100 * time.Millisecond
+)
 
 // installFolders are where Homebrew and the agents' own installers put a command, for a login shell that does not add
 // them or does not answer.
@@ -63,8 +68,10 @@ func loginPath() ([]string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), shellPathBudget)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, shell, "-lic", "echo -n $PATH").Output()
-	if err != nil {
+	cmd := exec.CommandContext(ctx, shell, "-lic", "echo -n $PATH")
+	cmd.WaitDelay = shellPathGrace
+	out, err := cmd.Output()
+	if err != nil && (len(out) == 0 || !errors.Is(err, exec.ErrWaitDelay)) {
 		return nil, fmt.Errorf("reading PATH from %s: %w", shell, err)
 	}
 	// Interactive shells may print a banner first; the PATH is the last line.

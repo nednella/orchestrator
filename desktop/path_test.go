@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/agents"
@@ -60,6 +61,35 @@ func TestFixPath(t *testing.T) {
 			}
 			if got := os.Getenv("PATH"); got != tt.want {
 				t.Errorf("PATH = %s\nwant %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAShellProfileThatLeavesAProcess(t *testing.T) {
+	for name, tt := range map[string]struct {
+		script string
+		want   string // "" for an error
+	}{
+		"after the PATH":      {"sleep 5 &\nprintf /from/login\n", "/from/login"},
+		"with no PATH":        {"sleep 5 &\n", ""},
+		"and does not answer": {"sleep 5 &\nprintf /half\nsleep 5\n", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			shell := filepath.Join(t.TempDir(), "shell")
+			if err := os.WriteFile(shell, []byte("#!/bin/sh\n[ $# = 0 ] && exit\n"+tt.script), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			// macOS takes seconds to check a new script at its first run.
+			_ = exec.Command(shell).Run()
+			t.Setenv("SHELL", shell)
+			began := time.Now()
+			got, err := loginPath()
+			if took := time.Since(began); took > shellPathBudget+time.Second {
+				t.Errorf("the shell held the app for %v", took)
+			}
+			if path := strings.Join(got, ":"); path != tt.want || (err != nil) != (tt.want == "") {
+				t.Errorf("the PATH is %q, %v, want %q", path, err, tt.want)
 			}
 		})
 	}
