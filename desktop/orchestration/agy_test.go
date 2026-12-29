@@ -13,7 +13,7 @@ const neon = "agy/gemini-4-neon"
 // agyRead says whether a message that the thread's stand-in agy got holds every one of parts.
 func agyRead(t *testing.T, h *apptest.Harness, id string, parts ...string) bool {
 	t.Helper()
-	for _, r := range h.AgyRequests(t, id, "session/prompt") {
+	for _, r := range h.AgentRequests(t, id, "session/prompt") {
 		all := true
 		for _, part := range parts {
 			all = all && strings.Contains(string(r.Params), part)
@@ -46,7 +46,7 @@ func TestAnAntigravityChildWorksForAClaudeThread(t *testing.T) {
 	if body := results(t, h, parent, c)[1].Body; !strings.HasSuffix(body, "Count them again") {
 		t.Errorf("the later result = %q", body)
 	}
-	if resumed := h.AgyRequests(t, c, "session/resume"); len(resumed) != 1 {
+	if resumed := h.AgentRequests(t, c, "session/resume"); len(resumed) != 1 {
 		t.Errorf("the child's agy resumed %d times, want once", len(resumed))
 	}
 }
@@ -133,7 +133,7 @@ func TestAWaitGoesOnWhileTheThreadChangesItsAgent(t *testing.T) {
 	h.AgyAs(t, map[string]string{"FAKE_AGY_DELAY": "3s"})
 	changed := make(chan error, 1)
 	go func() { changed <- h.SetModel(target, neon) }()
-	apptest.Eventually(t, "agy starting", func() bool { return len(h.AgyRequests(t, target, "initialize")) == 1 })
+	apptest.Eventually(t, "agy starting", func() bool { return len(h.AgentRequests(t, target, "initialize")) == 1 })
 	if a := waitOn(t, h, caller, target, 20*time.Second); !a.Done || a.Text != "done" {
 		t.Errorf("wait answered %+v, want the thread's last reply", a)
 	}

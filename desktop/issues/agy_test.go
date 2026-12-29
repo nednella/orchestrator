@@ -21,7 +21,7 @@ const agyQueue = `    queue_sections:
 // agyPrompts are the texts of the messages the thread's stand-in agy got.
 func agyPrompts(t *testing.T, h *apptest.Harness, id string) (prompts []string) {
 	t.Helper()
-	for _, r := range h.AgyRequests(t, id, "session/prompt") {
+	for _, r := range h.AgentRequests(t, id, "session/prompt") {
 		prompts = append(prompts, string(r.Params))
 	}
 	return prompts
@@ -53,7 +53,7 @@ func TestAnIssueRunsOnAntigravityByItsActionOrItsLabel(t *testing.T) {
 			got := agyPrompts(t, h, s.ID)
 			return len(got) == 1 && strings.Contains(got[0], tt.command)
 		})
-		options := h.AgyRequests(t, s.ID, "session/set_config_option")
+		options := h.AgentRequests(t, s.ID, "session/set_config_option")
 		if len(options) == 0 || !strings.Contains(string(options[len(options)-1].Params), tt.option) {
 			t.Errorf("#%d: agy's options = %+v, want %s last", tt.issue, options, tt.option)
 		}
@@ -69,8 +69,8 @@ func TestAnIssueOnAntigravityGetsTheNewHandoverAtItsWake(t *testing.T) {
 		t.Fatalf("issue 7 = %+v", resp)
 	}
 	s := h.Threads().List()[0]
-	eventually(t, "agy's session", func() bool { return len(h.AgyRequests(t, s.ID, "session/new")) == 1 })
-	if opened := h.AgyRequests(t, s.ID, "session/new"); !strings.Contains(string(opened[0].Params), "the patch is in /tmp/x") {
+	eventually(t, "agy's session", func() bool { return len(h.AgentRequests(t, s.ID, "session/new")) == 1 })
+	if opened := h.AgentRequests(t, s.ID, "session/new"); !strings.Contains(string(opened[0].Params), "the patch is in /tmp/x") {
 		t.Errorf("session/new = %+v, want the handover in its system prompt", opened)
 	}
 	eventually(t, "the first command", func() bool { got, _ := h.Thread(s.ID); return len(agyPrompts(t, h, s.ID)) == 1 && got.State == "idle" })

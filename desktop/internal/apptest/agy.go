@@ -41,26 +41,32 @@ func (h *Harness) agySettings() string { return filepath.Join(h.claudeDir, "agy-
 // AgyAs sets variables of the stand-in agy, as FAKE_AGY_VERSION=1.0.0, for its next starts; with none it is itself again.
 func (h *Harness) AgyAs(t *testing.T, vars map[string]string) {
 	t.Helper()
+	setVars(t, h.agySettings(), vars)
+}
+
+// setVars writes the file that a stand-in reads its variables from as it starts.
+func setVars(t *testing.T, path string, vars map[string]string) {
+	t.Helper()
 	script := ""
 	for name, value := range vars {
 		script += fmt.Sprintf("export %s='%s'\n", name, value)
 	}
-	if err := os.WriteFile(h.agySettings(), []byte(script), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(script), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// AgyRequest is a line the thread's stand-in agy has read.
-type AgyRequest struct {
+// AgentRequest is a line that a thread's stand-in agy or codex has read.
+type AgentRequest struct {
 	Method string          `json:"method"`
 	Params json.RawMessage `json:"params"`
 }
 
-// AgyRequests are the requests of the method that the thread's stand-in agy has read so far, over all its runs.
-func (h *Harness) AgyRequests(t *testing.T, id, method string) (requests []AgyRequest) {
+// AgentRequests are the requests of the method that the thread's stand-in agy or codex has read so far, over all its runs.
+func (h *Harness) AgentRequests(t *testing.T, id, method string) (requests []AgentRequest) {
 	t.Helper()
 	for _, line := range h.Stdin(t, id) {
-		var r AgyRequest
+		var r AgentRequest
 		if json.Unmarshal([]byte(line), &r) == nil && r.Method == method {
 			requests = append(requests, r)
 		}

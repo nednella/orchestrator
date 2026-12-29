@@ -141,7 +141,7 @@ func TestAThreadChangesItsAgent(t *testing.T) {
 	if row.N != was.N || row.Title != was.Title || row.Branch != was.Branch || row.Worktree != was.Worktree || row.Access != was.Access || row.State != "idle" {
 		t.Errorf("the thread = %+v, want the one it was: %+v", row, was)
 	}
-	if n := len(h.AgyRequests(t, s.ID, "session/prompt")); n != 0 {
+	if n := len(h.AgentRequests(t, s.ID, "session/prompt")); n != 0 {
 		t.Errorf("agy got %d messages at the change, want none", n)
 	}
 	start := logged(t, h, s.ID, chat.KindStart)[1]
@@ -162,7 +162,7 @@ func TestAThreadChangesItsAgent(t *testing.T) {
 	wake(t, h, s.ID)
 	tell(t, h, s.ID, "fourth")
 	noHistory(t, lastPrompt(t, h, s.ID))
-	if n := len(h.AgyRequests(t, s.ID, "session/new")); n != 1 {
+	if n := len(h.AgentRequests(t, s.ID, "session/new")); n != 1 {
 		t.Errorf("agy began %d sessions, want 1", n)
 	}
 
@@ -289,9 +289,9 @@ func gate(t *testing.T, h *apptest.Harness) (open func()) {
 func changing(t *testing.T, h *apptest.Harness, id string) chan error {
 	t.Helper()
 	done := make(chan error, 1)
-	asked := len(h.AgyRequests(t, id, "initialize"))
+	asked := len(h.AgentRequests(t, id, "initialize"))
 	go func() { done <- h.SetModel(id, neon) }()
-	eventually(t, "agy asked for its session", func() bool { return len(h.AgyRequests(t, id, "initialize")) > asked })
+	eventually(t, "agy asked for its session", func() bool { return len(h.AgentRequests(t, id, "initialize")) > asked })
 	return done
 }
 
@@ -334,7 +334,7 @@ func TestWhatComesDuringAChangeOfAgentWaitsForIt(t *testing.T) {
 		}
 	}
 	eventually(t, "both messages answered", func() bool { return len(logged(t, h, s.ID, chat.KindUser)) == 3 && stateOf(h, s.ID) == "idle" })
-	prompts := h.AgyRequests(t, s.ID, "session/prompt")
+	prompts := h.AgentRequests(t, s.ID, "session/prompt")
 	with := 0
 	for _, p := range prompts {
 		if strings.Contains(string(p.Params), historyMark) {
@@ -357,7 +357,7 @@ func TestANewAgentGetsAMessageThatAStopOvertookOnce(t *testing.T) {
 	if _, err := h.ChatSend(s.ID, "two"); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "the message that joins", func() bool { return len(h.AgyRequests(t, s.ID, "session/prompt")) == 2 })
+	eventually(t, "the message that joins", func() bool { return len(h.AgentRequests(t, s.ID, "session/prompt")) == 2 })
 	if err := h.Interrupt(s.ID); err != nil {
 		t.Fatal(err)
 	}

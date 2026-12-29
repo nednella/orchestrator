@@ -43,6 +43,7 @@ import (
 	"github.com/nednella/orchestrator/internal/activity"
 	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/agent/agy/agytest"
+	"github.com/nednella/orchestrator/internal/agent/codex/codextest"
 	"github.com/nednella/orchestrator/internal/bus"
 	chatlog "github.com/nednella/orchestrator/internal/chat"
 	ctl "github.com/nednella/orchestrator/internal/control"
@@ -710,6 +711,7 @@ func NewWith(t *testing.T, o Options) *Harness {
 	}
 	h.claudeDir = agentOnPath(t, "claude", start, fakeClaudeTurns)
 	h.agyOnPath(t)
+	h.codexOnPath(t)
 	env := environ.With(environ.Without(gittest.Env(), "GH_TOKEN", "GITHUB_TOKEN"), o.Env...)
 	path := environ.Get(env, "PATH")
 	if len(o.PathWithout) > 0 {
@@ -722,6 +724,7 @@ func NewWith(t *testing.T, o Options) *Harness {
 		"ORCHESTRATOR_DIR=" + dir,
 		"ORCHESTRATOR_BROWSER_HEADLESS=1",                     // tests never open windows on the owner's screen
 		"CLAUDE_CONFIG_DIR=" + filepath.Join(state, "claude"), // never the user's own settings
+		"CODEX_HOME=" + filepath.Join(state, "codex"),
 		"PATH=" + h.claudeDir + string(os.PathListSeparator) + path,
 	}
 	if o.DataDirConfig {
@@ -1370,9 +1373,10 @@ func (h *Harness) RestoreClaude(t *testing.T) {
 }
 
 // Main runs a package's tests and removes the command they built. It is also the host of an OtherAgent's thread.
-// It is the stand-in agy too.
+// It is the stand-in agy and codex too.
 func Main(m *testing.M) int {
 	agytest.Run()
+	codextest.Run()
 	if can, ok := os.LookupEnv(otherHostEnv); ok {
 		return runOtherHost(can)
 	}
