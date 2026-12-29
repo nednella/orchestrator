@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.24.0](https://github.com/nednella/orchestrator/compare/v0.23.1...v0.24.0) (2026-12-29)
+
+
+### Features
+
+* **agents:** fork a codex thread, also into a side chat ([aa1979e](https://github.com/nednella/orchestrator/commit/aa1979e4224a80f62f352c4cb559778d8427ccb0))
+* **agents:** give codex the orchestrator tools ([53c988b](https://github.com/nednella/orchestrator/commit/53c988bc32289bd8dc0fdc3cfe2255703ce6ad3c))
+* **agents:** give codex's commands the app's variables ([09a0818](https://github.com/nednella/orchestrator/commit/09a081843dcb32c3bf018c96fbc4956ac9264ccb))
+* **agents:** go back to before a message in a codex thread ([b6b313d](https://github.com/nednella/orchestrator/commit/b6b313d271bf49761c6b586d7e21f1165a71f593))
+* **agents:** have codex read a project's rules whole ([dc2c3f5](https://github.com/nednella/orchestrator/commit/dc2c3f5c9c663aa0b23bef5bd0f0960736a92121))
+* **agents:** have the owner answer what codex asks ([3997bf9](https://github.com/nednella/orchestrator/commit/3997bf98d405576625b44da4e6069dab66265a60))
+* **agents:** list the models and levels of codex ([1793ce1](https://github.com/nednella/orchestrator/commit/1793ce130b85dd5431122b7efad5148184041fb7))
+* **agents:** offer codex in the app ([0e6dd2d](https://github.com/nednella/orchestrator/commit/0e6dd2df3b9ddc2853c9a6974180b19509a7d325))
+* **agents:** read the plan limits of codex ([0f8fad1](https://github.com/nednella/orchestrator/commit/0f8fad1701dede39646e6ce331833b5e9a4a1b3f))
+* **agents:** run codex app-server behind a connector ([56aa4f6](https://github.com/nednella/orchestrator/commit/56aa4f6a13cf2f1c18f7f63728100ee9b762f6be))
+* **agents:** run each codex turn in the sandbox of the thread's access ([3e32f0f](https://github.com/nednella/orchestrator/commit/3e32f0f18bafb44624a49d31849b36493ed14f20))
+* **agents:** run in codex unasked what every thread may run unasked ([83df664](https://github.com/nednella/orchestrator/commit/83df664695e483a78c60b438c1a293a27f66d0e4))
+* **agents:** show codex's questions to the owner ([b14e137](https://github.com/nednella/orchestrator/commit/b14e1376b16f49fc585617105f470ae117422811))
+* **agents:** show codex's subagents in the thread's chat ([2743563](https://github.com/nednella/orchestrator/commit/2743563d96edd96c11f5c7640bbcf3223468c682))
+* **agents:** stop a codex command that the owner allowed ([20932a5](https://github.com/nednella/orchestrator/commit/20932a505c7e91397ce99104267a801dbc55f724))
+* **agents:** tell codex which commands fail in its sandbox ([4f36f06](https://github.com/nednella/orchestrator/commit/4f36f064c7d9bdacdcc326e39dc9bd2620519372))
+* **chat:** hide what the owner types for a secret question ([7b1b767](https://github.com/nednella/orchestrator/commit/7b1b76770922f20b39000d0d563b21e002f713e5))
+* **chat:** show what an approval lets run beside its call ([41d4013](https://github.com/nednella/orchestrator/commit/41d401386a0fa743773f12d83f136c4ddf53f034))
+* **host:** end the work of an agent that starts no turn at a subagent's end ([a874c8d](https://github.com/nednella/orchestrator/commit/a874c8dbd6675e5f07dafe62c3e0dd51c2d326dd))
+* **host:** keep the answer to a secret question out of the chat log ([a920920](https://github.com/nednella/orchestrator/commit/a92092000f54437c13ddd5bb74f8b372d850afb9))
+* **limits:** say when an agent gives no plan limits ([c092790](https://github.com/nednella/orchestrator/commit/c092790981971da863147f17a27c0a58619423e9))
+* **mock:** add codex to the mock app ([d937aa0](https://github.com/nednella/orchestrator/commit/d937aa0842f25791276e9bd964d1eb5ed07c098c))
+* **mock:** end the subagents of codex's threads quietly ([e739e75](https://github.com/nednella/orchestrator/commit/e739e7516c1ac29cbc4358cefe2550f3cdb705c6))
+* **mock:** fork and edit the codex threads of the mock app ([1fc0782](https://github.com/nednella/orchestrator/commit/1fc07827ebf6dd45c672c4e87767a34f46a7f725))
+* **threads:** say when an agent runs commands that only read unasked ([2d9d66b](https://github.com/nednella/orchestrator/commit/2d9d66b8da3d5444f1d21f748787f17c245840a6))
+* **threads:** show an agent that has no mark or colour of its own ([008460d](https://github.com/nednella/orchestrator/commit/008460d56a5714f9f68330951ede45926f5efd0c))
+* **ui:** give codex a mark and a colour ([68b3333](https://github.com/nednella/orchestrator/commit/68b3333cf37461619fb7fd7be8be7788f36198dd))
+* **usage:** count the tokens of subagents in a chat log apart ([adbdc7c](https://github.com/nednella/orchestrator/commit/adbdc7c3fa25598ea4f780ff0e59e523f0ebaa4c))
+
+
+### Bug Fixes
+
+* **agents:** keep the thread's token out of the pane and of all that agy says ([4ff9d8f](https://github.com/nednella/orchestrator/commit/4ff9d8f0f61a70ae090ab8e23a3fdb1cef202bd0))
+* **agents:** send the reason of a denial again when codex refuses its turn ([68b22e9](https://github.com/nednella/orchestrator/commit/68b22e92ff4b4c3a7a4755d4c04da78dd2916557))
+* **chat:** name the thread's agent in the fast mode and terminal notes ([c8c8e61](https://github.com/nednella/orchestrator/commit/c8c8e61e79b23866a538c48a1be14ea52252033b))
+* **desktop:** find every agent's command when the app starts from Finder ([008861d](https://github.com/nednella/orchestrator/commit/008861db724f7d7cd869b85ac61f39756ca856ca))
+* **desktop:** start when a shell profile leaves a process running ([d973eba](https://github.com/nednella/orchestrator/commit/d973eba62b22c885ee4c0ed7eda55a837c303a04))
+* **orchestration:** take no subagent's words for its thread's ([88b9082](https://github.com/nednella/orchestrator/commit/88b9082631c029979bec412b629ad5b2f4275125))
+* **threads:** wake a young thread with its own conversation ([2afa092](https://github.com/nednella/orchestrator/commit/2afa092e1e173f12faafdfd37f66caab2d647c18))
+* **ui:** keep the model menu inside the window ([3c9a92d](https://github.com/nednella/orchestrator/commit/3c9a92dd13c174acbd024089c9ed02cf9a942a91))
+* **ui:** say of each access what every agent does ([0296c3e](https://github.com/nednella/orchestrator/commit/0296c3e1851c7e4ca88f7532b64790fbc5228380))
+
 ## [0.23.1](https://github.com/nednella/orchestrator/compare/v0.23.0...v0.23.1) (2026-12-29)
 
 
