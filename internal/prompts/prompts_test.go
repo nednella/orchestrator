@@ -36,6 +36,7 @@ func TestPromptsKeepTheirText(t *testing.T) {
 		{"pr update of one comment", PRUpdate(12, "{url}", PRNews{Comments: 1}), "c7f9fd33499507b0f78726089179edfc11cd91308880c5fc56ce9d650ac964ae"},
 		{"denied without reason", DeniedWithoutReason(), "589c34db5ffac761f6d79cf17be4d888c8857cd2ebaff301343a4b4c863f132e"},
 		{"read refused", ReadRefused(), "96c659ea8a81fb33f460b9132577ca74176d43a24d659ab6eba69c2e568cde56"},
+		{"codex sandbox", CodexSandbox(), "844f2f63e1f92186cb188bf4a87bba01831adbe414b79fbedf78ac16292eabfa"},
 		{"stopped over", StoppedOver(), "0541a085881b11530464884d0d52b11aff7f58be798f6523bdca1a76c0ecb962"},
 		{"child done", ChildDone("{title}", "{id}", "{outcome}", "{result}", "", false), "ffb409488534b8efa4f2ff1cc348fe9b1f2931242082a4f95e37ad445865429a"},
 		{"child later", ChildDone("{title}", "{id}", "{outcome}", "{result}", "", true), "15bd641bbdaa4ae24ad04deb33cbcbaa0936ca7725666162af5c019af5793711"},

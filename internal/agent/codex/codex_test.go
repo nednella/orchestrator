@@ -314,7 +314,7 @@ func TestAThreadStartsWithItsLaunch(t *testing.T) {
 			}
 			opened := paramsOf(t, r.wrote("thread/start")[0])
 			for key, want := range map[string]any{
-				"model": "gpt-6-luna", "sandbox": "read-only", "approvalPolicy": "on-request", "approvalsReviewer": "user", "developerInstructions": "Be brief.",
+				"model": "gpt-6-luna", "sandbox": "read-only", "approvalPolicy": "on-request", "approvalsReviewer": "user",
 			} {
 				if opened[key] != want {
 					t.Errorf("thread/start has %s %v, want %v", key, opened[key], want)

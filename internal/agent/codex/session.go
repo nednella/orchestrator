@@ -9,6 +9,8 @@ import (
 
 	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/chat"
+	"github.com/nednella/orchestrator/internal/prompts"
+	"github.com/nednella/orchestrator/internal/thread"
 )
 
 // oldest is the first codex whose protocol this package was written for.
@@ -141,9 +143,14 @@ func (c *connection) openThread(done func(error)) {
 		Prompt: launch.Prompt,
 	}
 	method := "thread/start"
-	if launch.Resume != "" {
+	switch {
+	case launch.Resume != "":
+		// The conversation keeps the prompt it began with, which may be one of a Full thread.
 		method = "thread/resume"
 		params.Thread, params.ExcludeTurns = launch.Resume, true
+	case c.access != thread.Full:
+		params.Prompt = strings.TrimPrefix(params.Prompt+"\n\n"+prompts.CodexSandbox(), "\n\n")
+		c.knowsSandbox = true
 	}
 	c.call(method, params, func(r json.RawMessage, err error) {
 		if err != nil {
