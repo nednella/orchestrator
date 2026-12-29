@@ -180,11 +180,12 @@ func TestIssueCommandGivesTheLowerOfTheActionsAndTheThreadsAccess(t *testing.T) 
 					t.Fatalf("issue %s from a %s thread = %+v", issue, tt.asker, resp)
 				}
 				n, _ := strconv.Atoi(issue)
-				i := slices.IndexFunc(h.Threads().List(), func(s threads.Thread) bool { return s.Issue == n })
+				rows := h.Threads().List()
+				i := slices.IndexFunc(rows, func(s threads.Thread) bool { return s.Issue == n })
 				if i < 0 {
 					t.Fatalf("issue %s started no thread", issue)
 				}
-				if got := h.Threads().List()[i].Access; got != want {
+				if got := rows[i].Access; got != want {
 					t.Errorf("issue %s from a %s thread: access %q, want %q", issue, tt.asker, got, want)
 				}
 			}
