@@ -7,13 +7,13 @@ const agent = (providerLabel: string, readsUnasked = false) => ({ providerLabel,
 test('labels', () => {
   assert.deepEqual(ACCESS_LABEL, { read: 'Read', supervised: 'Write · Supervised', full: 'Write · Full access' })
   assert.deepEqual(ACCESS_NAME, { read: 'Read', supervised: 'Supervised', full: 'Full access' })
-  assert.equal(accessHint('supervised', agent('Claude')), 'Your Claude allow rules apply; other tools ask in the chat')
-  assert.equal(accessHint('read', agent('Other')), 'It reads the project and plans; Other asks before it changes anything')
+  assert.equal(accessHint('supervised', agent('Claude')), 'Commands and edits ask in the chat, unless your Claude settings allow them')
+  assert.equal(accessHint('read', agent('Claude')), 'It reads and plans, and changes nothing in the project that you did not allow')
   assert.equal(accessHint('full', agent('Claude')), 'Every tool runs without asking')
 })
 
 test('Supervised says that an agent runs commands that only read unasked', () => {
-  assert.equal(accessHint('supervised', agent('Other', true)), 'Commands that only read run without asking, and your Other allow rules apply; other tools ask in the chat')
+  assert.equal(accessHint('supervised', agent('Other', true)), 'Commands that only read run without asking; other commands and edits ask in the chat, unless your Other settings allow them')
   assert.equal(accessHint('read', agent('Other', true)), accessHint('read', agent('Other')))
 })
 
