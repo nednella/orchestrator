@@ -541,6 +541,14 @@ func (f *FakeGH) SetPR(out string) {
 	f.pr = out
 }
 
+// SetRepo sets what gh repo view fails with, nil for a repo it finds, for a test whose app may be looking the repo up
+// meanwhile.
+func (f *FakeGH) SetRepo(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Repo = err
+}
+
 // SetPRErr sets what gh pr list fails with, for a test whose app may be reading the pull requests meanwhile.
 func (f *FakeGH) SetPRErr(err error) {
 	f.mu.Lock()
