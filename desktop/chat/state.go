@@ -17,6 +17,8 @@ type turn struct {
 	tools      map[string]call // by the tool use's id
 	approvals  map[string]call // the thread's own approvals that wait, by their request's id
 	reply      string
+	last       string // the reply the latest turn ended with
+	failed     bool   // the latest turn ended in an error, an interrupt among them
 }
 
 // call is a tool call: the tool, the shell command it runs when it has one, and what it does in a line.
@@ -93,13 +95,15 @@ func stateEvent(e chatlog.Event, t *turn) (thread.Event, bool) {
 		}
 		return thread.Event{}, false
 	case chatlog.KindTurnEnd:
-		reply := t.reply
+		if !e.Quiet {
+			t.last, t.failed = t.reply, e.Error
+		}
 		t.reset()
-		if e.Error {
+		if t.failed {
 			ev.Name = thread.TurnError
 			break
 		}
-		ev.Name, ev.Detail, ev.Asks = "Stop", oneLine(reply, 120), asks(reply)
+		ev.Name, ev.Detail, ev.Asks = "Stop", oneLine(t.last, 120), asks(t.last)
 	case chatlog.KindExit:
 		t.reset()
 		ev.Name = "SessionEnd"

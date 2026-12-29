@@ -20,12 +20,13 @@ const (
 	retryMost         = time.Minute
 )
 
-// report is a child's turn_end, or its exit when it was put to sleep, at the seq end, which may give its parent the
-// child's result. waited says that the parent's wait on the child was in flight then, and so gives the parent the
-// result.
+// report is a child's turn_end, its exit when it was put to sleep, or the quiet end of its last task, at the seq end,
+// which may give its parent the child's result. tasksOver says that it is the end of the task, waited says that the
+// parent's wait on the child was in flight then, and so gives the parent the result.
 type report struct {
 	child, parent string
 	end           int64
+	tasksOver     bool
 	waited        bool
 	turn          *turn // the child's last turn, when it was read from its log already
 }
@@ -35,7 +36,8 @@ type report struct {
 // goes to its parent once: by the parent's wait on it when one is in flight, else as a message from the child that
 // wakes a parent that sleeps. Then the child goes to sleep, unless a task
 // of its own still runs in the background; a later message wakes it, and each later turn's result goes to the parent
-// as a later one. A turn that a thread stopped, as stop does, gives none: the stop answered that thread. It runs on the
+// as a later one. The end of that task runs a later turn, but for an agent that starts none, whose quiet task_end puts
+// the child to sleep. A turn that a thread stopped, as stop does, gives none: the stop answered that thread. It runs on the
 // follower, so it looks only at the wait here and gives the result in a goroutine of its own, one child at a time, in
 // order.
 func (c *Commands) ChildTurnEnded(id string, e chatlog.Event) {
@@ -43,7 +45,7 @@ func (c *Commands) ChildTurnEnded(id string, e chatlog.Event) {
 	if parent == "" || e.Seq <= c.threads.Reported(id) {
 		return
 	}
-	c.queue(report{child: id, parent: parent, end: e.Seq})
+	c.queue(report{child: id, parent: parent, end: e.Seq, tasksOver: e.Kind == chatlog.KindTaskEnd})
 }
 
 // queue gives r in a goroutine of its own, after the result in hand for the same child.
@@ -97,7 +99,8 @@ func (c *Commands) reportAll(r report) {
 }
 
 // give gives the child's result to its parent, records it given and puts the child to sleep. It gives nothing while
-// the child's last turn has no result, or one that went already.
+// the child's last turn has no result, or one that went already, after which only the end of the last task puts the
+// child to sleep.
 func (c *Commands) give(r report) {
 	ctx := c.ctx()
 	ch, err := c.threads.ChatOf(r.child)
@@ -112,28 +115,17 @@ func (c *Commands) give(r report) {
 	}
 	end := t.result()
 	asleep := end != t.end
+	went := end <= c.threads.Reported(r.child)
 	switch {
-	case end == 0 || end <= c.threads.Reported(r.child) || c.threads.HoldsTold(r.child):
+	case end == 0 || went && !r.tasksOver || c.threads.HoldsTold(r.child):
 		return
 	case !asleep && (!t.ended || t.asks):
 		return
 	case !asleep && t.outcome == outcomeStopped && t.stopper != "":
 		return
 	}
-	w := waitOn{r.parent, r.child}
-	given := r.waited && c.waitGets(ctx, w, end)
-	if ctx.Err() != nil {
+	if !went && !c.giveResult(ctx, r, t, end) {
 		return
-	}
-	if !given && c.claim(w, end, false) {
-		later := c.threads.Reported(r.child) > 0
-		text := threads.FromApp(prompts.ChildDone(c.threads.Title(r.child), r.child, outcomeText(t, asleep), t.reply, c.notesOf(r.child, t), later))
-		if !c.sendResult(ctx, w, threads.Told{From: r.child, Text: text, Body: t.reply, Result: true}) {
-			return
-		}
-	}
-	if err := c.threads.SetReported(r.child, end); err != nil {
-		log.Printf("orchestrator: %v", err)
 	}
 	if t.open > 0 || asleep {
 		return
@@ -145,6 +137,27 @@ func (c *Commands) give(r report) {
 	if _, err := c.threads.SettleIdle(r.child); err != nil {
 		log.Printf("orchestrator: child %s did not go to sleep once its result went: %v", r.child, err)
 	}
+}
+
+// giveResult gives the parent the child's result, which the seq end ends, and records it given. It says whether the
+// parent has it.
+func (c *Commands) giveResult(ctx context.Context, r report, t turn, end int64) bool {
+	w := waitOn{r.parent, r.child}
+	given := r.waited && c.waitGets(ctx, w, end)
+	if ctx.Err() != nil {
+		return false
+	}
+	if !given && c.claim(w, end, false) {
+		later := c.threads.Reported(r.child) > 0
+		text := threads.FromApp(prompts.ChildDone(c.threads.Title(r.child), r.child, outcomeText(t, end != t.end), t.reply, c.notesOf(r.child, t), later))
+		if !c.sendResult(ctx, w, threads.Told{From: r.child, Text: text, Body: t.reply, Result: true}) {
+			return false
+		}
+	}
+	if err := c.threads.SetReported(r.child, end); err != nil {
+		log.Printf("orchestrator: %v", err)
+	}
+	return true
 }
 
 // waitGets says whether the wait w took the child's result that the seq end ends: it waits while the wait lasts, and

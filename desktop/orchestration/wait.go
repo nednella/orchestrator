@@ -368,6 +368,10 @@ func turnIn(events []chatlog.Event) turn {
 		case chatlog.KindInterrupt:
 			interrupt = e
 		case chatlog.KindTurnEnd:
+			// The subagents of a turn that failed may end after it, which makes it no better.
+			if e.Quiet {
+				e.Error, e.Text = end.Error, end.Text
+			}
 			end, reporting = e, false
 		case chatlog.KindStart:
 			// A message queued in an earlier run never reaches this one.

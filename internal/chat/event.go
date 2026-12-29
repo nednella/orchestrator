@@ -111,6 +111,9 @@ type Event struct {
 	// Stop is set on an exit the host made itself, which is no error: StopSettle, or StopRestart; and on a task_end,
 	// TaskStopped.
 	Stop string `json:"stop,omitempty"`
+	// Quiet is set on a task_end that the agent tells of in no turn of its own, and on the turn_end the host logs once the
+	// last subagent of such an agent ends while no turn runs: the work is over, and no turn of the agent's ended there.
+	Quiet bool `json:"quiet,omitempty"`
 	// Agent is the id of the Agent tool call whose subagent sent the event, asked for the approval or started or ended
 	// the task, "" for the thread's own Claude.
 	Agent string `json:"agent,omitempty"`

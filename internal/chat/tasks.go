@@ -18,10 +18,12 @@ type Task struct {
 // a monitor, may watch with no end.
 func (t Task) Works() bool { return t.Kind == TaskAgent }
 
-// ReportedAlone reports whether Claude tells of the end of the task in a turn of its own: it does for a task of its
-// own that was not stopped. A subagent's task wakes that subagent instead, and the end of a stopped one comes with the
-// next turn.
-func (t Task) ReportedAlone(end Event) bool { return t.Agent == "" && end.Stop != TaskStopped }
+// ReportedAlone reports whether the agent tells of the end of the task in a turn of its own: Claude does for a task of
+// its own that was not stopped. A subagent's task wakes that subagent instead, the end of a stopped one comes with the
+// next turn, and a quiet end is one the agent starts no turn for.
+func (t Task) ReportedAlone(end Event) bool {
+	return t.Agent == "" && end.Stop != TaskStopped && !end.Quiet
+}
 
 // Tasks are the tasks a thread's Claude has open in the background, in the order they started. The zero value has none.
 type Tasks struct{ open []Task }

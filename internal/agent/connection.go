@@ -44,6 +44,9 @@ type Capabilities struct {
 	SessionFirst bool `json:"-"`
 	// KeepsPrompt says that a conversation keeps the system prompt it began with, also when a later run resumes it.
 	KeepsPrompt bool `json:"-"`
+	// ReportsTasks says that the agent tells of the end of a task of its own that was not stopped in a turn it starts
+	// itself. The host ends the work of one that does not once its last subagent ends.
+	ReportsTasks bool `json:"-"`
 	// ToolLimit is how long the agent lets a call of an orchestrator tool run, 0 when it is longer than any call takes.
 	ToolLimit time.Duration `json:"-"`
 }

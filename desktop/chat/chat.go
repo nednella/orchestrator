@@ -94,8 +94,8 @@ type Chats struct {
 	threads  Threads
 	emit     func(string, any)
 	commands *commandLists
-	// turnEnded hears of each turn_end a follower takes, after the threads do, and of each exit of a thread that
-	// settled; OnTurnEnd sets it before Start.
+	// turnEnded hears of each turn_end a follower takes, after the threads do, of each exit of a thread that settled and
+	// of the quiet end of a thread's last task; OnTurnEnd sets it before Start.
 	turnEnded func(id string, e chatlog.Event)
 	// rateLimited hears of each rate_limit event a follower takes; OnRateLimit sets it before Start.
 	rateLimited func(provider string, e chatlog.Event)
@@ -121,8 +121,9 @@ func New(t Threads, dir, defaultAgent string, emit func(string, any)) *Chats {
 
 // OnTurnEnd has fn hear of each turn_end a follower takes, after Threads.Observe and before an AwaitTurn does: the
 // latest one of the log when the follower starts, and each one the host streams after it. fn also hears of the exit
-// the host streams when the thread settles, which may end a turn with no turn_end. fn runs on the follower, so it must
-// not block. It comes before Start.
+// the host streams when the thread settles, which may end a turn with no turn_end, and of the quiet task_end of a shell,
+// or another task the thread does not work on, that leaves no task open: no turn_end comes after that one. fn runs on
+// the follower, so it must not block. It comes before Start.
 func (c *Chats) OnTurnEnd(fn func(id string, e chatlog.Event)) { c.turnEnded = fn }
 
 // OnRateLimit has fn hear of each rate_limit event a thread's host streams: the agent telling of a plan limit
@@ -414,7 +415,7 @@ func (f *follower) run(ctx context.Context) {
 		log.Printf("orchestrator: reading the chat log of %s: %v", f.chat.ID, err)
 	}
 	var last int64
-	var turnEnd, exit, commands *chatlog.Event
+	var turnEnd, tasksEnd, exit, commands *chatlog.Event
 	// mode is the latest mode Claude reported after the last run start: an earlier run's mode, also one whose host was
 	// killed before it logged its exit, is not this run's, and a log with no start has no run to follow.
 	var mode struct {
@@ -424,17 +425,20 @@ func (f *follower) run(ctx context.Context) {
 	}
 	for _, e := range logged {
 		last = e.Seq
-		text, approved := f.see(e)
+		text, approved, tasksOver := f.see(e)
+		if tasksOver {
+			tasksEnd = &e
+		}
 		switch e.Kind {
 		case chatlog.KindTurnEnd:
-			turnEnd = &e
+			turnEnd, tasksEnd = &e, nil
 		case chatlog.KindExit:
-			exit = &e
+			exit, tasksEnd = &e, nil
 		case chatlog.KindCommands:
 			commands = &e
 		case chatlog.KindStart:
-			// An exit or a list of commands before the run's start was an earlier run's.
-			exit, commands = nil, nil
+			// An exit, the end of a task or a list of commands before the run's start was an earlier run's.
+			exit, tasksEnd, commands = nil, nil, nil
 			mode.started, mode.text = true, ""
 			if e.Text != "" && e.At >= f.chats.since {
 				f.chats.threads.FlagRefused(e.Provider, e.Text)
@@ -468,6 +472,9 @@ func (f *follower) run(ctx context.Context) {
 	if turnEnd != nil {
 		f.chats.turnEnded(f.chat.ID, *turnEnd)
 		f.reached(*turnEnd)
+	}
+	if tasksEnd != nil {
+		f.chats.turnEnded(f.chat.ID, *tasksEnd)
 	}
 	if exit != nil {
 		// A thread put to sleep as its follower started has that exit in the log already.
@@ -519,13 +526,16 @@ func (f *follower) take(e chatlog.Event) {
 		return
 	}
 	before, background := f.waiting(), f.backgroundNow()
-	mode, approved := f.see(e)
+	mode, approved, tasksOver := f.see(e)
 	f.announce(before)
 	if now := f.backgroundNow(); now != background {
 		now.At = time.UnixMilli(e.At)
 		f.chats.threads.BackgroundChanged(f.chat.ID, now)
 	}
 	f.observe(e)
+	if tasksOver {
+		f.chats.turnEnded(f.chat.ID, e)
+	}
 	switch e.Kind {
 	case chatlog.KindTurnEnd:
 		// The threads, and then OnTurnEnd's fn, hear of the turn's end before an await does, so they see a wait on it
@@ -589,15 +599,18 @@ func (f *follower) observe(e chatlog.Event) {
 
 // see keeps the approvals that wait, as chatlog.Waiting says, and the tasks Claude runs in the background. For a mode
 // event it returns the mode and whether the owner allowed an ExitPlanMode since the mode before it, in the same turn.
-func (f *follower) see(e chatlog.Event) (mode string, planApproved bool) {
+// tasksOver says that e is the quiet end of the last open task and that no turn_end follows it, as one does the end of
+// the last subagent.
+func (f *follower) see(e chatlog.Event) (mode string, planApproved, tasksOver bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if e.Kind == chatlog.KindAnswer && e.Text == "allow" && slices.ContainsFunc(f.approvals, func(a chatlog.Event) bool { return a.ID == e.ID && a.Tool == "ExitPlanMode" }) {
 		f.planApproved = true
 	}
 	f.approvals = chatlog.Waiting(f.approvals, e, &f.tasks)
-	if task, ok := f.tasks.See(e); ok && task.ReportedAlone(e) {
-		f.reporting = true
+	if task, ok := f.tasks.See(e); ok {
+		f.reporting = f.reporting || task.ReportedAlone(e)
+		tasksOver = e.Quiet && !task.Works() && len(f.tasks.Open()) == 0
 	}
 	switch e.Kind {
 	case chatlog.KindMode:
@@ -609,7 +622,7 @@ func (f *follower) see(e chatlog.Event) (mode string, planApproved bool) {
 	case chatlog.KindTurnEnd, chatlog.KindExit:
 		f.planApproved, f.reporting = false, false
 	}
-	return mode, planApproved
+	return mode, planApproved, tasksOver
 }
 
 // backgroundNow is what the thread's Claude does beside its turns, with no time.

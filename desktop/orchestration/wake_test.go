@@ -125,6 +125,83 @@ func TestChildResultWakesItsParent(t *testing.T) {
 	}
 }
 
+func TestAChildsResultGoesOnceItsLastSubagentEndsWithNoTurn(t *testing.T) {
+	t.Parallel()
+	h := apptest.NewWith(t, apptest.Options{OtherAgent: &apptest.OtherAgent{}})
+	parent := newThread(t, h, "Plan the release").ID
+	c := mustDelegate(t, h, parent, `{"task":"subagent works on alone","title":"List files","access":"read","model":"other/opus"}`).ID
+	apptest.Eventually(t, "the child's turn to end", func() bool { return turnEnded(t, h, c) })
+	if a := waitOn(t, h, parent, c, 200*time.Millisecond); a.Done {
+		t.Errorf("a wait answered %+v while the subagent works", a)
+	}
+	got := waitInBackground(t, h, parent, c, 30*time.Second)
+	h.Proceed(t, c)
+	if r := waitResultOf(t, got, 10*time.Second); r.err != nil || !r.a.Done || r.a.Text != "It is on its way?" {
+		t.Errorf("the wait answered %+v, want the reply of the child's turn", r)
+	}
+	apptest.Eventually(t, "the child asleep", func() bool { return asleep(t, h, c) })
+}
+
+func TestAChildSleepsOnceTheShellThatOutlivedItsResultEndsWithNoTurn(t *testing.T) {
+	t.Parallel()
+	// withShell is a parent with a child whose result went while its shell runs on.
+	withShell := func(t *testing.T) (h *apptest.Harness, parent, c string) {
+		t.Helper()
+		h = apptest.NewWith(t, apptest.Options{OtherAgent: &apptest.OtherAgent{}})
+		parent = newThread(t, h, "Plan the release").ID
+		c = mustDelegate(t, h, parent, `{"task":"shell runs on alone","title":"Serve the page","access":"read","model":"other/opus"}`).ID
+		apptest.Eventually(t, "the result recorded as given", func() bool {
+			return len(resultLines(t, h, parent, c)) == 1 && h.Threads().Reported(c) > 0
+		})
+		if asleep(t, h, c) {
+			t.Fatal("the child went to sleep while its shell ran")
+		}
+		return h, parent, c
+	}
+	shellEnded := func(t *testing.T, h *apptest.Harness, c string) {
+		t.Helper()
+		apptest.Eventually(t, "the shell's end", func() bool {
+			return slices.ContainsFunc(logOf(t, h, c), func(e chat.Event) bool { return e.Kind == chat.KindTaskEnd && e.Quiet })
+		})
+	}
+	t.Run("while the app runs", func(t *testing.T) {
+		t.Parallel()
+		h, parent, c := withShell(t)
+		h.Proceed(t, c)
+		apptest.Eventually(t, "the child asleep", func() bool { return asleep(t, h, c) })
+		noMoreResults(t, h, parent, c, 1)
+	})
+	t.Run("while the app is closed", func(t *testing.T) {
+		t.Parallel()
+		h, parent, c := withShell(t)
+		h.App.Stop()
+		h.Proceed(t, c)
+		shellEnded(t, h, c)
+		fresh := h.Restart(t)
+		apptest.Eventually(t, "the child asleep", func() bool { return asleep(t, fresh, c) })
+		noMoreResults(t, fresh, parent, c, 1)
+	})
+	for _, from := range []string{"the owner", "the parent"} {
+		t.Run("not after a message of "+from, func(t *testing.T) {
+			t.Parallel()
+			h, parent, c := withShell(t)
+			if from == "the owner" {
+				if _, err := h.ChatSend(c, "keep working"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				sendAs(t, h, parent, `{"thread":"`+c+`","text":"keep working"}`)
+			}
+			h.Proceed(t, c)
+			shellEnded(t, h, c)
+			noMoreResults(t, h, parent, c, 1)
+			if asleep(t, h, c) {
+				t.Error("the child went to sleep on a message")
+			}
+		})
+	}
+}
+
 func TestChildResultNamesTheMediaOfItsTurn(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)

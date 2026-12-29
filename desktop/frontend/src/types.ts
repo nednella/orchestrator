@@ -524,6 +524,9 @@ export type ChatEvent = {
   // stop is set on an exit the host made itself, which is no error: a settle, or a restart whose text is the access
   // the thread starts again with; and on a task_end, for a task that was stopped.
   stop?: 'settle' | 'restart' | 'stopped'
+  // quiet is set on a task_end the agent tells of in no turn of its own, and on the turn_end the host logs once the last
+  // subagent of such an agent ended with no turn running.
+  quiet?: boolean
   // agent is the id of the Agent call whose subagent sent the event, missing for the thread's own Claude.
   agent?: string
   // from is the thread that sent a user or queued message, or that asked for an interrupt; left out for the owner or
