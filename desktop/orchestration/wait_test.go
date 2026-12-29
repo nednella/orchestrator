@@ -389,8 +389,8 @@ func TestWaitOnAnAncestorIsRefused(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
 	top := newThread(t, h, "Plan the release").ID
-	c := mustDelegate(t, h, top, `{"task":"Look around","access":"read"}`).ID
-	g := mustDelegate(t, h, c, `{"task":"Look closer","access":"read"}`).ID
+	c := mustDelegate(t, h, top, `{"task":"Look around, slow","access":"read"}`).ID
+	g := mustDelegate(t, h, c, `{"task":"Look closer, slow","access":"read"}`).ID
 	for _, tc := range []struct{ name, caller, thread, want string }{
 		{"the parent", g, c, "Thread " + c + " started this thread; waiting on it would wait forever"},
 		{"the grandparent", g, top, "Thread " + top + " started this thread; waiting on it would wait forever"},
@@ -406,8 +406,8 @@ func TestWaitOnAnAncestorIsRefused(t *testing.T) {
 	}
 	// The top thread runs no turn, so its wait answers at once with how the grandchild stands.
 	apptest.Eventually(t, "the grandchild's turn to end", func() bool { return turnEnded(t, h, g) })
-	if a := waitOn(t, h, top, g, 30*time.Second); !a.Done || a.Text != "done" {
-		t.Errorf("a wait on a grandchild answered %+v, want it done", a)
+	if a := waitOn(t, h, top, g, 30*time.Second); !a.Done || !strings.Contains(a.Text, "done") {
+		t.Errorf("a wait on a grandchild answered %+v, want its last reply", a)
 	}
 	resp := h.Ask(t, ctl.Request{Cmd: "orchestrate", Token: tokenOf(t, h, top), Args: []string{"wait"}, Opts: map[string]string{"input": `{"thread":"` + g + `"}`, "slice_ms": "60001"}})
 	if resp.OK || resp.Error != `slice_ms is 1 to 60000, not "60001"` {

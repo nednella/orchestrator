@@ -278,7 +278,7 @@ func TestChildRunsInTheParentsFolder(t *testing.T) {
 	if parent.Worktree == "" {
 		t.Fatalf("the parent has no worktree: %+v", parent)
 	}
-	c := mustDelegate(t, h, parent.ID, `{"task":"read the login code","where":"folder"}`)
+	c := mustDelegate(t, h, parent.ID, `{"task":"read the login code, keep working","where":"folder"}`)
 	if got, want := panePath(t, h, c.ID), panePath(t, h, parent.ID); got != want {
 		t.Errorf("the child runs in %s, want its parent's folder %s", got, want)
 	}
@@ -302,7 +302,7 @@ func TestChildWorktreeStartsAtTheParentsHead(t *testing.T) {
 	gitIn(t, parent.Worktree, "commit", "-m", "fix the login")
 	head := gitIn(t, parent.Worktree, "rev-parse", "HEAD")
 
-	c := mustDelegate(t, h, parent.ID, `{"task":"test the fix","title":"Test the login fix","where":"worktree"}`)
+	c := mustDelegate(t, h, parent.ID, `{"task":"test the fix, keep working","title":"Test the login fix","where":"worktree"}`)
 	dir := realDir(t, filepath.Join(h.Dir, "trees", "test-the-login-fix"))
 	if c.Branch != "test-the-login-fix" || realDir(t, c.Dir) != dir || panePath(t, h, c.ID) != dir {
 		t.Errorf("delegate answered %+v; want branch test-the-login-fix in %s", c, dir)
@@ -442,7 +442,7 @@ func TestParentLinkSurvivesARestart(t *testing.T) {
 	h := apptest.New(t)
 	parent := newThread(t, h, "parent")
 	running := mustDelegate(t, h, parent.ID, `{"task":"keep working","where":"folder"}`)
-	settled := mustDelegate(t, h, parent.ID, `{"task":"stop soon","where":"folder"}`)
+	settled := mustDelegate(t, h, parent.ID, `{"task":"keep working","where":"folder"}`)
 	if err := h.SettleThread(settled.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -484,14 +484,14 @@ func TestChildInTheParentsFolderTracksNoBranch(t *testing.T) {
 	h := apptest.New(t)
 	repoFixture(t, h)
 	parent := newThread(t, h, "Fix the login")
-	inFolder := mustDelegate(t, h, parent.ID, `{"task":"read the login code","where":"folder","access":"supervised"}`)
+	inFolder := mustDelegate(t, h, parent.ID, `{"task":"read the login code, keep working","where":"folder","access":"supervised"}`)
 	want := "thread " + inFolder.ID + " is a child with no worktree, which works on no branch of its own"
 	for _, branch := range []string{"side-work", parent.Branch} {
 		if err := h.Threads().Track(inFolder.ID, branch); err == nil || err.Error() != want {
 			t.Errorf("the child in its parent's folder tracks %s: %v, want %q", branch, err, want)
 		}
 	}
-	inTree := mustDelegate(t, h, parent.ID, `{"task":"test the login","title":"Test the login","where":"worktree"}`)
+	inTree := mustDelegate(t, h, parent.ID, `{"task":"test the login, keep working","title":"Test the login","where":"worktree"}`)
 	if err := h.Threads().Track(inTree.ID, "test-the-login"); err != nil {
 		t.Errorf("a child in its own worktree tracks its branch: %v", err)
 	}
@@ -545,7 +545,7 @@ func TestDelegateToAnotherProject(t *testing.T) {
 	dir := t.TempDir()
 	name, key := otherProject(t, h, dir)
 
-	c := mustDelegate(t, h, parent.ID, `{"task":"read the docs","title":"Read the docs","access":"read","project":"`+strings.ToUpper(name)+`"}`)
+	c := mustDelegate(t, h, parent.ID, `{"task":"read the docs, keep working","title":"Read the docs","access":"read","project":"`+strings.ToUpper(name)+`"}`)
 	if c.Project != key || c.Where != "folder" || realDir(t, c.Dir) != realDir(t, dir) {
 		t.Errorf("delegate answered %+v; want project %s, folder %s", c, key, dir)
 	}
@@ -639,7 +639,7 @@ func TestCrossProjectWorktreeStartsAtTheLocalCopyOfTheDefaultBranch(t *testing.T
 	behind := gitIn(t, dir, "rev-parse", "origin/main")
 	_, key := otherProject(t, h, dir)
 
-	c := mustDelegate(t, h, parent.ID, `{"task":"write the docs","title":"Write the login docs","where":"worktree","project":"`+key+`"}`)
+	c := mustDelegate(t, h, parent.ID, `{"task":"write the docs, keep working","title":"Write the login docs","where":"worktree","project":"`+key+`"}`)
 	tree := realDir(t, filepath.Join(dir, "trees", "write-the-login-docs"))
 	if c.Branch != "write-the-login-docs" || c.Project != key || realDir(t, c.Dir) != tree || panePath(t, h, c.ID) != tree {
 		t.Errorf("delegate answered %+v; want branch write-the-login-docs in %s", c, tree)
