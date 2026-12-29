@@ -15,7 +15,7 @@ import { ProviderMark } from './ProviderMark'
 // modelOff and accessOff are why the model and the access cannot change now, '' when they can. keepsAgent leaves the
 // other agents out of the menu. grants makes access an orchestrator's grant, the most access its children get.
 type ComposerModelChipProps = {
-  agent?: Pick<ThreadAgent, 'provider' | 'providerLabel'>
+  agent?: ThreadAgent
   model: string
   effort: string
   fast: boolean
@@ -65,7 +65,7 @@ export function ComposerModelChip({ agent, model, effort, fast, access, modelOff
   return (
     <ComposerMenuChip
       label={`Model, effort and access: ${label}, ${grants ? 'children ' : ''}${ACCESS_NAME[access]}`}
-      menu={() => <ModelPicker agent={runs} agentLabel={providerLabel} model={model} effort={effort} fast={fast} defaults={defaults} defaultsRead={started || settings.of === model} started={started} access={access} modelOff={modelOff} accessOff={accessOff} keepsAgent={keepsAgent} grants={grants} onModel={onModel} onEffort={onEffort} onFast={onFast} onAccess={onAccess} />}
+      menu={() => <ModelPicker agent={runs} runs={agent ?? runs} model={model} effort={effort} fast={fast} defaults={defaults} defaultsRead={started || settings.of === model} started={started} access={access} modelOff={modelOff} accessOff={accessOff} keepsAgent={keepsAgent} grants={grants} onModel={onModel} onEffort={onEffort} onFast={onFast} onAccess={onAccess} />}
     >
       {showsAccessIcon(access, defaultAccess) && (
         <span className="flex text-soft" title={`Access: ${ACCESS_NAME[access]}`}>

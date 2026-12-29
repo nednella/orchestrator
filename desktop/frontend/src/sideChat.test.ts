@@ -41,7 +41,7 @@ test('a side chat starts from a finished reply of the thread', () => {
   assert.equal(sideChatReason(undefined), 'Available from a thread.')
   assert.equal(sideChatReason(thread({ side: true })), 'Side chats cannot start side chats.')
   assert.equal(sideChatReason(thread({ parent: 'shop/lead2345' })), 'Subagent threads cannot start side chats.')
-  const cannotFork = { rewindFiles: true, rewindConversation: true, fork: false, fastMode: true, signIn: true }
+  const cannotFork = { rewindFiles: true, rewindConversation: true, fork: false, fastMode: true, signIn: true, readsUnasked: false }
   assert.equal(sideChatReason(thread({ providerLabel: 'Other', capabilities: cannotFork })), 'Other cannot start side chats.')
   assert.equal(sideChatReason(thread()), '', 'a chat not loaded yet is left to the threads service')
   assert.equal(sideChatReason(thread(), log({ kind: 'start' }, user('u1'))), 'Side chats start after the first message.')

@@ -70,7 +70,7 @@ export type FileContent = { kind: 'text' | 'image' | 'binary'; text: string; siz
 export type FileChip = { path: string; exists: boolean; dir: boolean; size: number; abs: string; inside: boolean; rel: string }
 
 // Capabilities are the features not every agent has (internal/agent.Capabilities).
-export type Capabilities = { rewindFiles: boolean; rewindConversation: boolean; fork: boolean; fastMode: boolean; signIn: boolean }
+export type Capabilities = { rewindFiles: boolean; rewindConversation: boolean; fork: boolean; fastMode: boolean; signIn: boolean; readsUnasked: boolean }
 
 // Effort is a reasoning effort and what the owner sees it called.
 export type Effort = { id: string; label: string }

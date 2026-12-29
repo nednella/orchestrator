@@ -21,7 +21,7 @@ export const MOCK_AGENTS: Agent[] = [
   {
     provider: 'claude',
     providerLabel: 'Claude',
-    capabilities: { rewindFiles: true, rewindConversation: true, fork: true, fastMode: true, signIn: true },
+    capabilities: { rewindFiles: true, rewindConversation: true, fork: true, fastMode: true, signIn: true, readsUnasked: false },
     models: [
       claude('fable', 'Fable 5.2', 'claude-fable-5-2', true),
       claude('opus', 'Opus 5.6', 'claude-opus-5-6'),
@@ -34,7 +34,7 @@ export const MOCK_AGENTS: Agent[] = [
   {
     provider: 'agy',
     providerLabel: 'Antigravity',
-    capabilities: { rewindFiles: false, rewindConversation: true, fork: true, fastMode: false, signIn: false },
+    capabilities: { rewindFiles: false, rewindConversation: true, fork: true, fastMode: false, signIn: false, readsUnasked: false },
     models: [
       agy('gemini-neon', 'Gemini Neon', ['low', 'medium', 'high', 'xhigh']),
       agy('gemini-carbon', 'Gemini Carbon', ['low', 'medium', 'high']),

@@ -22,7 +22,7 @@ function thread(id: string, state: State, lastEventAt = 0, parent = ''): Thread 
     fast: false,
     provider: 'claude',
     providerLabel: 'Claude',
-    capabilities: { rewindFiles: true, rewindConversation: true, fork: true, fastMode: true, signIn: true },
+    capabilities: { rewindFiles: true, rewindConversation: true, fork: true, fastMode: true, signIn: true, readsUnasked: false },
     branch: '',
     worktree: '',
     pr: null,

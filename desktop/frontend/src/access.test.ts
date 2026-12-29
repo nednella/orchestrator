@@ -2,12 +2,19 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ACCESS_LABEL, ACCESS_NAME, accessHint, changeDisabled, newThreadAccess, showsAccessIcon } from './access.ts'
 
+const agent = (providerLabel: string, readsUnasked = false) => ({ providerLabel, capabilities: { rewindFiles: false, rewindConversation: false, fork: false, fastMode: false, signIn: false, readsUnasked } })
+
 test('labels', () => {
   assert.deepEqual(ACCESS_LABEL, { read: 'Read', supervised: 'Write · Supervised', full: 'Write · Full access' })
   assert.deepEqual(ACCESS_NAME, { read: 'Read', supervised: 'Supervised', full: 'Full access' })
-  assert.equal(accessHint('supervised', 'Claude'), 'Your Claude allow rules apply; other tools ask in the chat')
-  assert.equal(accessHint('read', 'Other'), 'It reads the project and plans; Other asks before it changes anything')
-  assert.equal(accessHint('full', 'Claude'), 'Every tool runs without asking')
+  assert.equal(accessHint('supervised', agent('Claude')), 'Your Claude allow rules apply; other tools ask in the chat')
+  assert.equal(accessHint('read', agent('Other')), 'It reads the project and plans; Other asks before it changes anything')
+  assert.equal(accessHint('full', agent('Claude')), 'Every tool runs without asking')
+})
+
+test('Supervised says that an agent runs commands that only read unasked', () => {
+  assert.equal(accessHint('supervised', agent('Other', true)), 'Commands that only read run without asking, and your Other allow rules apply; other tools ask in the chat')
+  assert.equal(accessHint('read', agent('Other', true)), accessHint('read', agent('Other')))
 })
 
 test('an unset default access is Supervised', () => {

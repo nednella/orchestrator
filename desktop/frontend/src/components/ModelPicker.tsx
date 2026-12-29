@@ -4,7 +4,7 @@ import { useOrchestrator, useOrchestratorSelector } from '../OrchestratorContext
 import { agentOf, effortsOf, optionsAfterModel, supportsFast } from '../model'
 import { effortPick, emptyList, firstTab, listedModels } from '../modelMenu'
 import type { ModelTab } from '../modelMenu'
-import type { Access, Agent, ModelChoice } from '../types'
+import type { Access, Agent, ModelChoice, ThreadAgent } from '../types'
 import { useFavoriteModels } from '../useFavoriteModels'
 import { useModelJump } from '../useModelJump'
 import { ModelChoices } from './ModelChoices'
@@ -17,10 +17,11 @@ import { ModelReasoning } from './ModelReasoning'
 // they are a started thread's own, which has no defaults. Without onEffort the effort is shown and not changed, and
 // without onFast there is no fast mode to pick. modelOff and accessOff are why the model and the access cannot change
 // now, '' when they can. keepsAgent leaves the other agents out. grants makes access an orchestrator's grant, the most
-// access its children get. agent is the one whose model shows, none when the app does not know its models.
+// access its children get. agent is the one whose model shows, none when the app does not know its models,
+// and runs the one that runs the thread.
 type ModelPickerProps = {
   agent: Agent | undefined
-  agentLabel: string
+  runs: ThreadAgent | undefined
   model: string
   effort: string
   fast: boolean
@@ -39,7 +40,7 @@ type ModelPickerProps = {
   onAccess(access: Access): void
 }
 
-export function ModelPicker({ agent, agentLabel, model, effort, fast, defaults, defaultsRead, started, access, modelOff, accessOff, keepsAgent, grants, onModel, onEffort, onFast, onAccess }: ModelPickerProps) {
+export function ModelPicker({ agent, runs, model, effort, fast, defaults, defaultsRead, started, access, modelOff, accessOff, keepsAgent, grants, onModel, onEffort, onFast, onAccess }: ModelPickerProps) {
   const { refreshAgents, report } = useOrchestrator('refreshAgents', 'report')
   const all = useOrchestratorSelector((a) => a.agents)
   const agents = keepsAgent ? all.filter((a) => a.provider === agent?.provider) : all
@@ -126,7 +127,7 @@ export function ModelPicker({ agent, agentLabel, model, effort, fast, defaults, 
         />
       </div>
       <ModelFooter
-        agentLabel={agentLabel}
+        agent={runs}
         effort={shownEffort}
         fast={fast}
         defaultEffort={defaults.effort}
