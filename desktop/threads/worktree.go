@@ -197,7 +197,8 @@ func (l *Lifecycle) makeWorktree(ctx context.Context, proj project.Project, name
 			}
 			return workPlace{}, fmt.Errorf("the worktree %s, which an earlier try began to make, is not whole: %s. Put it right or remove it, then retry", own, reason)
 		}
-		return workPlace{dir: dir, branch: branch}, nil
+		// A stop leaves whose worktree it is without an answer.
+		return workPlace{dir: dir, branch: branch}, ctx.Err()
 	}
 	base, baseOid, err := l.startOf(ctx, proj.Dir, base)
 	if err != nil {
@@ -382,7 +383,7 @@ func (l *Lifecycle) addWorktree(ctx context.Context, proj project.Project, dir, 
 		}
 		args = []string{"worktree", "add", "--quiet", "--track", "-b", branch, dir, "origin/" + branch}
 	default:
-		return false, false, nil
+		return false, false, ctx.Err()
 	}
 	// Once git has begun to make the worktree it ends, so a stop of the start finds it whole, with its record.
 	if begin != nil {
@@ -513,7 +514,7 @@ func (l *Lifecycle) onOrigin(ctx context.Context, dir, branch string) (found, un
 		return false, false, ctx.Err()
 	}
 	if !l.hasOrigin(ctx, dir) {
-		return false, false, nil
+		return false, false, ctx.Err()
 	}
 	// Each question to origin has the time to itself.
 	timedOut := false
@@ -537,7 +538,8 @@ func (l *Lifecycle) onOrigin(ctx context.Context, dir, branch string) (found, un
 	}
 	switch exit := (*exec.ExitError)(nil); {
 	case err == nil:
-		return l.hasRef(ctx, dir, ref), false, nil
+		found = l.hasRef(ctx, dir, ref)
+		return found, false, ctx.Err()
 	case ctx.Err() != nil:
 		return false, false, ctx.Err()
 	case timedOut:
