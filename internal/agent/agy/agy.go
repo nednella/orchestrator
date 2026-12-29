@@ -70,7 +70,7 @@ func (p Provider) Label() string { return label }
 // Capabilities: agy keeps no copy of the files it changes, so it cannot put them back. Full needs no restart, since the
 // connection answers agy's asks itself.
 func (p Provider) Capabilities() agent.Capabilities {
-	return agent.Capabilities{RewindConversation: true, Fork: true, WholeTurns: true, LaunchFile: true, SessionFirst: true, KeepsPrompt: true, ToolLimit: toolLimit}
+	return agent.Capabilities{RewindConversation: true, Fork: true, WholeTurns: true, LaunchFile: true, SessionFirst: true, KeepsPrompt: true, ReportsTasks: true, ToolLimit: toolLimit}
 }
 
 // OrchestratorTool trusts the prefix: the connection gives it to the tools of its own server alone.

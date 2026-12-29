@@ -358,8 +358,36 @@ func (h *host) Event(e chat.Event) {
 	case e.Kind == chat.KindApproval && h.allowsOrchestratorTool(e.Tool):
 		h.allowOrchestratorTool(e)
 		return
+	case e.Kind == chat.KindTaskEnd && !h.agent.Capabilities().ReportsTasks:
+		h.taskEndedQuietly(e)
+		return
 	}
 	if _, err := h.publish(e); err != nil {
+		fmt.Fprintf(h.echo, "host: %v\n", err)
+	}
+}
+
+// taskEndedQuietly logs the end e of a task of an agent that starts no turn to tell of it. The last subagent to end while
+// no turn runs ends the thread's work, which a turn_end says, as the one of the agent's own turn does for the others.
+func (h *host) taskEndedQuietly(e chat.Event) {
+	e.Quiet = true
+	var logged []chat.Event
+	h.mu.Lock()
+	worked := h.tasks.Working() > 0
+	e, err := h.appendLocked(e)
+	if err == nil {
+		logged = append(logged, e)
+		if worked && h.tasks.Working() == 0 && !h.turnOpen && len(h.queued) == 0 {
+			if e, err = h.appendLocked(chat.Event{Kind: chat.KindTurnEnd, Quiet: true}); err == nil {
+				logged = append(logged, e)
+			}
+		}
+	}
+	h.mu.Unlock()
+	for _, e := range logged {
+		h.echoEvent(e)
+	}
+	if err != nil {
 		fmt.Fprintf(h.echo, "host: %v\n", err)
 	}
 }
@@ -1482,6 +1510,9 @@ func echoLine(name string, e chat.Event) string {
 		s = "answer: " + e.Text
 	case chat.KindTurnEnd:
 		s = "turn ended"
+		if e.Quiet {
+			s = "subagents ended"
+		}
 		if e.Cost > 0 {
 			s += fmt.Sprintf(", $%.4f", e.Cost)
 		}

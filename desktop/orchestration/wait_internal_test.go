@@ -50,6 +50,8 @@ func TestTurnInReadsTheLastTurn(t *testing.T) {
 		{"the owner's sleep of an earlier run", []chatlog.Event{user("u1"), {Kind: chatlog.KindExit, Stop: chatlog.StopSettle, Text: chatlog.ByOwner}, {Kind: chatlog.KindStart}}, turn{user: 1, exit: 2, outcome: outcomeCompleted}},
 		{"a turn a thread stopped", []chatlog.Event{user("u1"), {Kind: chatlog.KindInterrupt, From: "main/parentaa"}, {Kind: chatlog.KindTurnEnd, Error: true}}, turn{user: 1, end: 3, ended: true, outcome: outcomeStopped, stopper: "main/parentaa"}},
 		{"a shell runs in the background", []chatlog.Event{user("u1"), {Kind: chatlog.KindTaskStart, Parent: "t1", ID: "b1", Tool: chatlog.TaskShell}, end}, turn{user: 1, end: 3, ended: true, outcome: outcomeCompleted, open: 1}},
+		{"a shell whose end no turn tells of", []chatlog.Event{user("u1"), {Kind: chatlog.KindTaskStart, Parent: "t1", Tool: chatlog.TaskShell}, end, {Kind: chatlog.KindTaskEnd, Parent: "t1", Quiet: true}}, turn{user: 1, end: 3, ended: true, outcome: outcomeCompleted}},
+		{"a subagent that ends after its turn failed", []chatlog.Event{user("u1"), {Kind: chatlog.KindTaskStart, Parent: "a1", Tool: chatlog.TaskAgent}, {Kind: chatlog.KindTurnEnd, Error: true, Text: "API Error: 529"}, {Kind: chatlog.KindTaskEnd, Parent: "a1", Quiet: true}, {Kind: chatlog.KindTurnEnd, Quiet: true}}, turn{user: 1, end: 5, ended: true, outcome: outcomeFailed, reason: "API Error: 529"}},
 		{"a woken run", []chatlog.Event{user("u1"), end, {Kind: chatlog.KindExit, Stop: chatlog.StopSettle}, {Kind: chatlog.KindStart}}, turn{user: 1, exit: 3, end: 2, ended: true, outcome: outcomeCompleted}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

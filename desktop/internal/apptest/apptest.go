@@ -1126,8 +1126,11 @@ done
 // lives five minutes. "background" starts a subagent in the background, which ends at the next "finish", or is gone
 // with no end when "list none" lists no task; "subagent asks" starts one that asks for an approval, which waits past
 // the turn's end, and ends once it is answered; "subagent lost" starts one that asks and is gone with no end a moment
-// after the turn's end. "limit" streams a rate_limit event before its reply, and a get_usage request is answered with a
-// thread and a weekly window.
+// after the turn's end; a text that ends in "subagent works on alone" replies with a question and starts one that works
+// until Proceed, whose end no turn tells of, "subagent outlives a failure" does so in a turn that fails and "subagent
+// outlives a stop" in one that stays open until an interrupt; a text that ends in "shell runs on alone" replies with a
+// question and starts a shell that runs so. "limit" streams a rate_limit event before its reply, and a get_usage
+// request is answered with a thread and a weekly window.
 const fakeClaudeTurns = `here=$(pwd -P)
 serve='import os, socket, sys, time
 if os.fork():
@@ -1218,6 +1221,30 @@ while IFS= read -r line; do
 			'{"type":"result","subtype":"success","is_error":false,"total_cost_usd":0.01}'
 		sleep 1
 		printf '%s\n' '{"type":"system","subtype":"background_tasks_changed","tasks":[]}' ;;
+	*'"type":"user"'*'subagent outlives a '*|*'"type":"user"'*'shell runs on alone"}]}'*)
+		tool=Agent kind=local_agent
+		case "$line" in *'shell runs on alone"}]}'*) tool=Bash kind=local_bash ;; esac
+		printf '%s\n' "$init" '{"type":"assistant","message":{"id":"msg_call","content":[{"type":"text","text":"It is on its way?"},{"type":"tool_use","id":"toolu_on","name":"'$tool'","input":{"description":"List files"}}]}}' \
+			'{"type":"system","subtype":"task_started","task_id":"a5","tool_use_id":"toolu_on","description":"List files","is_backgrounded":true,"task_type":"'$kind'"}' \
+			'{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_on","content":"Running in the background"}]}}'
+		case "$line" in
+		*'outlives a stop"}]}'*) working=1 held= ;;
+		*'outlives a failure"}]}'*) printf '%s\n' '{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["API Error: 500"],"total_cost_usd":0.01}' ;;
+		*) printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"total_cost_usd":0.01}' ;;
+		esac
+		(
+			until [ -e "$f.proceed" ] || [ ! -e "$f.stdin" ]; do sleep 0.05; done
+			printf '%s\n' '{"type":"system","subtype":"task_notification","task_id":"a5","tool_use_id":"toolu_on","status":"completed","summary":"a.go"}'
+		) & ;;
+	*'"type":"user"'*'subagent works on alone"}]}'*)
+		printf '%s\n' "$init" '{"type":"assistant","message":{"id":"msg_call","content":[{"type":"text","text":"It is on its way?"},{"type":"tool_use","id":"toolu_alone","name":"Agent","input":{"description":"List files"}}]}}' \
+			'{"type":"system","subtype":"task_started","task_id":"a4","tool_use_id":"toolu_alone","description":"List files","is_backgrounded":true,"task_type":"local_agent"}' \
+			'{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_alone","content":"Async agent launched"}]}}' \
+			'{"type":"result","subtype":"success","is_error":false,"total_cost_usd":0.01}' \
+			'{"type":"assistant","parent_tool_use_id":"toolu_alone","message":{"id":"msg_sub","content":[{"type":"tool_use","id":"toolu_ls","name":"Bash","input":{"command":"ls"}}]}}'
+		until [ -e "$f.proceed" ]; do sleep 0.05; done
+		printf '%s\n' '{"type":"user","parent_tool_use_id":"toolu_alone","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_ls","content":"a.go"}]}}' \
+			'{"type":"system","subtype":"task_notification","task_id":"a4","tool_use_id":"toolu_alone","status":"completed","summary":"a.go"}' ;;
 	*'"type":"control_response"'*'"request_id":"sub-1"'*)
 		printf '%s\n' '{"type":"user","parent_tool_use_id":"toolu_asker","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_write","content":"written"}]}}' \
 			'{"type":"system","subtype":"task_notification","task_id":"a2","tool_use_id":"toolu_asker","status":"completed","summary":"written"}'

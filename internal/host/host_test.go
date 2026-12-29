@@ -413,6 +413,9 @@ func fakeClaude(in io.Reader, out io.Writer, stdinLog string) {
 					map[string]any{"type": "text", "text": "a.go"},
 				}}})
 				notify("toolu_bg", nil)
+				if os.Getenv("ORC_FAKE_NO_REPORT") != "" {
+					break
+				}
 				during(time.After(wait))
 				reply("report")
 				result(false)
@@ -920,6 +923,84 @@ func TestABackgroundSubagentKeepsTheHostBusyUntilClaudeHasToldOfItsEnd(t *testin
 	// Only the shell runs now, which may be a server that never ends.
 	if !hold() {
 		t.Error("not held once only a shell runs")
+	}
+}
+
+// tellsOfNoEnd is claude as an agent that starts no turn when a task of its own ends.
+type tellsOfNoEnd struct{ claude.Provider }
+
+func (tellsOfNoEnd) Capabilities() agent.Capabilities {
+	return agent.Capabilities{FullNeedsRestart: true}
+}
+
+func TestTheHostEndsTheWorkOfAnAgentThatTellsOfNoSubagentsEnd(t *testing.T) {
+	t.Parallel()
+	h := startHostTuned(t, "", nil, func(c *Config) { c.Agent = tellsOfNoEnd{} }, "ORC_FAKE_NO_REPORT=1", "ORC_FAKE_TASK_WAIT=1s")
+	events := subscribe(t, h.socket, 0)
+	waitKind(t, events, chat.KindInit)
+	sendMessage(t, h.socket, "background")
+	if e := waitKind(t, events, chat.KindTurnEnd); e.Quiet {
+		t.Fatalf("the agent's own turn ended with %+v", e)
+	}
+	if idle, err := Hold(ctxT(t), h.socket); err != nil || idle {
+		t.Errorf("hold while a subagent works = %v, %v, want busy", idle, err)
+	}
+	if e := waitTask(t, events, chat.KindTaskEnd, "toolu_bg"); !e.Quiet || e.Error || e.Stop != "" {
+		t.Errorf("the subagent's end = %+v, want a quiet one that is no stop", e)
+	}
+	if e := next(t, events); e.Kind != chat.KindTurnEnd || !e.Quiet {
+		t.Fatalf("after the last subagent came %+v, want the quiet end of the work", e)
+	}
+	// Only the shell runs now.
+	if idle, err := Hold(ctxT(t), h.socket); err != nil || !idle {
+		t.Errorf("hold after the subagent's end = %v, %v, want idle", idle, err)
+	}
+	eventually(t, "the echo of the end", func() bool { return strings.Contains(h.echo.String(), "subagents ended") })
+}
+
+func TestWhichEndOfATaskEndsTheWork(t *testing.T) {
+	t.Parallel()
+	start := func(call, kind string) chat.Event {
+		return chat.Event{Kind: chat.KindTaskStart, Parent: call, Tool: kind}
+	}
+	end := func(call string) chat.Event { return chat.Event{Kind: chat.KindTaskEnd, Parent: call} }
+	output, turnEnd := chat.Event{Kind: chat.KindMessage, Text: "hi"}, chat.Event{Kind: chat.KindTurnEnd}
+	for _, tt := range []struct {
+		name      string
+		agent     agent.Connector
+		events    []chat.Event
+		turnEnds  int
+		busyAfter bool
+	}{
+		{"the last subagent", tellsOfNoEnd{}, []chat.Event{output, start("a", chat.TaskAgent), start("b", chat.TaskAgent), turnEnd, end("a"), end("b")}, 2, false},
+		{"one of two subagents", tellsOfNoEnd{}, []chat.Event{output, start("a", chat.TaskAgent), start("b", chat.TaskAgent), turnEnd, end("a")}, 1, true},
+		{"a subagent in the turn that started it", tellsOfNoEnd{}, []chat.Event{output, start("a", chat.TaskAgent), end("a"), turnEnd}, 1, false},
+		{"a subagent in a later turn", tellsOfNoEnd{}, []chat.Event{output, start("a", chat.TaskAgent), turnEnd, output, end("a")}, 1, true},
+		{"a shell", tellsOfNoEnd{}, []chat.Event{output, start("s", chat.TaskShell), turnEnd, end("s")}, 1, false},
+		{"a subagent of an agent that tells of it", claude.Provider{}, []chat.Event{output, start("a", chat.TaskAgent), turnEnd, end("a")}, 1, true},
+		{"a shell of an agent that tells of it", claude.Provider{}, []chat.Event{output, start("s", chat.TaskShell), turnEnd, end("s")}, 1, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "chat.jsonl")
+			log, err := chat.OpenLog(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer log.Close()
+			h := &host{agent: tt.agent, log: log, echo: io.Discard, subagentCalls: map[string]string{}}
+			for _, e := range tt.events {
+				h.Event(e)
+			}
+			if got := len(logged(t, path, chat.KindTurnEnd)); got != tt.turnEnds {
+				t.Errorf("%d turn ends logged, want %d", got, tt.turnEnds)
+			}
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if got := h.busyLocked(); got != tt.busyAfter {
+				t.Errorf("busy = %v, want %v", got, tt.busyAfter)
+			}
+		})
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"github.com/nednella/orchestrator/desktop/chat"
 	"github.com/nednella/orchestrator/desktop/internal/apptest"
 	"github.com/nednella/orchestrator/desktop/internal/media"
+	"github.com/nednella/orchestrator/desktop/threads"
 	"github.com/nednella/orchestrator/internal/bus"
 	chatlog "github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/gittest"
@@ -551,6 +552,68 @@ func TestAThreadWorksWhileItsSubagentRuns(t *testing.T) {
 	eventually(t, "the turn that ended the subagent to end", func() bool { return turnEnds(t, second, id) == 2 })
 	second.Observe(t, id, "Stop", `{}`)
 	eventually(t, "idle once the subagent ended", func() bool { state, n := subagents(second); return state == "idle" && n == 0 })
+}
+
+func TestAThreadStopsWorkingWithItsLastSubagentWhenNoTurnTellsOfItsEnd(t *testing.T) {
+	t.Parallel()
+	h := apptest.NewWith(t, apptest.Options{OtherAgent: &apptest.OtherAgent{}})
+	s, err := h.StartThreadWith("work", "subagent works on alone", "other/opus", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := func() threads.Thread { got, _ := h.Thread(s.ID); return got }
+	eventually(t, "the subagent at work after the turn's end", func() bool {
+		return turnEnds(t, h, s.ID) == 1 && row().Subagents == 1 && row().State == thread.Working
+	})
+	h.Proceed(t, s.ID)
+	// The turn's reply asks, so the thread waits on the owner again.
+	eventually(t, "waiting on the reply's question", func() bool { return row().Subagents == 0 && row().State == thread.Waiting })
+	if err := h.SetAccess(s.ID, "read"); err != nil {
+		t.Errorf("a change of access once the subagent ended: %v", err)
+	}
+}
+
+func TestATurnThatFailedIsNoReplyOnceItsSubagentEnds(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name, task        string
+		interrupt, closed bool // closed says that the app is closed while the subagent ends
+	}{
+		{"a failed turn", "subagent outlives a failure", false, false},
+		{"an interrupted turn", "subagent outlives a stop", true, false},
+		{"the app starts again between the two ends", "subagent outlives a failure", false, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h := apptest.NewWith(t, apptest.Options{OtherAgent: &apptest.OtherAgent{}})
+			s, err := h.StartThreadWith("work", tt.task, "other/opus", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			row := func() threads.Thread { got, _ := h.Thread(s.ID); return got }
+			eventually(t, "the subagent at work", func() bool { return row().Subagents == 1 })
+			if tt.interrupt {
+				if err := h.ChatInterrupt(s.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			eventually(t, "the turn's end with the subagent at work", func() bool { return turnEnds(t, h, s.ID) == 1 && row().State == thread.Working })
+			if tt.closed {
+				h.App.Stop()
+				h = h.Restart(t)
+				eventually(t, "the subagent at work after the restart", func() bool { return row().Subagents == 1 && row().State == thread.Working })
+			}
+			h.Proceed(t, s.ID)
+			eventually(t, "the end of the work", func() bool { return turnEnds(t, h, s.ID) == 2 && row().Subagents == 0 && row().State != thread.Working })
+			time.Sleep(200 * time.Millisecond)
+			if got := row().State; got != thread.Idle {
+				t.Errorf("state = %s, want idle: the turn's text ends in a question, but the turn failed", got)
+			}
+			if n := h.Rec.CountAttentionFor(s.ID, "replied"); n != 0 {
+				t.Errorf("%d replied alerts for a turn that failed", n)
+			}
+		})
+	}
 }
 
 func TestASubagentsApprovalWaitsPastTheTurnUntilItIsAnswered(t *testing.T) {

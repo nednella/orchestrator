@@ -615,6 +615,17 @@ test('subagents in the background run on after their turn', () => {
   assert.equal(buildTimeline(log(user('u1', 'Hi'), message('msg_1', 'Hello.'), turnEnd()), {}).agentsRunning, false)
 })
 
+test('the host ends the work of an agent that starts no turn at its last subagent’s end', () => {
+  const quiet = (d: Draft): Draft => ({ ...d, quiet: true })
+  const start = (call: string, tool: string): Draft => ({ kind: 'task_start', parent: call, tool })
+  const turn = [user('u1', 'Go', 1_000), agentCall('a1', 'Look'), start('a1', 'local_agent'), start('s1', 'local_bash'), message('msg_1', 'It runs.'), turnEnd(false, 5_000)]
+  const working = buildTimeline(log(...turn), {})
+  assert.equal(working.items.at(-1)?.kind, 'thinking', 'the turn rests at its end while the subagent works')
+  const over = buildTimeline(log(...turn, { ...quiet(taskEnd('a1', 'a.go')), at: 9_000 }, { ...quiet(turnEnd()), at: 9_000 }), {})
+  assert.deepEqual([over.turnOpen, over.agentsRunning], [false, false])
+  assert.deepEqual(kinds(over.items), ['user', 'work', 'agent', 'reply'], 'no notice and no second turn')
+})
+
 test('subagents of the turn that runs split its work like a card', () => {
   const t = buildTimeline(log(user('u1', 'Go'), toolUse('t1', 'Read'), agentCall('a1', 'Look'), from('a1', toolUse('s1', 'Grep')), toolUse('t2', 'Read')), {})
   assert.deepEqual(kinds(t.items), ['user', 'working', 'work', 'agent', 'work', 'thinking'])

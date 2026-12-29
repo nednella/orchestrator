@@ -669,18 +669,32 @@ func TestAwaitTurnEndsWhenTheHostExits(t *testing.T) {
 	})
 }
 
-func TestALoggedSettleEndsTheTurnOnlyForItsOwnRun(t *testing.T) {
+func TestALoggedEndIsHeardOnlyForItsOwnRun(t *testing.T) {
 	t.Parallel()
-	user := chatlog.Event{Kind: chatlog.KindUser, Text: "work"}
+	start, user := chatlog.Event{Kind: chatlog.KindStart}, chatlog.Event{Kind: chatlog.KindUser, Text: "work"}
 	settle := chatlog.Event{Kind: chatlog.KindExit, Stop: chatlog.StopSettle}
+	turnEnd := chatlog.Event{Kind: chatlog.KindTurnEnd}
+	open := func(call, kind string) chatlog.Event {
+		return chatlog.Event{Kind: chatlog.KindTaskStart, Parent: call, Tool: kind}
+	}
+	quiet := func(call string) chatlog.Event {
+		return chatlog.Event{Kind: chatlog.KindTaskEnd, Parent: call, Quiet: true}
+	}
+	shell := open("s1", chatlog.TaskShell)
 	for _, tt := range []struct {
 		name   string
 		logged []chatlog.Event
-		want   int // how many exits OnTurnEnd hears
+		want   []int64 // the seqs OnTurnEnd hears of
 	}{
-		{"the run's own settle", []chatlog.Event{{Kind: chatlog.KindStart}, user, settle}, 1},
-		{"an earlier run's settle", []chatlog.Event{{Kind: chatlog.KindStart}, user, settle, {Kind: chatlog.KindStart}}, 0},
-		{"an exit that is no settle", []chatlog.Event{{Kind: chatlog.KindStart}, user, {Kind: chatlog.KindExit, Error: true}}, 0},
+		{"the run's own settle", []chatlog.Event{start, user, settle}, []int64{3}},
+		{"an earlier run's settle", []chatlog.Event{start, user, settle, start}, nil},
+		{"an exit that is no settle", []chatlog.Event{start, user, {Kind: chatlog.KindExit, Error: true}}, nil},
+		{"the quiet end of the last shell", []chatlog.Event{start, user, shell, turnEnd, quiet("s1")}, []int64{4, 5}},
+		{"the end of a shell a turn tells of", []chatlog.Event{start, user, shell, turnEnd, {Kind: chatlog.KindTaskEnd, Parent: "s1"}}, []int64{4}},
+		{"the quiet end of one of two shells", []chatlog.Event{start, user, shell, open("s2", chatlog.TaskShell), turnEnd, quiet("s1")}, []int64{5}},
+		{"the quiet end of a subagent, before its turn_end", []chatlog.Event{start, user, open("a1", chatlog.TaskAgent), turnEnd, quiet("a1")}, []int64{4}},
+		{"a quiet end before a later turn's", []chatlog.Event{start, user, shell, turnEnd, quiet("s1"), user, turnEnd}, []int64{7}},
+		{"an earlier run's quiet end", []chatlog.Event{start, user, shell, turnEnd, quiet("s1"), settle, start}, []int64{4}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dir, err := os.MkdirTemp("", "orc")
@@ -710,19 +724,27 @@ func TestALoggedSettleEndsTheTurnOnlyForItsOwnRun(t *testing.T) {
 
 			thread := oneThread{threads.Chat{ID: "main/abcdefgh", Project: "main", Log: logPath, Socket: socket, Live: true}}
 			chats := chat.New(thread, t.TempDir(), "claude", (&apptest.Recorder{}).Emit)
-			heard := make(chan chatlog.Event, 4)
+			var mu sync.Mutex
+			var heard []int64
 			chats.OnTurnEnd(func(_ string, e chatlog.Event) {
-				if e.Kind == chatlog.KindExit {
-					heard <- e
-				}
+				mu.Lock()
+				defer mu.Unlock()
+				heard = append(heard, e.Seq)
 			})
 			ctx, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
 			chats.Start(ctx)
-			apptest.Eventually(t, "the log read", func() bool { _, known := chats.TurnOver(thread.chat.ID, 0); return known })
+			apptest.Eventually(t, "the log read and told", func() bool {
+				_, known := chats.TurnOver(thread.chat.ID, 0)
+				mu.Lock()
+				defer mu.Unlock()
+				return known && len(heard) >= len(tt.want)
+			})
 			time.Sleep(100 * time.Millisecond) // the follower tells what it read just after it is read
-			if got := len(heard); got != tt.want {
-				t.Errorf("OnTurnEnd heard %d exits, want %d", got, tt.want)
+			mu.Lock()
+			defer mu.Unlock()
+			if !slices.Equal(heard, tt.want) {
+				t.Errorf("OnTurnEnd heard of %v, want %v", heard, tt.want)
 			}
 		})
 	}
