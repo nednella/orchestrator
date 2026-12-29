@@ -3,7 +3,6 @@ package agy
 import (
 	"bytes"
 	"cmp"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/mcp"
 	"github.com/nednella/orchestrator/internal/prompts"
@@ -43,39 +43,22 @@ type envVar struct {
 	Value string `json:"value"`
 }
 
-// readServers reads the MCP config at path, "" for none, as the servers of a session. own is the name agy gets for the
-// orchestrator server. agy names a tool mcp_<server>_<tool> and renames a server whose name the owner's or the
-// repository's own config has too, so the server gets a name that no config holds: the tools under it are ours alone.
-// The path is the thread's, so the name stays when the thread wakes.
-func readServers(path string) (servers []mcpServer, own string, err error) {
+// sessionServers are the servers of a session of a thread whose MCP config is at path, "" for none. own is the name agy
+// gets for the orchestrator server: agy names a tool mcp_<server>_<tool> and renames a server whose name another has too.
+func sessionServers(path string) (servers []mcpServer, own string, err error) {
 	servers = []mcpServer{}
 	if path == "" {
 		return servers, "", nil
 	}
-	data, err := os.ReadFile(path)
+	s, err := agent.ReadMCPServer(path)
 	if err != nil {
-		return nil, "", fmt.Errorf("reading the MCP config: %w", err)
+		return nil, "", err
 	}
-	var config struct {
-		Servers map[string]struct {
-			Command string            `json:"command"`
-			Args    []string          `json:"args"`
-			Env     map[string]string `json:"env"`
-		} `json:"mcpServers"`
-	}
-	if err := json.Unmarshal(data, &config); err != nil {
-		return nil, "", fmt.Errorf("reading the MCP config: %w", err)
-	}
-	s, ok := config.Servers[mcp.Server]
-	if !ok {
-		return nil, "", fmt.Errorf("the MCP config %s has no server %s", path, mcp.Server)
-	}
-	own = fmt.Sprintf("%s-%.4x", mcp.Server, sha256.Sum256([]byte(path)))
 	env := []envVar{}
 	for _, key := range slices.Sorted(maps.Keys(s.Env)) {
 		env = append(env, envVar{key, s.Env[key]})
 	}
-	return append(servers, mcpServer{own, s.Command, append([]string{}, s.Args...), env}), own, nil
+	return append(servers, mcpServer{s.Name, s.Command, append([]string{}, s.Args...), env}), s.Name, nil
 }
 
 // sessionParams are what each request that opens a session takes. ID is the conversation to go on with or to fork.

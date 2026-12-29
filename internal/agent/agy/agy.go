@@ -105,7 +105,7 @@ func (p Provider) Usage(usage.Mark) usage.Reader { return nil }
 
 // Connect starts agy. Its session is made while Wait runs, and a message sent before it is ready waits for it.
 func (p Provider) Connect(ctx context.Context, s agent.Start, h agent.Host) (agent.Connection, error) {
-	servers, own, err := readServers(s.Launch.MCPConfig)
+	servers, own, err := sessionServers(s.Launch.MCPConfig)
 	if err != nil {
 		return nil, err
 	}
