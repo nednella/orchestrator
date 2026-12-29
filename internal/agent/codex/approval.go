@@ -33,6 +33,8 @@ type ask struct {
 	// notes are what the owner must know beside the call to answer, and reason is why codex says it asks.
 	notes  []string
 	reason string
+	// questions is set when it asks the owner something, which nothing but their answers can say yes to.
+	questions []question
 
 	yes, no any
 }
@@ -73,8 +75,8 @@ func (c *connection) asked(r rpc.Request) {
 		a.yes, a.no = acceptCall, declineCall
 		err = c.readServerCall(a, params)
 	case "item/tool/requestUserInput":
-		a.no = map[string]any{"answers": struct{}{}}
-		err = errors.New("orchestrator does not show it yet")
+		a.no = c.answersTo(nil, nil)
+		err = c.readQuestions(a, r.Params)
 	default:
 		c.rpc.RefuseUnknown(r)
 		return
@@ -89,12 +91,18 @@ func (c *connection) asked(r rpc.Request) {
 	}
 	a.about = cmp.Or(a.about, of.Turn)
 	switch {
-	case c.access == thread.Full || a.unasked:
+	case a.questions == nil && (c.access == thread.Full || a.unasked):
 		c.rpc.Reply(r.ID, a.yes)
 	case a.edits && c.access != thread.Supervised:
 		c.deny(a, prompts.ReadRefused())
 	default:
 		c.turn.shown = true
+		if a.questions != nil {
+			// Codex tells of no item for its questions.
+			call := &call{use: use{a.about, a.tool, a.input}, item: a.about}
+			c.calls = append(c.calls, call)
+			c.host.Event(chat.Event{Kind: chat.KindToolUse, ID: call.id, Tool: call.tool, Input: call.input})
+		}
 		c.asks = append(c.asks, a)
 		c.host.Event(chat.Event{Kind: chat.KindApproval, ID: a.ApprovalID(), Parent: a.about, Tool: a.tool, Input: a.input, Notes: a.notes, Text: cut(oneLine(a.reason), maxReason)})
 	}
@@ -284,20 +292,36 @@ func cut(text string, most int) string {
 	return text
 }
 
-func (c *connection) Allow(id string, _ json.RawMessage) error {
+func (c *connection) Allow(id string, input json.RawMessage) error {
 	return c.rpc.Do(func() {
-		if a, ok := c.asks.Take(id); ok {
-			c.rpc.Reply(a.request, a.yes)
+		a, ok := c.asks.Take(id)
+		if !ok {
+			return
 		}
+		if a.questions != nil {
+			a.yes = c.answersTo(a.questions, input)
+			c.finishQuestions(a, "Answered", false)
+		}
+		c.rpc.Reply(a.request, a.yes)
 	})
 }
 
 func (c *connection) Deny(id, reason string) error {
 	return c.rpc.Do(func() {
 		if a, ok := c.asks.Take(id); ok {
+			if a.questions != nil {
+				c.finishQuestions(a, "Not answered", true)
+			}
 			c.deny(a, reason)
 		}
 	})
+}
+
+// finishQuestions gives the call of the questions its result, which codex tells of as little as of the call.
+func (c *connection) finishQuestions(a *ask, text string, failed bool) {
+	for _, call := range c.callsOf(a.about) {
+		c.finish(call, text, failed)
+	}
 }
 
 // deny says no, which takes no reason: the reason goes into the turn as a message of its own. One message of the owner's
