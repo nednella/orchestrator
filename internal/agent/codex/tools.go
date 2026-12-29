@@ -16,15 +16,15 @@ type use struct {
 
 // uses are the calls that i is: one for most items, and one for each file of a change. A tool that the chat has no name
 // for keeps codex's.
-func (i item) uses() []use {
+func (c *connection) uses(i item) []use {
 	one := func(tool string, input any) []use { return []use{{i.ID, tool, encode(input)}} }
 	switch i.Type {
 	case "commandExecution":
 		return one("Bash", map[string]string{"command": commandOf(i.Command)})
 	case "fileChange":
 		var uses []use
-		for n, c := range i.Changes {
-			tool, input := c.use()
+		for n, change := range i.Changes {
+			tool, input := change.use()
 			uses = append(uses, use{i.ID + "#" + strconv.Itoa(n+1), tool, encode(input)})
 		}
 		return uses
@@ -36,7 +36,7 @@ func (i item) uses() []use {
 	case "imageView":
 		return one("Read", map[string]string{"file_path": i.Path})
 	case "mcpToolCall":
-		return []use{{i.ID, serverTool(i.Server, i.Tool), i.Arguments}}
+		return []use{{i.ID, c.serverTool(i.Server, i.Tool), i.Arguments}}
 	}
 	rest := map[string]json.RawMessage{}
 	_ = json.Unmarshal(i.raw, &rest)
@@ -76,30 +76,70 @@ type change struct {
 	Diff string `json:"diff"`
 }
 
+// edit is a part of a file that changes. Path is set in an edit of more than one file.
 type edit struct {
-	Old string `json:"old_string"`
-	New string `json:"new_string"`
+	Path string `json:"file_path,omitempty"`
+	Old  string `json:"old_string"`
+	New  string `json:"new_string"`
 }
 
-func (c change) use() (tool string, input any) {
+func (c change) use() (tool string, input map[string]any) {
 	switch c.Kind.Type {
 	case "add":
-		return "Write", map[string]string{"file_path": c.Path, "content": c.Diff}
+		return "Write", map[string]any{"file_path": c.Path, "content": c.Diff}
 	case "delete":
-		return "Delete", map[string]string{"file_path": c.Path}
+		return "Delete", map[string]any{"file_path": c.Path}
 	}
-	// Codex writes where the file went after the last hunk.
-	edits, path := editsOf(strings.TrimSuffix(c.Diff, "\n\nMoved to: "+c.Kind.Move)), c.Path
+	edits, path := c.edits(), c.Path
 	if c.Kind.Move != "" {
 		if len(edits) == 0 {
-			return "Move", map[string]string{"file_path": c.Path, "to": c.Kind.Move}
+			return "Move", map[string]any{"file_path": c.Path, "to": c.Kind.Move}
 		}
 		path = c.Kind.Move
 	}
 	if len(edits) == 1 {
-		return "Edit", map[string]string{"file_path": path, "old_string": edits[0].Old, "new_string": edits[0].New}
+		return "Edit", map[string]any{"file_path": path, "old_string": edits[0].Old, "new_string": edits[0].New}
 	}
 	return "MultiEdit", map[string]any{"file_path": path, "edits": edits}
+}
+
+// changesInput is the one call that shows all of changes: the call of a lone change, unless it also moves its file, or an
+// edit of every file.
+func changesInput(changes []change) (tool string, input map[string]any) {
+	if len(changes) == 1 && changes[0].Kind.Move == "" {
+		return changes[0].use()
+	}
+	var paths []string
+	edits := []edit{}
+	for _, c := range changes {
+		path, parts := c.Path, []edit{}
+		switch {
+		case c.Kind.Type == "add":
+			parts = append(parts, edit{New: c.Diff})
+		case c.Kind.Type == "delete":
+			path += " (deleted)"
+			parts = append(parts, edit{Old: c.Diff})
+		default:
+			parts = c.edits()
+		}
+		if c.Kind.Move != "" {
+			path += " → " + c.Kind.Move
+		}
+		if len(parts) == 0 {
+			parts = append(parts, edit{})
+		}
+		for _, part := range parts {
+			part.Path = path
+			edits = append(edits, part)
+		}
+		paths = append(paths, path)
+	}
+	return "MultiEdit", map[string]any{"file_path": strings.Join(paths, ", "), "edits": edits}
+}
+
+// edits are the hunks of a change that updates its file. Codex writes where the file went after the last one.
+func (c change) edits() []edit {
+	return editsOf(strings.TrimSuffix(c.Diff, "\n\nMoved to: "+c.Kind.Move))
 }
 
 // editsOf are the hunks of a unified diff that has no file header.
@@ -141,12 +181,22 @@ const orchestratorPrefix = "mcp__orchestrator__"
 
 // serverTool is the chat's name of the tool of an MCP server. The host runs the orchestrator server's tools without
 // asking, so no server that only has its name gets one that reads as one of them.
-func serverTool(server, tool string) string {
+func (c *connection) serverTool(server, tool string) string {
 	name := "mcp__" + server + "__" + tool
 	if strings.HasPrefix(name, orchestratorPrefix) {
 		return strings.Replace(name, "mcp__", "mcp_", 1)
 	}
 	return name
+}
+
+// inShell is the command of a line that is exactly /bin/zsh -c <command>, as codex runs one that names no shell. Only what
+// it gives may count as a command that runs without asking: any other shell may be a program of the model's own.
+func inShell(line string) (command string, ok bool) {
+	word, ok := strings.CutPrefix(line, "/bin/zsh -c ")
+	if !ok {
+		return "", false
+	}
+	return unquote(word)
 }
 
 // commandOf is the command that codex gives its shell, as <shell> -c <command>, or all of line when it is not of that

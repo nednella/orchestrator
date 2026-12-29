@@ -15,12 +15,14 @@ import (
 	"github.com/nednella/orchestrator/internal/thread"
 )
 
-// message is one of the host's that codex has not taken in.
+// message is one that codex has not taken in: one of the host's, or the reason of a denial, whose id the host does not
+// know.
 type message struct {
 	id    string
 	input []userInput
 	// steered is set once codex holds the message for the open turn. Codex forgets it when that turn is stopped.
 	steered bool
+	reason  bool
 }
 
 type userInput struct {
@@ -35,6 +37,8 @@ type turn struct {
 	id string
 	// opener is the message that started the turn, "" for one that codex starts itself.
 	opener string
+	// carriesOn is set when the reason of a denial started the turn, in which the host's goes on.
+	carriesOn bool
 	// shown is set once the turn is the host's too, which it is from its opener, from a message that joined it, or from
 	// what codex showed. awaited is the message that opened the host's turn while codex ran this one of its own.
 	shown   bool
@@ -47,6 +51,9 @@ type turn struct {
 	closed bool
 	// stopping is set once the turn is to stop, and over once codex ended it.
 	stopping, over bool
+	// goesOn is set when codex ended the turn before it took in why the owner denied something. The host's turn then goes on
+	// in a new one of codex's, which the reason opens.
+	goesOn bool
 	// stopped is set when the turn did not come to its own end.
 	stopped bool
 	// failure is the latest error codex gave up on.
@@ -78,31 +85,47 @@ func (c *connection) Send(m agent.Message) error {
 }
 
 // flush gives codex the oldest message it does not hold, one at a time, so that they stay in order: into the open turn,
-// or as the start of a new one.
+// or as the start of a new one. A reason that outlived its turn otherwise waits for the next message.
 func (c *connection) flush() {
-	i := slices.IndexFunc(c.waiting, func(m *message) bool { return !m.steered })
 	// A codex that orchestrator ends reads no more.
 	leaving := c.failure != nil || c.ctx.Err() != nil
-	if !c.ready || leaving || c.sending || i < 0 {
+	if !c.ready || leaving || c.sending {
 		return
 	}
 	switch t := c.turn; {
 	case t == nil:
-		c.startTurn(c.waiting[i])
+		if i := c.reasons(); i < len(c.waiting) {
+			c.startTurn(c.waiting[i])
+		}
+	case t.goesOn:
+		c.startTurn(c.waiting[0])
 	case t.id != "" && !t.closed && !t.stopping && !t.over:
-		c.steer(t, c.waiting[i])
+		if i := slices.IndexFunc(c.waiting, func(m *message) bool { return !m.steered }); i >= 0 {
+			c.steer(t, c.waiting[i])
+		}
 	}
 }
 
-// startTurn opens a turn with m. The host is told at once, and not at codex's echo of m: Interrupt then knows from the
-// messages that were queued at a stop whether the stop was for this turn or for the one before it.
+// startTurn opens a turn with the reasons that wait, and m. The host is told at once, and not at codex's echo of m:
+// Interrupt then knows from the messages that were queued at a stop whether the stop was for this turn or for the one
+// before it.
 func (c *connection) startTurn(m *message) {
-	t := &turn{opener: m.id, shown: true}
+	t := &turn{opener: m.id, carriesOn: m.reason, shown: true}
+	if c.turn != nil {
+		t.awaited = c.turn.awaited
+	}
 	c.turn, c.sending = t, true
-	c.take(m.id)
+	var input []userInput
+	c.waiting = slices.DeleteFunc(c.waiting, func(w *message) bool {
+		if w != m && !w.reason {
+			return false
+		}
+		input = append(input, w.input...)
+		return true
+	})
 	c.host.Taken(m.id)
 	c.rpc.Call("turn/start", map[string]any{
-		"threadId": c.thread, "clientUserMessageId": m.id, "input": m.input, "effort": c.effort, "summary": "auto",
+		"threadId": c.thread, "clientUserMessageId": m.id, "input": input, "effort": c.effort, "summary": "auto",
 		"approvalPolicy": approvalPolicy, "approvalsReviewer": approvalsReviewer,
 		"sandboxPolicy": c.sandbox(),
 	}, func(r json.RawMessage, err error) {
@@ -220,6 +243,7 @@ func (c *connection) turnCompleted(params json.RawMessage) {
 // completed handles codex's end of t. The commands that t ran go on in codex, so a stop ends each of them first.
 func (c *connection) completed(t *turn, e ending) {
 	t.over = true
+	c.withdraw(every)
 	for _, m := range c.waiting {
 		m.steered = false
 	}
@@ -230,6 +254,13 @@ func (c *connection) completed(t *turn, e ending) {
 	}
 	switch e.Status {
 	case "completed":
+		if c.reasons() > 0 {
+			c.closeTexts()
+			c.leaveBehind(false)
+			t.goesOn = true
+			c.flush()
+			return
+		}
 		c.endTurn(t, "", false)
 	case "interrupted":
 		why := "Codex stopped the turn"
@@ -304,6 +335,9 @@ func (c *connection) Interrupt(queued []string) error {
 
 func (c *connection) stopTurn() {
 	t := c.turn
+	if t != nil && t.goesOn {
+		c.endTurn(t, "", true)
+	}
 	if t == nil || t.stopping || t.over {
 		return
 	}
