@@ -59,11 +59,11 @@ func Isolate() (restore func()) {
 	}
 }
 
-// Run runs Command as the user t, with main as the first branch and commits unsigned, and returns what git printed,
-// trimmed. A git that fails fails the test.
+// Run runs Command as the user t, with main as the first branch, commits unsigned and no maintenance, which git would
+// leave running in the repo after it exits, and returns what git printed, trimmed. A git that fails fails the test.
 func Run(t testing.TB, dir string, args ...string) string {
 	t.Helper()
-	out, err := Command(dir, append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"}, args...)...).CombinedOutput()
+	out, err := Command(dir, append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main", "-c", "maintenance.auto=false"}, args...)...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %v in %s: %v: %s", args, dir, err, out)
 	}
