@@ -295,6 +295,55 @@ func mcpConfig(t *testing.T) string {
 	return path
 }
 
+func TestTheTokenIsInNothingAgySays(t *testing.T) {
+	t.Parallel()
+	launch := agent.Launch{MCPConfig: mcpConfig(t)}
+	server, err := agent.ReadMCPServer(launch.MCPConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := "config: " + server.Token()
+	if server.Token() == "" {
+		t.Fatal("the thread has no token")
+	}
+	refused := fmt.Sprintf(`{"dir":"in","msg":{"id":4,"error":{"code":-32602,"message":%q}}}`, config)
+	failed := updated(fmt.Sprintf(`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"failed","rawOutput":%q}`, config))
+	half := len(config) - 5
+	for name, tt := range map[string]struct {
+		steps []string
+		tune  func(*host.Config)
+		want  string
+	}{
+		"on stderr": {replied(4, 1, "OK"), func(c *host.Config) {
+			c.Argv = append([]string{"/bin/sh", "-c", `echo "` + config + `" >&2; exec "$0" "$@"`}, c.Argv...)
+		}, "config: …\n"},
+		"on stdout, as no JSON-RPC": {script(fmt.Sprintf(`{"dir":"raw","text":%q}`, config), replied(4, 1, "OK")), env(), "not JSON-RPC: config: …\n"},
+		"in the error of a turn":    {script(prompted(4), refused), env(), "config: …"},
+		"in why a turn ended":       {script(prompted(4), answered(4, config)), env(), "Antigravity ended the turn: config: …"},
+		"in a failed call": {
+			script(prompted(4), called(`{"toolCallId":"a","name":"run_command","rawInput":{"CommandLine":"x"}}`), failed, answered(4, "end_turn")), env(), "config: …",
+		},
+		"in a reply of two pieces": {script(prompted(4), said(1, config[:half]), said(1, config[half:]), replyEnded(), answered(4, "end_turn")), env(), "config: …"},
+		"in why a start failed":    {script(`{"dir":"term"}`), env("FAKE_AGY_GATED=1", `FAKE_AGY_REFUSES=session/new {"code":-32602,"message":"`+config+`"}`), "config: …"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := start(t, launch, tt.steps, tt.tune)
+			r.send("hi")
+			r.open()
+			r.until(func(e chat.Event) bool { return e.Kind == chat.KindTurnEnd || e.Kind == chat.KindExit })
+			log, err := os.ReadFile(r.log)
+			if err != nil {
+				t.Fatal(err)
+			}
+			said := r.echo.String() + string(log)
+			if strings.Contains(said, server.Token()) || !strings.Contains(said, tt.want) {
+				t.Errorf("the pane and the chat log are\n%s\nwant %q in them and no token", said, tt.want)
+			}
+		})
+	}
+}
+
 func TestASessionStartsWithItsLaunch(t *testing.T) {
 	t.Parallel()
 	launch := agent.Launch{Model: "agy/gemini-helium", Effort: "low", Access: thread.Supervised, Prompt: "Be brief.", MCPConfig: mcpConfig(t)}

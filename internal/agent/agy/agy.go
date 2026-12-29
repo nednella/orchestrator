@@ -113,6 +113,7 @@ func (p Provider) Connect(ctx context.Context, s agent.Start, h agent.Host) (age
 	if err != nil {
 		return nil, err
 	}
+	s.Secret = own.Token()
 	run, stop := context.WithCancel(ctx)
 	process, err := agent.StartProcess(run, s)
 	if err != nil {
@@ -128,7 +129,7 @@ func (p Provider) Connect(ctx context.Context, s agent.Start, h agent.Host) (age
 	p.busyRetry = cmp.Or(p.busyRetry, 100*time.Millisecond)
 	c := &connection{
 		ctx: ctx, start: s, host: h, process: process, stop: stop, limits: p,
-		answered: new(atomic.Bool), servers: servers, server: own, home: homeOf(s.Env), access: thread.StoredAccess(string(s.Launch.Access)),
+		answered: new(atomic.Bool), servers: servers, server: own.Name, home: homeOf(s.Env), access: thread.StoredAccess(string(s.Launch.Access)),
 		finished: map[string]bool{}, children: map[string]string{},
 	}
 	if s.PlanOnly {

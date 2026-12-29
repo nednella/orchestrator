@@ -148,7 +148,7 @@ func (c *connection) closeText() {
 	if t == nil || !t.shown {
 		return
 	}
-	e := chat.Event{Kind: t.kind, ID: t.id, Text: strings.Trim(t.body.String(), "\n")}
+	e := chat.Event{Kind: t.kind, ID: t.id, Text: c.start.Hide(strings.Trim(t.body.String(), "\n"))}
 	if t.kind == chat.KindMessage && t.id != c.split {
 		e.UUID = messageUUID(c.session.id, t.id)
 	}

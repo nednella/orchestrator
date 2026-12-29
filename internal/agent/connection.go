@@ -63,6 +63,9 @@ type Start struct {
 	PlanOnly bool
 	// Launch is what the thread starts with, for an agent whose command line cannot carry it; empty for the others.
 	Launch Launch
+	// Secret is the token of the thread's orchestrator server, which the connector sets for an agent that gets it: what
+	// such an agent says of its config may quote it.
+	Secret string
 }
 
 // Connection is one run of an agent. Its methods may be called from any goroutine, also while Wait runs.

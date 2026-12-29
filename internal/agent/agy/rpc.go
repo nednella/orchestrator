@@ -17,18 +17,27 @@ const (
 
 var errSignedOut = errors.New("Antigravity is not signed in: run `agy login` in a terminal")
 
-// call sends a request. done gets agy's reply, or an error when agy ends without one.
+// call sends a request. done gets agy's reply without the thread's token, or an error when agy ends without one.
 func (c *connection) call(method string, params any, done func(result, error)) {
 	c.rpc.Call(method, params, func(r result, err error) {
 		var refused *rpc.Error
-		if errors.As(err, &refused) && refused.Code == codeSignIn {
-			err = errSignedOut
+		if errors.As(err, &refused) {
+			refused.Message = c.start.Hide(refused.Message)
+			if refused.Code == codeSignIn {
+				err = errSignedOut
+			}
 		}
-		done(r, err)
+		done(c.hidden(r), err)
 	})
 }
 
+// hidden is what agy wrote without the thread's token, which JSON holds as it is.
+func (c *connection) hidden(written json.RawMessage) json.RawMessage {
+	return json.RawMessage(c.start.Hide(string(written)))
+}
+
 func (c *connection) receive(r rpc.Request) {
+	r.Params = c.hidden(r.Params)
 	switch {
 	case r.ID == nil:
 		if r.Method == "session/update" {
