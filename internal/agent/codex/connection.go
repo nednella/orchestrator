@@ -25,6 +25,8 @@ type connection struct {
 	host    agent.Host
 	process *agent.Process
 	limits  Provider
+	// server is the one of the orchestrator tools, with no name when the thread has none.
+	server agent.MCPServer
 
 	answered *atomic.Bool
 
@@ -63,7 +65,7 @@ type connection struct {
 }
 
 func (c *connection) logf(format string, args ...any) {
-	fmt.Fprintf(c.start.Echo, "host: "+format+"\n", args...)
+	fmt.Fprintln(c.start.Echo, "host: "+c.start.Hide(fmt.Sprintf(format, args...)))
 }
 
 func (c *connection) Wait() error {
@@ -131,11 +133,29 @@ func (c *connection) Answered() bool { return c.answered.Load() }
 
 func (c *connection) Err() error { return c.rpc.Err() }
 
+// hidden is what codex wrote without the thread's token, which JSON holds as it is.
+func (c *connection) hidden(written json.RawMessage) json.RawMessage {
+	return json.RawMessage(c.start.Hide(string(written)))
+}
+
+// call sends a request. done gets codex's answer or its refusal without the thread's token, or an error when codex ends
+// without one.
+func (c *connection) call(method string, params any, done func(json.RawMessage, error)) {
+	c.rpc.Call(method, params, func(r json.RawMessage, err error) {
+		var refused *rpc.Error
+		if errors.As(err, &refused) {
+			refused.Message = c.start.Hide(refused.Message)
+		}
+		done(c.hidden(r), err)
+	})
+}
+
 func (c *connection) receive(r rpc.Request) {
 	if r.ID != nil {
 		c.asked(r)
 		return
 	}
+	r.Params = c.hidden(r.Params)
 	var of struct {
 		Thread string `json:"threadId"`
 	}
