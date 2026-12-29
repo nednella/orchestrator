@@ -106,8 +106,13 @@ func Run() {
 	select {}
 }
 
+// Failed is the file beside the record in which the fake says why it gave up.
+func Failed(record string) string { return record + ".failed" }
+
 func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "fake codex: "+format+"\n", args...)
+	why := fmt.Sprintf("fake codex: "+format+"\n", args...)
+	fmt.Fprint(os.Stderr, why)
+	_ = os.WriteFile(Failed(os.Getenv("FAKE_CODEX_RECORD")), []byte(why), 0o600)
 	os.Exit(3)
 }
 

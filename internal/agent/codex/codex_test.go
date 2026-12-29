@@ -96,6 +96,9 @@ func start(t *testing.T, launch agent.Launch, steps []string, tune ...func(*host
 		cancel()
 		<-r.done
 		<-subscribed
+		if why, err := os.ReadFile(codextest.Failed(r.record)); err == nil {
+			t.Errorf("%s", why)
+		}
 		if t.Failed() {
 			t.Logf("the pane:\n%s", r.echo)
 		}
