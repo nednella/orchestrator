@@ -6,6 +6,7 @@ import (
 	"io"
 	"slices"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -89,14 +90,22 @@ func TestARequestIsAnsweredOnceByItsReplyOrByTheExit(t *testing.T) {
 
 func TestARequestThatIsNotWrittenIsNeverAnswered(t *testing.T) {
 	t.Parallel()
-	conn, exited := connect(t, `read a; exec 0<&-; echo '{}'; sleep 1`)
+	conn, exited := connect(t, `read a; echo '{}'; read b`)
 	for !conn.Answered() {
 		time.Sleep(5 * time.Millisecond)
 	}
+	// The write fails here and not because claude closed its stdin: a process that another test starts has a copy of
+	// that pipe until its exec, and the pipe takes a write as long as a copy is open.
+	c := conn.(*connection)
+	c.writeMu.Lock()
+	stdin := c.stdin
+	c.stdin = writerFunc(func([]byte) (int, error) { return 0, syscall.EPIPE })
+	c.writeMu.Unlock()
 	var a answers
-	if err := conn.SetAccess(thread.Read, a.done); err == nil {
-		t.Error("SetAccess wrote to a closed stdin")
+	if err := conn.SetAccess(thread.Read, a.done); !errors.Is(err, syscall.EPIPE) {
+		t.Errorf("SetAccess = %v, want the error of the write", err)
 	}
+	stdin.(io.Closer).Close()
 	<-exited
 	if got := a.all(); len(got) != 0 {
 		t.Errorf("done got %q after an error", got)
