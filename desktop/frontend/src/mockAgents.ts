@@ -53,7 +53,7 @@ export const MOCK_AGENTS: Agent[] = [
   {
     provider: 'codex',
     providerLabel: 'Codex',
-    capabilities: { rewindFiles: false, rewindConversation: false, fork: false, fastMode: false, signIn: false, readsUnasked: true },
+    capabilities: { rewindFiles: false, rewindConversation: true, fork: true, fastMode: false, signIn: false, readsUnasked: true },
     models: [
       codex('gpt-6-luna', 'GPT-6-Luna', ['low', 'medium', 'high', 'xhigh', 'max']),
       codex('gpt-5.6-luna', 'GPT-5.6-Luna', ['low', 'medium', 'high']),
