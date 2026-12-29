@@ -4872,27 +4872,29 @@ func (s *Threads) conversationOf(id string) string {
 }
 
 // withLoggedConversation is rec with the conversation that the chat log's events after the ones it holds name last. The
-// host logs them also while the app is closed, and no one follows a thread that ended before the app started again.
+// host logs them also while the app is closed, and no one follows a thread that ended before the app started again. The
+// agent is the one the run's start names, since the record names none until the app has read the thread's stream.
 func (s *Threads) withLoggedConversation(id string, rec thread.Record) thread.Record {
 	name, err := thread.ParseName(id)
 	if err != nil {
 		return rec
 	}
-	events, err := chat.ReadLog(s.chatLogPath(name), rec.Observed, chat.KindStart, chat.KindInit, chat.KindRewind)
+	events, err := chat.ReadLog(s.chatLogPath(name), 0, chat.KindStart, chat.KindInit, chat.KindRewind)
 	if err != nil {
 		log.Printf("orchestrator: reading the chat log of %s: %v", id, err)
 	}
 	// What a fork's log holds before its first run is its source's.
 	own := rec.Observed > 0
+	provider := ""
 	for _, e := range events {
 		switch {
 		case e.Kind == chat.KindStart:
-			own = own || !e.Copied
-		case !own:
+			provider, own = e.Provider, own || !e.Copied
+		case !own || e.Seq <= rec.Observed:
 		case e.Kind == chat.KindRewind:
 			rec.Conversation = cmp.Or(e.Conversation, rec.Conversation)
 		case e.ID != rec.Conversation:
-			rec.Conversation, rec.Transcript = e.ID, s.TranscriptPath(rec.Provider, e.Origin, e.ID)
+			rec.Conversation, rec.Transcript = e.ID, s.TranscriptPath(provider, e.Origin, e.ID)
 		}
 	}
 	return rec
