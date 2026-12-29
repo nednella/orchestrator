@@ -749,6 +749,93 @@ func TestAMessageThatAStopOvertookIsThenAsAnyOther(t *testing.T) {
 	}
 }
 
+// lateStop holds the owner's last stop back from the connection until the chat shows the message two as taken in, as when
+// agy's answer to a prompt comes just after the host logged the stop.
+type lateStop struct {
+	agent.Connector
+	before int
+	run    chan *run
+}
+
+type lateStopConnection struct {
+	agent.Connection
+	stop *lateStop
+}
+
+func (s *lateStop) Connect(ctx context.Context, start agent.Start, h agent.Host) (agent.Connection, error) {
+	c, err := s.Connector.Connect(ctx, start, h)
+	return lateStopConnection{c, s}, err
+}
+
+func (c lateStopConnection) Interrupt(queued []string) error {
+	if c.stop.before == 0 {
+		r := <-c.stop.run
+		r.open()
+		for ctx := r.ctx(); ctx.Err() == nil && !strings.Contains(r.echo.String(), "you: two"); {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	c.stop.before--
+	return c.Connection.Interrupt(queued)
+}
+
+func TestAMessageTakenInAfterTheOwnersStopRunsNext(t *testing.T) {
+	t.Parallel()
+	joining := script(prompted(4), said(1, "Working"), prompted(5))
+	next := script(said(3, "Two"), joined(6, 1), said(5, "Three"), answered(6, "end_turn"))
+	resumed := script(answered(5, "cancelled"), prompted(6), next)
+	asked := []string{"go", "two", prompts.StoppedOver(), "three"}
+	for name, tt := range map[string]struct {
+		steps   []string
+		joins   bool
+		earlier int
+		sendNow bool
+		ended   string
+		prompts []string
+	}{
+		"a stop":         {script(joining, gate, answered(4, "end_turn"), said(1, " on"), cancelled(), resumed), true, 0, false, "turn_end failed", asked},
+		"a second stop":  {script(joining, cancelled(), gate, answered(4, "cancelled"), resumed), true, 1, false, "turn_end failed", asked},
+		"after the turn": {script(prompted(4), gate, answered(4, "end_turn"), prompted(6), next), false, 0, false, "turn_end", []string{"go", "two", "three"}},
+		"a Send now":     {script(joining, gate, answered(4, "end_turn"), cancelled(), resumed), true, 0, true, "turn_end failed", asked},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			late := &lateStop{Connector: fast, before: tt.earlier, run: make(chan *run, 1)}
+			r := start(t, agent.Launch{Access: thread.Supervised}, tt.steps, func(c *host.Config) { c.Agent = late })
+			late.run <- r
+			r.send("go")
+			r.untilWrote("session/prompt", 1)
+			if tt.joins {
+				r.untilKind(chat.KindDelta)
+			}
+			two := r.send("two")
+			if tt.joins {
+				r.untilWrote("session/prompt", 2)
+			}
+			r.send("three")
+			for range tt.earlier {
+				r.interrupt()
+			}
+			if !tt.sendNow {
+				r.interrupt()
+			} else if err := host.SendNow(r.ctx(), r.socket, two); err != nil {
+				t.Fatal(err)
+			}
+			lines, _ := r.untilKind(chat.KindTurnEnd)
+			if got := lines[len(lines)-1]; got != tt.ended || slices.Contains(lines, "user two") {
+				t.Errorf("the stopped turn = %q, want it to end with %q and without two", lines, tt.ended)
+			}
+			lines, _ = r.untilKind(chat.KindTurnEnd)
+			lines = slices.DeleteFunc(lines, func(l string) bool { return l == "message  on" })
+			same(t, "the next turn", lines, []string{"user two", "message Two", "user three", "message Three", "turn_end"})
+			same(t, "prompts", r.prompts(), tt.prompts)
+			if !r.idle() {
+				t.Error("the host is busy after the turn")
+			}
+		})
+	}
+}
+
 func TestAStopEndsTheReasonOfADenialToo(t *testing.T) {
 	t.Parallel()
 	recording := recorded(t, "subagent")
@@ -1555,6 +1642,7 @@ func (d *direct) Event(e chat.Event) {
 	}
 }
 func (d *direct) Taken(string)         {}
+func (d *direct) Joins(string) bool    { return true }
 func (d *direct) Dropped(ids []string) { d.events <- "dropped " + strings.Join(ids, " ") }
 func (d *direct) Ended()               {}
 

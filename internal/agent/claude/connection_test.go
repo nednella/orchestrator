@@ -17,10 +17,11 @@ import (
 // quietHost takes what a connection tells and keeps none of it.
 type quietHost struct{}
 
-func (quietHost) Event(chat.Event) {}
-func (quietHost) Taken(string)     {}
-func (quietHost) Dropped([]string) {}
-func (quietHost) Ended()           {}
+func (quietHost) Event(chat.Event)  {}
+func (quietHost) Taken(string)      {}
+func (quietHost) Joins(string) bool { return true }
+func (quietHost) Dropped([]string)  {}
+func (quietHost) Ended()            {}
 
 // answers keeps each answer a done got.
 type answers struct {
