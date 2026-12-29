@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	// Thread is the id of the thread that a fake with a script starts.
+	// Thread is the id of the thread that a fake with a script opens.
 	Thread = "22222222-2222-7222-8222-222222222222"
 	// Server is the orchestrator server's name in testdata, for which a fake with no script writes the one it was given.
 	Server = "orchestrator-00000000"
@@ -78,8 +78,8 @@ type fakeCodex struct {
 	messages map[string]string
 	// thread is the open thread, and server the name of the orchestrator server it was given.
 	thread, server string
-	// turns counts the turns that a fake with no script made up, and spent the turns whose tokens it has told.
-	turns, spent int
+	// turns are the ones that the conversation of a fake with no script holds.
+	turns []turn
 }
 
 // Run is codex in a process that has FAKE_CODEX_RECORD set, the file it keeps the client's lines in, and nothing in any
@@ -87,9 +87,12 @@ type fakeCodex struct {
 // send in their order, with the parameters a step names. It does not return.
 //
 // With no script it answers each message in its own way: one that names a recorded turn with that turn, "keep working"
-// with a turn that lasts until it is stopped, "say nothing" with no reply, "what was said" with the messages its
-// conversation holds, and any other with "You said: " and its text. A turn takes 100 tokens in and 10 out. It keeps its
-// conversations in CODEX_HOME, so that another process can go on with one, and fails when that is not set.
+// with a turn that lasts until it is stopped, "wait for more" with one that ends after its answer to a message that joins
+// it, "say nothing" with no reply, "what was said" with the messages its conversation holds, and any other with
+// "You said: " and its text. An answer takes 100 tokens in and 10 out. It keeps its conversations in CODEX_HOME, so that
+// another process can go on with one, fork it or list what it holds, and fails when that is not set.
+// FAKE_CODEX_REVERT is what becomes of a thread/revert: "exit" ends codex, "hang" gives no answer, and an error is the
+// answer, each once the turns are gone, or with "keep " before it while the conversation still holds them.
 //
 // FAKE_CODEX_MODELS is its answer to model/list, a JSON object with one for each cursor, and FAKE_CODEX_LIMITS the one to
 // account/rateLimits/read.
@@ -318,9 +321,16 @@ func (f *fakeCodex) take(m Msg) {
 		f.send(Msg{"id": m["id"], "result": pages[cursor]})
 	case "account/rateLimits/read":
 		f.send(Msg{"id": m["id"], "result": json.RawMessage(cmp.Or(os.Getenv("FAKE_CODEX_LIMITS"), Limits))})
-	case "thread/start", "thread/resume":
+	case "thread/start", "thread/resume", "thread/fork":
 		f.open(m)
 	default:
+		if method == "thread/items/list" && f.thread == "" && !scripted() {
+			var thread string
+			_ = json.Unmarshal(params(m)["threadId"], &thread)
+			f.turns, _ = turnsOf(thread)
+			f.list(m)
+			return
+		}
 		f.asked <- m
 	}
 }
@@ -328,21 +338,41 @@ func (f *fakeCodex) take(m Msg) {
 // open answers a request that opens a thread. The real codex, too, knows only the threads that have had a message.
 func (f *fakeCodex) open(m Msg) {
 	var p struct {
-		Thread string `json:"threadId"`
-		Model  string `json:"model"`
-		Config struct {
+		Thread   string `json:"threadId"`
+		LastTurn string `json:"lastTurnId"`
+		Model    string `json:"model"`
+		Config   struct {
 			Servers map[string]json.RawMessage `json:"mcp_servers"`
 		} `json:"config"`
 	}
 	_ = json.Unmarshal(m["params"], &p)
 	f.thread = cmp.Or(p.Thread, Thread)
-	if !scripted() {
-		if p.Thread == "" {
-			f.thread = newThread()
-		} else if len(messagesOf(p.Thread)) == 0 {
-			f.send(Msg{"id": m["id"], "error": json.RawMessage(fmt.Sprintf(`{"code":-32600,"message":"no rollout found for thread id %s"}`, p.Thread))})
+	switch {
+	case scripted() && p.LastTurn != "":
+		f.thread = Thread
+	case scripted():
+	case p.Thread == "":
+		f.thread = newID()
+	default:
+		var held bool
+		if f.turns, held = turnsOf(p.Thread); !held {
+			f.refuse(m, "no rollout found for thread id "+p.Thread)
 			return
 		}
+		if p.LastTurn == "" {
+			break
+		}
+		last := f.indexOf(p.LastTurn)
+		if last < 0 {
+			f.refuse(m, "turn not found: "+p.LastTurn)
+			return
+		}
+		if f.turns[last].Runs {
+			f.refuse(m, fmt.Sprintf("lastTurnId '%s' identifies an in-progress turn", p.LastTurn))
+			return
+		}
+		f.thread, f.turns = newID(), f.turns[:last+1]
+		f.keep()
 	}
 	for name := range p.Config.Servers {
 		f.server = name

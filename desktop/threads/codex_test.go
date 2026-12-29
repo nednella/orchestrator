@@ -94,7 +94,7 @@ func TestACodexThreadKeepsItsConversationOverASleep(t *testing.T) {
 	wake(t, h, s.ID)
 	tellAndHear(t, h, s.ID, "again")
 	rec, _ := bus.ReadState(h.State, s.ID)
-	if _, err := os.Stat(filepath.Join(h.State, "codex", "sessions", rec.Conversation+".jsonl")); err != nil {
+	if _, err := os.Stat(filepath.Join(h.State, "codex", "sessions", rec.Conversation+".json")); err != nil {
 		t.Errorf("the conversation is not in the test's own CODEX_HOME: %v", err)
 	}
 	if resumed := params(t, h, s.ID, "thread/resume"); rec.Conversation == "" || !strings.Contains(resumed, `"threadId":"`+rec.Conversation+`"`) {
