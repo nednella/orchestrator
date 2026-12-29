@@ -184,9 +184,10 @@ func TestWhatAgySaysAgainIsNotCounted(t *testing.T) {
 	// A resumed session says how full its context is, with nothing of a turn, before it takes a prompt.
 	resumed := updated(`{"sessionUpdate":"usage_update","used":13740,"size":1048576}`)
 	r := start(t, agent.Launch{Resume: fakeSession, Access: thread.Supervised}, script(resumed,
-		prompted(4), used(100), used(100), used(250), answered(4, "end_turn"), used(250), prompted(5), used(100), answered(5, "end_turn")))
+		prompted(4), used(100), used(100), used(250), answered(4, "end_turn"), used(250), updated(`{"sessionUpdate":"available_commands_update","availableCommands":[]}`), prompted(5), used(100), answered(5, "end_turn")))
 	r.send("go")
 	calls := r.turnUsed(nil)
+	r.untilKind(chat.KindCommands) // agy's line after the one that says 250 again
 	r.send("again")
 	calls = append(calls, r.turnUsed(nil)...)
 	if got, want := inputs(calls), []int64{100, 150, 100}; !reflect.DeepEqual(got, want) {
