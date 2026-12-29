@@ -19,6 +19,7 @@ import { withHeldError } from '../heldLine'
 import { withSetup } from '../setupLine'
 import { startTimeline } from '../startTimeline'
 import { waitingDescendants } from '../threads'
+import { liveColor } from '../usage'
 import { useChat } from '../useChat'
 import { isTyping } from '../useListNav'
 import { ChatColumnHandle } from './ChatColumnHandle'
@@ -237,7 +238,7 @@ export function ChatView({ thread, embedded = false, onAsked }: ChatViewProps) {
   }
 
   return (
-    <div ref={pane} data-chat data-embedded={embedded || undefined} className="relative flex h-full min-h-0 flex-col bg-app" style={{ '--chat-column': `${column}rem` } as CSSProperties} onKeyDown={onKeyDown}>
+    <div ref={pane} data-chat data-embedded={embedded || undefined} className="relative flex h-full min-h-0 flex-col bg-app" style={{ '--chat-column': `${column}rem`, '--live-dot': liveColor(thread.provider) } as CSSProperties} onKeyDown={onKeyDown}>
       {empty && !loading && error && <Notice title="The chat did not load" hint={error} centered />}
       {empty && (loading || !error) && <div className="flex-1" />}
       {!empty && (

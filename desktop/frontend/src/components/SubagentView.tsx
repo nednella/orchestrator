@@ -7,6 +7,7 @@ import { sameSteps } from '../chatTimeline'
 import type { AgentItem, AgentState, WorkStep } from '../chatTimeline'
 import { readStored } from '../storage'
 import type { Thread } from '../types'
+import { liveColor } from '../usage'
 import { useChat } from '../useChat'
 import { useFollowEnd } from '../useFollowEnd'
 import { ChatLineageDivider } from './ChatLineageDivider'
@@ -34,7 +35,7 @@ export function SubagentView({ parent, agent }: SubagentViewProps) {
   const back = () => select(parent.id)
 
   return (
-    <div data-chat className="relative flex h-full min-h-0 flex-col bg-app" style={{ '--chat-column': `${column}rem` } as CSSProperties}>
+    <div data-chat className="relative flex h-full min-h-0 flex-col bg-app" style={{ '--chat-column': `${column}rem`, '--live-dot': liveColor(parent.provider) } as CSSProperties}>
       <div ref={scroller} onScroll={onScroll} data-chat-scroll tabIndex={-1} className="chat-scroll min-h-0 flex-1 overflow-y-auto pt-6 outline-none">
         <div ref={content} className="chat-column flex flex-col gap-4 pb-6">
           <ChatLineageDivider parent={parent.title} onOpenParent={back} />

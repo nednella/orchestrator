@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Limits } from './types.ts'
-import { providerColor, resetsIn, usageRows } from './usage.ts'
+import { liveColor, providerColor, providerInk, resetsIn, usageRows } from './usage.ts'
 
 const now = Date.UTC(2026, 10, 26, 12, 0)
 const limits = (windows: Limits['windows']): Limits => ({ provider: 'claude', providerLabel: 'Claude', windows, at: now, unsupported: false, error: '' })
@@ -56,4 +56,6 @@ test('resets in', () => {
 test('provider colours', () => {
   assert.equal(providerColor('claude'), 'var(--provider-claude, var(--provider-other))')
   assert.equal(providerColor('new'), 'var(--provider-new, var(--provider-other))')
+  assert.equal(providerInk('claude'), 'var(--agent-claude, var(--provider-other))')
+  assert.equal(liveColor('new'), 'var(--provider-new, var(--claude-mark))')
 })

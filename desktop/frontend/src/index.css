@@ -1386,9 +1386,9 @@
   }
 
   .chat-beat-dot.is-live {
-    border-color: var(--claude-mark);
-    background: var(--claude-mark);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--claude-mark) 25%, transparent);
+    border-color: var(--live-dot);
+    background: var(--live-dot);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--live-dot) 25%, transparent);
   }
 
   /* The band is the text's box and 4.5rem more on each side, masked to a 4.5rem window at its start. It moves its own
