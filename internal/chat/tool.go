@@ -2,6 +2,7 @@ package chat
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 )
 
@@ -13,18 +14,21 @@ const (
 
 // toolInput is what a chat reads of the input of any tool.
 type toolInput struct {
-	Command   string `json:"command"`
-	FilePath  string `json:"file_path"`
-	Path      string `json:"path"`
-	Pattern   string `json:"pattern"`
-	URL       string `json:"url"`
-	Plan      string `json:"plan"`
-	Questions []struct {
-		Question string `json:"question"`
-		Options  []struct {
-			Label string `json:"label"`
-		} `json:"options"`
-	} `json:"questions"`
+	Command   string     `json:"command"`
+	FilePath  string     `json:"file_path"`
+	Path      string     `json:"path"`
+	Pattern   string     `json:"pattern"`
+	URL       string     `json:"url"`
+	Plan      string     `json:"plan"`
+	Questions []question `json:"questions"`
+}
+
+type question struct {
+	Question string `json:"question"`
+	Secret   bool   `json:"isSecret"`
+	Options  []struct {
+		Label string `json:"label"`
+	} `json:"options"`
 }
 
 // ToolSummary is what a call of tool with input would do, in one line: a question's first question, a plan's first
@@ -56,4 +60,25 @@ func firstLine(s string) string {
 		}
 	}
 	return ""
+}
+
+// WithoutSecrets is the input given to allow the call asked, with no answer to a question marked as secret.
+func WithoutSecrets(asked, given json.RawMessage) json.RawMessage {
+	var in toolInput
+	_ = json.Unmarshal(asked, &in)
+	if !slices.ContainsFunc(in.Questions, func(q question) bool { return q.Secret }) {
+		return given
+	}
+	var answered struct {
+		Answers map[string]string `json:"answers"`
+	}
+	_ = json.Unmarshal(given, &answered)
+	for _, q := range in.Questions {
+		if _, ok := answered.Answers[q.Question]; ok && q.Secret {
+			answered.Answers[q.Question] = "(secret)"
+		}
+	}
+	// What else is given beside the answers may quote one.
+	kept, _ := json.Marshal(answered)
+	return kept
 }

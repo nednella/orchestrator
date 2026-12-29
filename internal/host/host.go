@@ -1265,7 +1265,7 @@ func (h *host) answer(id string, allow bool, message string, given json.RawMessa
 	}
 	answer := chat.Event{Kind: chat.KindAnswer, ID: id, Text: "deny", Body: message}
 	if allow {
-		answer.Text, answer.Body, answer.Input = "allow", "", given
+		answer.Text, answer.Body, answer.Input = "allow", "", chat.WithoutSecrets(h.approvals[i].Input, given)
 	}
 	e, err := h.appendLocked(answer)
 	if err != nil {
