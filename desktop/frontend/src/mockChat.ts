@@ -339,7 +339,7 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
   let nextReply = 0
 
   const logOf = (id: string) => logs.get(id) ?? []
-  const commandsOf = (id: string) => commands[thread(id).provider]
+  const commandsOf = (id: string) => commands[thread(id).provider] ?? []
 
   function append(id: string, draft: Draft): ChatEvent {
     const log = logOf(id)
