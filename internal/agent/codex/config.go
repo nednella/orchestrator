@@ -1,8 +1,21 @@
 package codex
 
 import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+)
+
+const (
+	// maxRules is how much of the project's rules files codex reads. Its own limit cuts what is over 32 KiB.
+	maxRules = 256 << 10
+	// claudeRules is the rules file of a project that codex does not read by itself.
+	claudeRules = "CLAUDE.md"
+	// gitFolder is what marks the folder of a project, for codex and for readsClaudeRules.
+	gitFolder = ".git"
 )
 
 // config is what the thread sets over the owner's own config.toml. It goes over stdin, so that the token of the
@@ -24,6 +37,12 @@ func (c *connection) config() map[string]any {
 		// Input for a command that runs outside the sandbox does what a command of its own would.
 		"features.write_stdin_approval": true,
 		"shell_environment_policy":      map[string]any{"set": appVariables(c.start.Env), "include_only": []string{}},
+		"project_doc_max_bytes":         maxRules,
+		// The owner's own may name a folder above the project, whose rules files codex would read too.
+		"project_root_markers": []string{gitFolder},
+	}
+	if readsClaudeRules(c.start.Dir) {
+		config["project_doc_fallback_filenames"] = []string{claudeRules}
 	}
 	if s := c.server; s.Name != "" {
 		config["mcp_servers"] = map[string]any{s.Name: map[string]any{
@@ -51,4 +70,40 @@ func appVariables(env []string) map[string]string {
 		}
 	}
 	return set
+}
+
+// readsClaudeRules reports whether codex may read the CLAUDE.md files of the project that dir is in, where a folder has
+// no AGENTS.md. It reads one in each folder from the project's to dir and follows links, and what it reads goes to OpenAI
+// unasked, so no CLAUDE.md may be a link out of the project.
+func readsClaudeRules(dir string) bool {
+	top := projectOf(dir)
+	root, err := os.OpenRoot(top)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	for folder := dir; ; folder = filepath.Dir(folder) {
+		file, err := filepath.Rel(top, filepath.Join(folder, claudeRules))
+		if err != nil {
+			return false
+		}
+		if _, err := root.Stat(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+		if folder == top {
+			return true
+		}
+	}
+}
+
+// projectOf is the folder codex takes for the project of dir: the nearest one with a .git, or dir itself.
+func projectOf(dir string) string {
+	for folder := dir; ; folder = filepath.Dir(folder) {
+		if _, err := os.Lstat(filepath.Join(folder, gitFolder)); err == nil {
+			return folder
+		}
+		if folder == filepath.Dir(folder) {
+			return dir
+		}
+	}
 }
