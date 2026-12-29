@@ -16,6 +16,7 @@ func TestTimelineAndWorkOutliveTheApp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	eventually(t, "the start of the thread's host taken in", func() bool { rec, _ := bus.ReadState(h.State, s.ID); return rec.Observed > 0 })
 	// The hooks of a thread that worked twice while the app was closed.
 	t0 := time.Now().Add(-10 * time.Second).UnixMilli()
 	changes := []thread.Change{{State: thread.Idle, At: t0}, {State: thread.Working, At: t0 + 1000}, {State: thread.Waiting, At: t0 + 3000}, {State: thread.Working, At: t0 + 4000}, {State: thread.Idle, At: t0 + 6000}}

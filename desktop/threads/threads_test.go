@@ -915,6 +915,7 @@ func TestRefreshReadsAStateFileAgainOnlyOnceItChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	eventually(t, "the start of the thread's host taken in", func() bool { rec, _ := bus.ReadState(h.State, s.ID); return rec.Observed > 0 })
 	h.Threads().Refresh()
 	path := filepath.Join(h.State, "threads", s.ID+".json")
 	at := time.Now().Truncate(time.Second)
