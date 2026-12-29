@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, RefObject } from 'react'
+import { floatingPlace } from './floatingPlace'
 
 export type Point = { x: number; y: number }
 
-const EDGE_PX = 4
-
 // Places a fixed popup at a point and keeps it inside the window, flipping it above the point when it would run
 // off the bottom. Escape, a click outside and a resize close it; focus goes back where it was if it was left nowhere.
-// onEscape, when given, runs on Escape in place of onClose, as when Escape first closes a submenu.
-export function useFloatingAt(popup: RefObject<HTMLElement | null>, at: Point, onClose: () => void, onEscape = onClose): CSSProperties {
+// onEscape, when given, runs on Escape in place of onClose, as when Escape first closes a submenu. trigger, when given,
+// is the button under the popup: the popup opens above the point and ends at it, and a click on the button is not outside.
+export function useFloatingAt(popup: RefObject<HTMLElement | null>, at: Point, onClose: () => void, onEscape = onClose, trigger?: RefObject<HTMLElement | null>): CSSProperties {
   const [place, setPlace] = useState<Point | null>(null)
   // Read at the first render, before the popup takes the focus: React's StrictMode runs effects twice in development.
   const [before] = useState(() => document.activeElement as HTMLElement | null)
@@ -24,15 +24,13 @@ export function useFloatingAt(popup: RefObject<HTMLElement | null>, at: Point, o
     const el = popup.current
     if (!el) return
     const { width, height } = el.getBoundingClientRect()
-    const x = Math.max(EDGE_PX, Math.min(at.x, window.innerWidth - width - EDGE_PX))
-    const below = at.y + height <= window.innerHeight - EDGE_PX
-    const y = below ? at.y : Math.max(EDGE_PX, at.y - height)
-    setPlace({ x, y })
-  }, [popup, at])
+    setPlace(floatingPlace(at, { width, height }, { width: window.innerWidth, height: window.innerHeight }, trigger !== undefined))
+  }, [popup, at, trigger])
 
   useEffect(() => {
     const outside = (e: MouseEvent) => {
-      if (!popup.current?.contains(e.target as Node)) close.current()
+      const target = e.target as Node
+      if (!popup.current?.contains(target) && !trigger?.current?.contains(target)) close.current()
     }
     const escape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
@@ -50,7 +48,7 @@ export function useFloatingAt(popup: RefObject<HTMLElement | null>, at: Point, o
       window.removeEventListener('resize', resize)
       if (document.activeElement === document.body || !document.activeElement) before?.focus()
     }
-  }, [popup, before])
+  }, [popup, before, trigger])
 
   return place ? { left: place.x, top: place.y } : { left: at.x, top: at.y, opacity: 0 }
 }

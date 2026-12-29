@@ -53,7 +53,7 @@ export function ModelChoices({ tab, query, list, empty, highlighted, selected, f
   }
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex-none px-3 pt-2.5">
         <label className="flex h-8 items-center gap-2 border-b border-line pb-1.5 text-body">
           <span className="flex text-dim">

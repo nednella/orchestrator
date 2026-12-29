@@ -43,7 +43,7 @@ export function ModelRail({ agents, tab, onTab, onSearch }: ModelRailProps) {
     else moveFocus(e, 'button')
   }
   return (
-    <nav aria-label="Providers" data-model-rail className="flex w-11 flex-none flex-col gap-1 bg-[var(--bg-segment)] p-1" onKeyDown={onKeyDown}>
+    <nav aria-label="Providers" data-model-rail className="flex w-11 flex-none flex-col gap-1 overflow-y-auto bg-[var(--bg-segment)] p-1" onKeyDown={onKeyDown}>
       <RailButton label="Favorites" pressed={tab === FAVORITES} onClick={() => onTab(FAVORITES)}>
         <Star size={18} fill="currentColor" aria-hidden="true" />
       </RailButton>

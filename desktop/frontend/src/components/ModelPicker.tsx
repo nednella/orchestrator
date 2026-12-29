@@ -93,38 +93,40 @@ export function ModelPicker({ agent, runs, model, effort, fast, defaults, defaul
   }
 
   return (
-    <div ref={root} className="-m-1 flex w-[min(34rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-[0.75rem]">
-      <div className="flex h-72 max-sm:h-auto max-sm:flex-col">
+    <div ref={root} className="-m-1 flex max-h-[calc(100vh-2rem)] w-[min(34rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-[0.75rem]">
+      <div className="flex h-72 min-h-0 max-sm:h-112">
         <ModelRail agents={agents} tab={tab} onTab={setTab} onSearch={() => search.current?.focus()} />
-        <ModelChoices
-          tab={tab}
-          query={query}
-          list={list}
-          empty={emptyList(agents, tab, query)}
-          highlighted={highlighted}
-          selected={shownModel}
-          favorites={favorites}
-          namesAgent={agents.length > 1}
-          off={modelOff}
-          searchRef={search}
-          onQuery={setQuery}
-          onHighlight={setHighlight}
-          onPick={pickModel}
-          onStar={toggleFavorite}
-          onKey={onSearchKey}
-        />
-        <ModelReasoning
-          agent={agent}
-          model={shownModel}
-          effort={shownEffort}
-          defaultEffort={defaults.effort}
-          offersDefault={defaults.effort === '' && (!started || effort === '')}
-          disabled={!onEffort}
-          onPick={(id) => {
-            if (id !== shownEffort) onEffort?.(effortPick(id, defaults.effort))
-          }}
-          onBack={() => search.current?.focus()}
-        />
+        <div className="flex min-h-0 min-w-0 flex-1 max-sm:flex-col">
+          <ModelChoices
+            tab={tab}
+            query={query}
+            list={list}
+            empty={emptyList(agents, tab, query)}
+            highlighted={highlighted}
+            selected={shownModel}
+            favorites={favorites}
+            namesAgent={agents.length > 1}
+            off={modelOff}
+            searchRef={search}
+            onQuery={setQuery}
+            onHighlight={setHighlight}
+            onPick={pickModel}
+            onStar={toggleFavorite}
+            onKey={onSearchKey}
+          />
+          <ModelReasoning
+            agent={agent}
+            model={shownModel}
+            effort={shownEffort}
+            defaultEffort={defaults.effort}
+            offersDefault={defaults.effort === '' && (!started || effort === '')}
+            disabled={!onEffort}
+            onPick={(id) => {
+              if (id !== shownEffort) onEffort?.(effortPick(id, defaults.effort))
+            }}
+            onBack={() => search.current?.focus()}
+          />
+        </div>
       </div>
       <ModelFooter
         agent={runs}

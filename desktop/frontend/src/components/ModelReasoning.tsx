@@ -37,7 +37,7 @@ export function ModelReasoning({ agent, model, effort, defaultEffort, offersDefa
     } else if (!moveFocus(e, '[data-effort-level]')) levelStarting(e)?.focus()
   }
   return (
-    <div className="flex w-48 flex-none flex-col border-l border-line max-sm:w-full max-sm:border-t max-sm:border-l-0">
+    <div className="flex min-h-0 w-48 flex-none flex-col border-l border-line max-sm:w-full max-sm:flex-1 max-sm:border-t max-sm:border-l-0">
       <div className="flex-none px-3 pt-2.5">
         <div className="flex h-8 items-center gap-2 border-b border-line pb-1.5 text-body">
           <span className="text-soft">Reasoning</span>

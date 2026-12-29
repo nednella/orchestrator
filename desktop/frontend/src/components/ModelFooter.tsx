@@ -27,7 +27,7 @@ const SPEEDS = [
 export function ModelFooter({ agent, effort, fast, defaultEffort, access, accessOff, grants, hasFast, hasUltracode, onEffort, onFast, onAccess }: ModelFooterProps) {
   const ultracode = effort === 'ultracode'
   return (
-    <div className="flex flex-wrap items-center gap-2 border-t border-line bg-[var(--bg-segment)] px-3 py-2">
+    <div className="flex flex-none flex-wrap items-center gap-2 border-t border-line bg-[var(--bg-segment)] px-3 py-2">
       {onFast && hasFast && <SegmentedControl label="Speed" variant="track" options={SPEEDS} value={fast ? 'fast' : 'standard'} onChange={(value) => onFast(value === 'fast')} />}
       {hasUltracode && (
         <div className="segments-track">
