@@ -162,5 +162,10 @@ type Unsupported struct{ Reason string }
 
 func (u *Unsupported) Error() string { return u.Reason }
 
+// NotReady is why an agent does not work until the owner does something, in words for the owner.
+type NotReady struct{ Reason string }
+
+func (n *NotReady) Error() string { return n.Reason }
+
 // ErrEditDuringTurn refuses a rewind while a turn runs.
 var ErrEditDuringTurn = errors.New("Edit when the turn ends")
