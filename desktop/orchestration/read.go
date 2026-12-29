@@ -32,6 +32,8 @@ const (
 	fromOwner = "owner"
 	fromApp   = "orchestrator"
 	fromAgent = "agent"
+	// fromSubagent is any subagent of the thread's agent.
+	fromSubagent = "subagent"
 )
 
 type readInput struct {
@@ -41,8 +43,8 @@ type readInput struct {
 	Limit  int    `json:"limit"`
 }
 
-// entry is one thing a thread's chat holds, at the seq of its first event. From is fromOwner, fromApp, a thread's id
-// or fromAgent; Error marks a tool call that failed.
+// entry is one thing a thread's chat holds, at the seq of its first event. From is fromOwner, fromApp, a thread's id,
+// fromAgent or fromSubagent; Error marks a tool call that failed.
 type entry struct {
 	Seq   int64  `json:"seq"`
 	At    int64  `json:"at"`
@@ -116,21 +118,29 @@ func (c *Commands) read(_ context.Context, _ string, req ctl.Request) (string, e
 }
 
 // entries are the messages of the log in order: each user message, and each reply of the agent with the text blocks
-// of one message joined. With activity, each tool call too, which a failed result marks. Their texts are whole.
+// of one message joined. With activity, each tool call too, which a failed result marks, and what the subagents said and
+// did. Their texts are whole.
 func entries(events []chatlog.Event, activity bool) []entry {
 	var out []entry
 	calls := map[string]int{} // a tool call's id to its entry
 	joins := ""               // the message id the last entry holds the text of, "" when it is no reply
 	for _, e := range events {
+		from := fromAgent
+		if e.Agent != "" {
+			from = fromSubagent
+		}
 		switch e.Kind {
 		case chatlog.KindUser:
 			out, joins = append(out, entry{Seq: e.Seq, At: e.At, From: senderOf(e), Text: e.Text}), ""
 		case chatlog.KindMessage:
+			if from == fromSubagent && !activity {
+				continue
+			}
 			if joins != "" && joins == e.ID {
 				out[len(out)-1].Text += "\n\n" + e.Text
 				continue
 			}
-			out, joins = append(out, entry{Seq: e.Seq, At: e.At, From: fromAgent, Text: e.Text}), e.ID
+			out, joins = append(out, entry{Seq: e.Seq, At: e.At, From: from, Text: e.Text}), e.ID
 		case chatlog.KindToolUse:
 			if !activity {
 				continue
@@ -140,7 +150,7 @@ func entries(events []chatlog.Event, activity bool) []entry {
 				text += ": " + summary
 			}
 			calls[e.ID] = len(out)
-			out, joins = append(out, entry{Seq: e.Seq, At: e.At, From: fromAgent, Text: text}), ""
+			out, joins = append(out, entry{Seq: e.Seq, At: e.At, From: from, Text: text}), ""
 		case chatlog.KindToolResult:
 			if i, ok := calls[e.Parent]; ok && e.Error {
 				out[i].Error = true

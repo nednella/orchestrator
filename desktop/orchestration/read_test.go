@@ -128,6 +128,7 @@ func TestReadSaysWhoEachMessageIsFrom(t *testing.T) {
 		chat.Event{Kind: chat.KindUser, ID: "u3", Text: "APPLICATION_PROMPT: Thread \"Plan\" (main/abcdefgh) sends you", From: "main/abcdefgh"},
 		chat.Event{Kind: chat.KindMessage, ID: "msg_1", Text: "first block"},
 		chat.Event{Kind: chat.KindToolUse, ID: "t1", Tool: "Bash", Input: json.RawMessage(`{"command":"ls"}`)},
+		chat.Event{Kind: chat.KindMessage, ID: "msg_sub", Text: "a subagent's words", Agent: "t2"},
 		chat.Event{Kind: chat.KindMessage, ID: "msg_1", Text: "second block"},
 		chat.Event{Kind: chat.KindMessage, ID: "msg_2", Text: "another reply"},
 	)
@@ -211,6 +212,8 @@ func TestReadActivityShowsToolCalls(t *testing.T) {
 		chat.Event{Kind: chat.KindToolUse, ID: "t2", Tool: "Read", Input: json.RawMessage(`{"file_path":"/repo/main.go"}`)},
 		chat.Event{Kind: chat.KindToolResult, Parent: "t2", Text: "package main"},
 		chat.Event{Kind: chat.KindToolUse, ID: "t3", Tool: "TodoWrite", Input: json.RawMessage(`{"todos":[]}`)},
+		chat.Event{Kind: chat.KindToolUse, ID: "t4", Tool: "Bash", Input: json.RawMessage(`{"command":"ls"}`), Agent: "a1"},
+		chat.Event{Kind: chat.KindMessage, ID: "msg_2", Text: "I looked.", Agent: "a1"},
 		chat.Event{Kind: chat.KindMessage, ID: "msg_1", Text: "One test fails."},
 	)
 	reader := threadWith(t, h, "Read it", thread.Read).ID
@@ -219,7 +222,7 @@ func TestReadActivityShowsToolCalls(t *testing.T) {
 		want []string
 	}{
 		{"messages", []string{"owner run the tests", "agent One test fails."}},
-		{"activity", []string{"owner run the tests", "agent Bash: go test ./... error", "agent Read: /repo/main.go", "agent TodoWrite", "agent One test fails."}},
+		{"activity", []string{"owner run the tests", "agent Bash: go test ./... error", "agent Read: /repo/main.go", "agent TodoWrite", "subagent Bash: ls", "subagent I looked.", "agent One test fails."}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.view, func(t *testing.T) {

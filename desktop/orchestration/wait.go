@@ -358,8 +358,11 @@ func turnIn(events []chatlog.Event) turn {
 		}
 		switch e.Kind {
 		case chatlog.KindUser:
-			user, t.since, message, t.unread = e.Seq, e.At, e.ID, false
 			delete(queued, e.ID)
+			// One that only answers what a subagent asked starts no turn.
+			if e.Agent == "" {
+				user, t.since, message, t.unread = e.Seq, e.At, e.ID, false
+			}
 		case chatlog.KindQueued:
 			queued[e.ID] = true
 		case chatlog.KindUnsent:
