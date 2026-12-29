@@ -133,7 +133,9 @@ A thread on Antigravity needs `agy` on PATH, 1.5.26 or newer, and signed in. Wit
 
 A thread on Codex needs `codex` on PATH, 0.180.0 or newer, signed in with ChatGPT. Without that its start fails and says what to do: install codex, run `codex update`, or run `codex login` in a terminal; the model menu shows the same reason in place of the models. A codex signed in with an API key is refused, since each message would cost money. orchestrator never signs in for you. What differs from a thread on Claude:
 
-- It has no Fork, side chats or Edit from here yet, and runs no subagents of its own; `delegate` works.
+- It runs no subagents of its own yet; `delegate` works.
+- A fork takes the whole turn of the reply you fork at, with the messages you sent while that turn ran. While that turn still runs, Fork is refused with `Fork when the turn ends`.
+- *Edit from here* leaves the files as they are and ends the commands codex still ran in the background. A message you sent while a turn ran cannot be edited, since codex goes back only to before a whole turn: edit the message before it that started a turn.
 - Its row shows its tokens and no cost, since your ChatGPT plan pays for its models. A sum with such tokens in it says that they have no known price.
 - Fast mode is off.
 - The Usage window shows the limits of its plan, each by the time it covers, such as *30 days*; reading them uses no quota.
