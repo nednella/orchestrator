@@ -47,13 +47,7 @@ func (c *connection) Usage(ctx context.Context) (json.RawMessage, error) {
 	}
 	replies := make(chan reply, 1)
 	ask := func() { askLimits(c.call, func(r json.RawMessage, err error) { replies <- reply{r, err} }) }
-	err := c.rpc.Do(func() {
-		if !c.ready {
-			c.onReady = append(c.onReady, ask)
-			return
-		}
-		ask()
-	})
+	err := c.rpc.Do(func() { c.whenReady(ask) })
 	if err != nil {
 		return nil, err
 	}

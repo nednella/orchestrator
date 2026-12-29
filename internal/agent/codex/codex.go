@@ -36,6 +36,8 @@ type Provider struct {
 	handshake time.Duration
 	// stopLimit is how long codex has to end a turn after an interrupt, and then to end the turn's commands.
 	stopLimit time.Duration
+	// editLimit is how long codex may take to go back to before a message.
+	editLimit time.Duration
 }
 
 // New is the agent whose command is found in env.
@@ -52,7 +54,7 @@ func (p Provider) Label() string { return label }
 // Capabilities: codex tells of the end of a background command or a subagent in no turn of its own.
 func (p Provider) Capabilities() agent.Capabilities {
 	return agent.Capabilities{
-		Fork: true, WholeTurns: true, TurnsHoldJoined: true,
+		RewindConversation: true, Fork: true, WholeTurns: true, TurnsHoldJoined: true,
 		LaunchFile: true, SessionFirst: true, KeepsPrompt: true, ReadsUnasked: true, FullNeedsRestart: true,
 	}
 }
@@ -79,10 +81,7 @@ func (p Provider) Fill(_ string, l agent.Launch) agent.Launch {
 	return l
 }
 
-var (
-	errNoFileRewind = &agent.Unsupported{Reason: "Codex cannot rewind files"}
-	errNoRewind     = &agent.Unsupported{Reason: "Codex cannot go back to an earlier message yet"}
-)
+var errNoFileRewind = &agent.Unsupported{Reason: "Codex cannot rewind files"}
 
 func (p Provider) FastSettings(bool) map[string]any { return nil }
 
@@ -122,10 +121,12 @@ func (p Provider) Connect(ctx context.Context, s agent.Start, h agent.Host) (age
 	}
 	p.handshake = cmp.Or(p.handshake, 90*time.Second)
 	p.stopLimit = cmp.Or(p.stopLimit, 20*time.Second)
+	// Codex itself gives the thread it closes for a revert 20 seconds.
+	p.editLimit = cmp.Or(p.editLimit, time.Minute)
 	c := &connection{
 		ctx: ctx, start: s, host: h, process: process, stop: stop, limits: p, server: server,
 		answered: new(atomic.Bool), access: thread.StoredAccess(string(s.Launch.Access)),
-		effort: s.Launch.Effort,
+		effort: s.Launch.Effort, totals: map[string]breakdown{}, openedWith: map[string][]*message{},
 	}
 	if s.PlanOnly {
 		c.access = thread.Read

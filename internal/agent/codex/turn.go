@@ -123,6 +123,9 @@ func (c *connection) startTurn(m *message) {
 			return false
 		}
 		input = append(input, w.input...)
+		if w != m && !m.reason {
+			c.openedWith[m.id] = append(c.openedWith[m.id], w)
+		}
 		return true
 	})
 	c.host.Taken(m.id)
@@ -136,7 +139,7 @@ func (c *connection) startTurn(m *message) {
 		}
 		c.sending = false
 		if err != nil {
-			c.endTurn(t, c.reason(err).Error(), true)
+			c.endTurn(t, reason(err).Error(), true)
 			return
 		}
 		var reply struct {
@@ -469,7 +472,7 @@ func (e turnError) sentence() string {
 }
 
 // reason is a refusal of codex's in words for the owner.
-func (c *connection) reason(err error) error {
+func reason(err error) error {
 	switch {
 	case strings.HasPrefix(err.Error(), "no rollout found"):
 		return errGone

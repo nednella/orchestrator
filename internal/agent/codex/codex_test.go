@@ -26,6 +26,8 @@ type run struct {
 	echo                      *syncBuffer
 	events                    chan chat.Event
 	done                      chan error
+	// sleep ends the run as the app does.
+	sleep context.CancelFunc
 }
 
 type syncBuffer struct {
@@ -74,6 +76,7 @@ func start(t *testing.T, launch agent.Launch, steps []string, tune ...func(*host
 		f(&c)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	r.sleep = cancel
 	go func() {
 		r.done <- host.Run(ctx, c)
 		close(r.done)

@@ -190,10 +190,11 @@ func (c *connection) openThread(done func(error)) {
 		// The conversation keeps the prompt it began with, which may be one of a Full thread or of the thread it forks.
 		method = "thread/resume"
 		params.Thread, params.ExcludeTurns = launch.Resume, true
-		c.untold = sandbox
+		c.notes = sandbox
 		if launch.ForkNote != "" {
-			c.untold = append(c.untold, launch.ForkNote)
+			c.notes = append(c.notes, launch.ForkNote)
 		}
+		c.untold = c.notes
 	}
 	if launch.ForkAt != "" {
 		method = "thread/fork"
@@ -204,7 +205,7 @@ func (c *connection) openThread(done func(error)) {
 	}
 	c.call(method, params, func(r json.RawMessage, err error) {
 		if err != nil {
-			done(c.reason(err))
+			done(reason(err))
 			return
 		}
 		var reply struct {

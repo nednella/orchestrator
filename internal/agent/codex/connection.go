@@ -32,14 +32,15 @@ type connection struct {
 
 	rpc *rpc.Conn
 
-	// failure is why orchestrator ended codex: its thread did not open, or a turn did not stop.
+	// failure is why orchestrator ended codex: its thread did not open, a turn did not stop, or an edit did not end.
 	failure error
 	// ready is set once the thread is open, which onReady waits for.
 	ready   bool
 	onReady []func()
 	access  thread.Access
-	// untold are the texts that go before the next message, since the prompt of the conversation may lack them.
-	untold []string
+	// notes are the texts that the prompt of the conversation may lack, and untold the ones that go before the next
+	// message, since this run has not told the model of them.
+	notes, untold []string
 	// thread is codex's id of the conversation, and model the one it runs on. effort goes with each turn, "" until the
 	// handshake has picked one.
 	thread, model, effort string
@@ -52,6 +53,8 @@ type connection struct {
 	asks agent.Asks[*ask]
 	// waiting are the messages that codex has not taken in: the reasons of denials, then the host's, each oldest first.
 	waiting []*message
+	// openedWith are the reasons that went to codex with a message of the host's, by the id of that.
+	openedWith map[string][]*message
 	// sending is set while codex has not answered whether it has a message, so that messages stay in order.
 	sending bool
 	// latest is the id of the latest turn of this run.
@@ -64,12 +67,16 @@ type connection struct {
 	// plans counts the plans the chat has shown.
 	plans int
 
-	// spent is what codex has counted for the conversation so far, which is not known until counted is set. held is the
-	// first count while it was not known: it may be all of a fork's source, so it waits for the next count or the end of the
-	// turn.
+	// spent is what codex has counted for the conversation so far, which is not known until counted is set, and totals what
+	// it had at the end of each turn. held is the first count while spent was not known: it may be all of an earlier run's
+	// or of a fork's source, so it waits for the next count or the end of the turn.
 	spent   breakdown
 	counted bool
+	totals  map[string]breakdown
 	held    *chat.Event
+
+	// reverting finds out what became of the revert that codex has not confirmed, nil for none.
+	reverting func()
 }
 
 func (c *connection) logf(format string, args ...any) {
@@ -82,9 +89,17 @@ func (c *connection) Wait() error {
 	byItself := c.failure == nil && c.ctx.Err() == nil
 	if c.ready {
 		c.leave(byItself)
+		if c.reverting != nil {
+			c.reverting()
+		}
 		c.host.Ended()
 	}
 	c.rpc.End()
+	if !c.ready {
+		for _, f := range c.onReady {
+			f()
+		}
+	}
 	err := c.process.Wait()
 	c.stop()
 	switch {
@@ -138,6 +153,15 @@ func (c *connection) fail(err error) {
 		c.failure = err
 	}
 	c.stop()
+}
+
+// whenReady runs f once the thread is open, or codex has ended.
+func (c *connection) whenReady(f func()) {
+	if c.ready || c.rpc.Ended() {
+		f()
+		return
+	}
+	c.onReady = append(c.onReady, f)
 }
 
 func (c *connection) Answered() bool { return c.answered.Load() }
@@ -233,8 +257,6 @@ func (c *connection) SetOptions(_ context.Context, settings map[string]any) erro
 func (c *connection) RewindFiles(context.Context, string, bool) (agent.FileChanges, error) {
 	return agent.FileChanges{}, errNoFileRewind
 }
-
-func (c *connection) RewindConversation(agent.Rewind, func(string, error)) error { return errNoRewind }
 
 // waits reports whether codex has not taken in the message id.
 func (c *connection) waits(id string) bool {
