@@ -183,11 +183,11 @@ func (c *connection) openThread(done func(error)) {
 	if c.access != thread.Full {
 		sandbox = []string{prompts.CodexSandbox()}
 	}
+	params.Prompt = strings.TrimPrefix(strings.Join(append([]string{params.Prompt}, sandbox...), "\n\n"), "\n\n")
 	method := "thread/start"
-	if launch.Resume == "" {
-		params.Prompt = strings.TrimPrefix(strings.Join(append([]string{params.Prompt}, sandbox...), "\n\n"), "\n\n")
-	} else {
-		// The conversation keeps the prompt it began with, which may be one of a Full thread or of the thread it forks.
+	if launch.Resume != "" {
+		// The conversation keeps the prompt it began with, which may be one of a Full thread or of the thread it forks. Only
+		// its new subagents get this one.
 		method = "thread/resume"
 		params.Thread, params.ExcludeTurns = launch.Resume, true
 		c.notes = sandbox

@@ -29,9 +29,12 @@ func (c *connection) config() map[string]any {
 		// A goal starts a turn by itself when its thread resumes.
 		"features.goals": false,
 		// The connectors of the owner's account would reach their other services.
-		"features.apps": false,
-		// The chat does not show codex's subagents yet.
-		"agents.enabled": false,
+		"features.apps":  false,
+		"agents.enabled": true,
+		// One set of the tools for subagents at every model, whose limit counts the thread's own agent too.
+		"features.multi_agent_v2": map[string]any{"enabled": true, "max_concurrent_threads_per_session": maxSubagents + 1},
+		// The mail of a subagent would start a turn of codex's own after the thread's work has ended.
+		"features.wake_on_agent_messages": false,
 		// Without it codex asks its questions only in its plan mode.
 		"features.default_mode_request_user_input": true,
 		// Input for a command that runs outside the sandbox does what a command of its own would.

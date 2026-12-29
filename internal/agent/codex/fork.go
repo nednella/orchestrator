@@ -11,7 +11,6 @@ import (
 
 	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/agent/rpc"
-	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/prompts"
 )
 
@@ -137,6 +136,10 @@ func findTurn(call caller, thread string, r agent.Rewind, found func(turn, befor
 				return
 			}
 			for _, h := range page.Data {
+				// Codex adds the end of a subagent to the turn that started it, also after later messages.
+				if h.Item.Type == activityItem {
+					continue
+				}
 				switch id := h.Item.ClientID; {
 				case turn != "" && h.Turn != turn:
 					found(turn, h.Turn, nil)
@@ -173,9 +176,8 @@ func (c *connection) revert(r agent.Rewind, turn, before string, done func(error
 			return
 		}
 		// Codex ends its commands before it looks at the turn, so also when it then refuses.
-		for _, call := range c.calls {
-			c.host.Event(chat.Event{Kind: chat.KindTaskEnd, ID: call.id, Parent: call.id, Error: true, Stop: chat.TaskStopped})
-		}
+		c.forgetSubagents()
+		c.dropCommands(nil)
 		c.calls = nil
 		var refused *rpc.Error
 		if errors.As(err, &refused) && refused.Code != codeRefused {

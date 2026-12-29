@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/agent/codex/codextest"
@@ -268,7 +269,7 @@ func TestAnAskThatCannotBeShownIsRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			r := start(t, agent.Launch{Access: thread.Full}, script(begins(1), itemStarts(1, newFile), tt.ask, fmt.Sprintf(`{"dir":"out","msg":{"id":0,%s}}`, tt.want), ends(1, "completed")))
+			r := start(t, agent.Launch{Access: thread.Full}, script(begins(1), itemStarts(1, newFile), tt.ask, fmt.Sprintf(`{"dir":"out","msg":{"id":0,%s}}`, tt.want), ends(1, "completed")), with(Provider{nameLimit: 10 * time.Millisecond}))
 			r.send("go")
 			lines, _ := r.untilKind(chat.KindTurnEnd)
 			if slices.Contains(lines, "approval") {

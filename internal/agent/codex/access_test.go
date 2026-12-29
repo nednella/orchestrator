@@ -104,7 +104,7 @@ func TestTheModelKnowsTheSandboxOnceItIsIn(t *testing.T) {
 		"no prompt": {agent.Launch{Access: thread.Supervised}, nil, sandbox, 0},
 		"Full":      {agent.Launch{Access: thread.Full, Prompt: "Be brief."}, nil, "Be brief.", 0},
 		// The conversation may have begun with Full access, and then has no such text.
-		"after a sleep":         {agent.Launch{Access: thread.Supervised, Resume: codextest.Thread}, []string{"plan"}, nil, 1},
+		"after a sleep":         {agent.Launch{Access: thread.Supervised, Resume: codextest.Thread}, []string{"plan"}, sandbox, 1},
 		"after a sleep in Full": {agent.Launch{Access: thread.Full, Resume: codextest.Thread}, nil, nil, 0},
 	} {
 		t.Run(name, func(t *testing.T) {

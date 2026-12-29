@@ -167,6 +167,9 @@ func lineOf(e chat.Event) string {
 	if e.Stop != "" {
 		words = append(words, e.Stop)
 	}
+	if e.Agent != "" {
+		words[0] = e.Agent + "> " + words[0]
+	}
 	return strings.Join(words, " ")
 }
 
@@ -262,8 +265,8 @@ func (r *run) messages() []string {
 	return texts
 }
 
-// endsIdle wants the host to have nothing left to do.
-func (r *run) endsIdle() {
+// idle reports whether the host has nothing left to do.
+func (r *run) idle() bool {
 	r.t.Helper()
 	idle, err := host.Hold(r.ctx(), r.socket)
 	if err != nil {
@@ -272,7 +275,12 @@ func (r *run) endsIdle() {
 	if err := host.Release(r.ctx(), r.socket); err != nil {
 		r.t.Fatal(err)
 	}
-	if !idle {
+	return idle
+}
+
+func (r *run) endsIdle() {
+	r.t.Helper()
+	if !r.idle() {
 		r.t.Error("the host is still busy")
 	}
 }
