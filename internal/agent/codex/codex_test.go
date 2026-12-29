@@ -487,6 +487,36 @@ func TestAFailedStartEndsTheRunWithItsReason(t *testing.T) {
 	}
 }
 
+func TestACodexThatEndsAtItsStartSaysWhy(t *testing.T) {
+	t.Parallel()
+	const waits = `while [ ! -e "$FAKE_CODEX_GATE" ]; do sleep 0.01; done; `
+	const greets = `read a; echo '{"id":1,"result":{"userAgent":"orchestrator/0.180.0"}}'; read b; read c; read d; `
+	const before = "Codex ended before its session started"
+	long := strings.Repeat("é", saidMost)
+	for name, tt := range map[string]struct{ script, want string }{
+		"nothing on stderr":     {"exit 1", before},
+		"no failure":            {"exit 0", before},
+		"its first line":        {"echo 'unexpected argument' >&2; echo 'For more, try --help' >&2; exit 2", before + ": unexpected argument"},
+		"its error":             {"echo 'WARNING: no aliases' >&2; echo 'Error: no home' >&2; echo 'Caused by: x' >&2; exit 1", before + ": no home"},
+		"a long line":           {"echo 'Error: " + long + "é' >&2; exit 1", before + ": " + long + "…"},
+		"the token":             {"echo 'Error: token " + secret + " is bad' >&2; exit 1", before + ": token … is bad"},
+		"once it was greeted":   {greets + "echo 'Error: no disk' >&2; exit 1", before + ": no disk"},
+		"with its thread open":  {greets + `echo '{"id":3,"result":{"thread":{"id":"t"},"model":"m"}}'; echo 'Error: no disk' >&2; exit 1`, before + ": no disk"},
+		"with its account read": {greets + `echo '{"id":2,"result":{}}'; echo 'Error: no disk' >&2; exit 1`, before + ": no disk"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			launch, _ := withServer(t, agent.Launch{Effort: "low"})
+			r := start(t, launch, nil, func(c *host.Config) { c.Argv = []string{"/bin/sh", "-c", waits + tt.script} })
+			r.send("hi")
+			r.open()
+			lines, _ := r.untilKind(chat.KindExit)
+			same(t, "events", lines, []string{"user hi", "unsent hi failed", "exit " + tt.want + " failed"})
+			r.hides()
+		})
+	}
+}
+
 func TestAMissingCodexIsNamed(t *testing.T) {
 	t.Parallel()
 	_, err := Provider{}.Connect(t.Context(), agent.Start{Dir: t.TempDir(), Argv: []string{"codex-that-is-not-there"}, Echo: &syncBuffer{}}, nil)

@@ -225,7 +225,7 @@ func (c *connection) openThread(done func(error)) {
 
 // begin ends the handshake: the thread takes messages.
 func (c *connection) begin() {
-	if c.failure != nil {
+	if c.failure != nil || c.rpc.Ended() {
 		return
 	}
 	c.ready, c.saved = true, c.start.Launch.Resume != ""

@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,9 @@ import (
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/thread"
 )
+
+// saidMost is how much of a line of codex's stderr an error quotes, in characters.
+const saidMost = 300
 
 // connection is one run of `codex app-server`, with one thread of codex's. The goroutine that runs Wait does all its
 // work, which reaches it through rpc, so it alone uses the fields below rpc and calls the Host.
@@ -108,8 +112,7 @@ func (c *connection) Wait() error {
 	case !byItself:
 		return err
 	case !c.ready:
-		said, _, _ := strings.Cut(strings.TrimSpace(c.process.Stderr()), "\n")
-		return errors.New(strings.TrimSuffix("Codex ended before its session started: "+said, ": "))
+		return endedBefore("its session started", c.process.Stderr())
 	case err != nil:
 		return fmt.Errorf("Codex ended by itself: %w", err)
 	}
@@ -153,9 +156,24 @@ func (c *connection) leave(byItself bool) {
 	c.host.Dropped(ids)
 }
 
-// fail ends codex for the reason err.
+// endedBefore is the error of a codex that ended by itself before what it was started for. It gives the error codex wrote
+// on stderr, which may come after warnings, or else its first line.
+func endedBefore(what, stderr string) error {
+	said := ""
+	for line := range strings.Lines(stderr) {
+		line = strings.TrimSpace(line)
+		if reason, ok := strings.CutPrefix(line, "Error: "); ok {
+			said = reason
+			break
+		}
+		said = cmp.Or(said, line)
+	}
+	return errors.New(strings.TrimSuffix("Codex ended before "+what+": "+cut(said, saidMost), ": "))
+}
+
+// fail ends codex for the reason err. One that has ended by itself fails every request that waits, which is no reason.
 func (c *connection) fail(err error) {
-	if c.failure == nil {
+	if c.failure == nil && !c.rpc.Ended() {
 		c.failure = err
 	}
 	c.stop()
