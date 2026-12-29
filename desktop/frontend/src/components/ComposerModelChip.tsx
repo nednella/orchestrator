@@ -5,6 +5,7 @@ import { ACCESS_NAME, showsAccessIcon } from '../access'
 import { api } from '../api'
 import { agentNamed, agentOf, effortName, modelAlias, modelName, supportsFast } from '../model'
 import type { Access, ModelChoice, ThreadAgent } from '../types'
+import { providerInk } from '../usage'
 import { AccessIcon } from './AccessIcon'
 import { ComposerMenuChip } from './ComposerMenuChip'
 import { ModelPicker } from './ModelPicker'
@@ -77,7 +78,7 @@ export function ComposerModelChip({ agent, model, effort, fast, access, modelOff
         <>
           {modelText && <span className="min-w-0 truncate">{modelText}</span>}
           {effortText && <span className="composer-chip-detail flex-none">{effortText}</span>}
-          {fastOn && <Zap size={13} fill="currentColor" aria-label="Fast mode on" role="img" style={{ color: 'var(--agent-claude)' }} />}
+          {fastOn && <Zap size={13} fill="currentColor" aria-label="Fast mode on" role="img" style={{ color: providerInk(provider) }} />}
         </>
       ) : (
         <span>Default</span>

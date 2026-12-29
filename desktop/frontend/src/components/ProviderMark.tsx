@@ -1,6 +1,6 @@
-import { Asterisk } from 'lucide-react'
+import { Asterisk, Bot } from 'lucide-react'
 import type { ReactElement } from 'react'
-import { providerColor } from '../usage'
+import { providerColor, providerInk } from '../usage'
 import { AntigravityMark } from './AntigravityMark'
 import { ClaudeMark } from './ClaudeMark'
 
@@ -10,7 +10,7 @@ type ProviderMarkProps = { provider: string; size?: number; outline?: boolean }
 const MARKS: Record<string, { mark(size: number): ReactElement; outline(size: number): ReactElement }> = {
   claude: {
     mark: (size) => <ClaudeMark size={size} />,
-    outline: (size) => <Asterisk size={size} aria-hidden="true" style={{ color: 'var(--agent-claude)' }} />,
+    outline: (size) => <Asterisk size={size} aria-hidden="true" style={{ color: providerInk('claude') }} />,
   },
   agy: {
     mark: (size) => <AntigravityMark size={size} />,
@@ -18,9 +18,9 @@ const MARKS: Record<string, { mark(size: number): ReactElement; outline(size: nu
   },
 }
 
-// ProviderMark is an agent's icon, and a dot for an agent with no mark here.
+// ProviderMark is an agent's icon, and a robot in the agent's colour for one with no mark here.
 export function ProviderMark({ provider, size = 20, outline = false }: ProviderMarkProps) {
   const marks = MARKS[provider]
   if (marks) return outline ? marks.outline(size) : marks.mark(size)
-  return <span className="inline-block flex-none rounded-full" style={{ width: size * 0.6, height: size * 0.6, margin: size * 0.2, backgroundColor: providerColor(provider) }} aria-hidden="true" />
+  return <Bot size={size} className="flex-none" aria-hidden="true" style={{ color: outline ? providerInk(provider) : providerColor(provider) }} />
 }
