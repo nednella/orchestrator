@@ -226,7 +226,7 @@ func TestPendingApprovalIsReported(t *testing.T) {
 		t.Fatalf("ChatPending = %+v, want one", pending)
 	}
 	p := pending[0]
-	if want := (chat.Pending{ID: id, Request: "ask-1", Tool: "Bash", Summary: "touch made.txt", Kind: "tool", Input: json.RawMessage(`{"command":"touch made.txt"}`)}); !samePending(p, want) {
+	if want := (chat.Pending{ID: id, Request: "ask-1", Tool: "Bash", Summary: "touch made.txt", Kind: "tool", Input: json.RawMessage(`{"command":"touch made.txt"}`), Notes: []string{}}); !samePending(p, want) {
 		t.Errorf("pending = %+v, want %+v", p, want)
 	}
 	if u, ok := h.Rec.Last("chat:pending").(chat.PendingUpdate); !ok || u.ID != id || u.Pending == nil || !samePending(*u.Pending, p) {

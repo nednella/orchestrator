@@ -110,5 +110,11 @@ export function questionAnswer(input: unknown, picks: Record<string, string[] | 
 // as the chat service passes it on; desktop/chat/chat_test.go checks that sentence, so change both together.
 export const answeredLate = (message: string) => /^No approval .* is waiting$/.test(message)
 
+// showsInput reports whether a card can show what the approval lets run: Go leaves an input out that is too large to send.
+export const showsInput = (p: Pending): boolean => !p.inputTooLarge && p.input !== null && p.input !== undefined
+
+// answersInRow reports whether a thread's row, which shows one line of the call, tells enough to allow it there.
+export const answersInRow = (p: Pending): boolean => p.kind === 'tool' && showsInput(p) && p.notes.length === 0 && p.reason === ''
+
 // approvalLine is what a thread's card says a tool approval would allow, from the approval itself.
 export const approvalLine = (p: Pending): string => (p.summary ? `${p.tool}: ${p.summary}` : p.tool)

@@ -481,7 +481,7 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
       if (step && ask && step.tool === 'Bash') {
         append(id, { kind: 'tool_use', id: tool, tool: step.tool, input: step.input, agent: r.call })
         append(id, { kind: 'approval', id: `req-${tool}`, parent: tool, tool: step.tool, input: step.input, agent: r.call })
-        setPending(id, { id, request: `req-${tool}`, tool: step.tool, summary: (step.input as { command: string }).command, kind: 'tool', input: step.input, inputTooLarge: false })
+        setPending(id, { id, request: `req-${tool}`, tool: step.tool, summary: (step.input as { command: string }).command, kind: 'tool', input: step.input, inputTooLarge: false, notes: [], reason: '' })
         waiting = true
         const run = background.get(id)
         if (run)
@@ -574,7 +574,7 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
       { kind: 'approval', id: 'req-1', parent: 'toolu_3', tool: 'Bash', input: { command: 'npm install', description: 'Install the missing packages' }, at: ago(4) },
     ]
     turns.forEach((e) => append(id, e))
-    setPending(id, { id, request: 'req-1', tool: 'Bash', summary: 'npm install', kind: 'tool', input: { command: 'npm install', description: 'Install the missing packages' }, inputTooLarge: false })
+    setPending(id, { id, request: 'req-1', tool: 'Bash', summary: 'npm install', kind: 'tool', input: { command: 'npm install', description: 'Install the missing packages' }, inputTooLarge: false, notes: [], reason: '' })
   }
 
   // answer logs the answer and the tool's result, with input when it allows with the user's own, then replies.
@@ -618,7 +618,7 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
     ]
     turn.forEach((e) => append(id, e))
     const summary = kind === 'question' ? askedQuestions[0].question : 'Split checkout into three steps'
-    setPending(id, { id, request: 'req-ask', tool, summary, kind, input, inputTooLarge: false })
+    setPending(id, { id, request: 'req-ask', tool, summary, kind, input, inputTooLarge: false, notes: [], reason: '' })
   }
 
   // delegations fills a chat's log with a turn that delegates a task to each child, and one call that fails, then, for

@@ -8,7 +8,7 @@ const idle = { turnOpen: false, pending: null, queued: [] }
 test('Edit from here waits for the turn and the queue, and is off when Claude cannot rewind', () => {
   assert.equal(editBlocked('u1', '', 'Claude', idle), '')
   assert.equal(editBlocked('u1', '', 'Claude', { ...idle, turnOpen: true }), 'Edit from here when the turn ends')
-  assert.equal(editBlocked('u1', '', 'Claude', { ...idle, pending: { id: 't', request: 'a1', tool: 'Bash', summary: '', kind: 'tool', input: null, inputTooLarge: false } }), 'Edit from here when the turn ends')
+  assert.equal(editBlocked('u1', '', 'Claude', { ...idle, pending: { id: 't', request: 'a1', tool: 'Bash', summary: '', kind: 'tool', input: null, inputTooLarge: false, notes: [], reason: '' } }), 'Edit from here when the turn ends')
   assert.equal(editBlocked('u1', '', 'Claude', { ...idle, queued: [{ id: 'q1', text: 'Next', files: [] }] }), 'Edit from here once the queued messages are sent')
   assert.equal(editBlocked('', '', 'Claude', idle), "Claude's conversation does not hold this message as sent")
   assert.equal(editBlocked('', '', 'Other', idle), "Other's conversation does not hold this message as sent")

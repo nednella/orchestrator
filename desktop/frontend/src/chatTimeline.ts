@@ -55,7 +55,7 @@ export type TimelineItem =
   | { kind: 'startFailed'; key: string; text: string; cancelled: boolean }
   // setup is the project's set-up command of a new worktree: running quietly, or failed with its terminal to open.
   | { kind: 'setup'; key: string; text: string; failed: boolean; shell: string }
-  | { kind: 'approval'; key: string; at: number; request: string; tool: string; input: unknown; expired: boolean }
+  | { kind: 'approval'; key: string; at: number; request: string; tool: string; input: unknown; notes: string[]; reason: string; expired: boolean }
   | ({ kind: 'question' } & Ask)
   | ({ kind: 'plan' } & Ask)
   | { kind: 'notice'; key: string; at: number; text: string; error: boolean }
@@ -105,6 +105,7 @@ type Turn = { key: string; startedAt: number; steppedAt: number; parts: Part[]; 
 
 // One empty list for every message without images keeps a memoised row from rendering again.
 const noFiles: string[] = []
+const noNotes: string[] = []
 
 // turnError is why Claude says a turn failed, without the diagnostic lines it adds for its own use; '' when none.
 const turnError = (errors = '') => errors.split('\n').filter((line) => !line.startsWith('[ede_diagnostic]')).join('\n').trim()
@@ -324,7 +325,7 @@ export function loggedTimeline(events: ChatEvent[], agent: Pick<ThreadAgent, 'pr
     let agent = asker
     while (!agents.has(agent) && agentOfCall.has(agent)) agent = agentOfCall.get(agent) ?? ''
     const a: Approval = { request: e.id ?? '', tool: e.tool ?? '', call: calls.get(e.parent ?? ''), answered: false, agent }
-    a.item = { kind: 'approval', key: `approval-${a.request}`, at: e.at, request: a.request, tool: a.tool, input: e.input, expired: false }
+    a.item = approvalItem(e)
     approvals.set(a.request, a)
     asked.push(a)
   }
@@ -460,7 +461,7 @@ export function loggedTimeline(events: ChatEvent[], agent: Pick<ThreadAgent, 'pr
         if (a.ask) a.ask.request = a.request
         else {
           if (a.call) requested.add(a.call)
-          a.item = { kind: 'approval', key: `approval-${a.request}`, at: e.at, request: a.request, tool: a.tool, input: e.input, expired: false }
+          a.item = approvalItem(e)
           t.parts.push(a.item)
         }
         approvals.set(a.request, a)
@@ -730,6 +731,8 @@ function replyItem(r: Reply, streamed: string, ended?: TurnEnd): TimelineItem {
   return { kind: 'reply', key: r.key, at: r.at, id: r.id, uuid: r.uuid, text: [...r.blocks, ...(streamed ? [streamed] : [])].join('\n\n'), streaming: streamed !== '', ...(ended ? { ended } : {}), ...(r.apiError ? { apiError: r.apiError } : {}) }
 }
 
+const approvalItem = (e: ChatEvent): ApprovalItem => ({ kind: 'approval', key: `approval-${e.id ?? ''}`, at: e.at, request: e.id ?? '', tool: e.tool ?? '', input: e.input, notes: e.notes ?? noNotes, reason: e.text ?? '', expired: false })
+
 // pendingOf describes the approval a thread waits on, as the chat service does.
 function pendingOf(thread: string, a: Approval): Pending {
   const raw = a.ask?.input ?? a.item?.input ?? null
@@ -739,7 +742,7 @@ function pendingOf(thread: string, a: Approval): Pending {
   if (kind === 'question') summary = input.questions?.[0]?.question ?? ''
   else if (kind === 'plan') summary = firstLine(input.plan ?? '')
   else summary = firstLine([input.command, input.file_path, input.path, input.pattern, input.url].find((s) => typeof s === 'string' && s !== '') ?? '')
-  return { id: thread, request: a.request, tool: a.tool, summary, kind, input: raw, inputTooLarge: false }
+  return { id: thread, request: a.request, tool: a.tool, summary, kind, input: raw, inputTooLarge: false, notes: a.item?.notes ?? noNotes, reason: a.item?.reason ?? '' }
 }
 
 // sameSteps is whether two builds of the timeline hold the same steps: it is built anew on every streamed delta, so its
