@@ -24,8 +24,12 @@ func TestEachAgentStatesItsModels(t *testing.T) {
 	t.Parallel()
 	h := withOther(t)
 	list := h.Agents()
-	if len(list) != 3 || list[0].Provider != "claude" || list[0].Label != "Claude" || !list[0].Capabilities.FastMode || list[1].Provider != "agy" || list[2].Provider != "other" {
-		t.Fatalf("agents = %+v, want claude, agy and then other", list)
+	var names []string
+	for _, a := range list {
+		names = append(names, a.Provider)
+	}
+	if !slices.Equal(names, []string{"claude", "agy", "codex", "other"}) || list[0].Label != "Claude" || !list[0].Capabilities.FastMode {
+		t.Fatalf("agents = %+v, want claude, agy, codex and then other", list)
 	}
 	ids := func(provider string) (ids []string) {
 		models, err := h.Models(provider)
@@ -46,6 +50,9 @@ func TestEachAgentStatesItsModels(t *testing.T) {
 	}
 	if neons := ids("agy"); !slices.Equal(neons, []string{"agy/gemini-4-neon", "agy/claude-opus-5-5"}) {
 		t.Errorf("agy's models = %q", neons)
+	}
+	if lunas := ids("codex"); !slices.Equal(lunas, []string{"codex/gpt-6-luna", "codex/gpt-5.6-luna"}) {
+		t.Errorf("codex's models = %q", lunas)
 	}
 }
 

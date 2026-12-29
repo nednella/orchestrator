@@ -165,6 +165,10 @@ func (s *Threads) Models(ctx context.Context, provider string) ([]agent.Model, e
 	models, err := p.Models(ctx)
 	if err != nil {
 		log.Printf("orchestrator: the models of %s: %v", p.Label(), err)
+		var notReady *agent.NotReady
+		if errors.As(err, &notReady) {
+			return nil, notReady
+		}
 		return nil, fmt.Errorf("%s did not give its models", p.Label())
 	}
 	models = append([]agent.Model{}, models...)

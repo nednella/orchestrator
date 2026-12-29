@@ -8,7 +8,7 @@ import (
 
 const (
 	threadField = `{"type":"string","description":"The thread's id."}`
-	modelField  = `{"type":"string","description":"The model's id: opus, or for a model of another agent the agent's name first, as agy/gemini-4-neon. Give ? to start nothing and get an error that lists every id. Default: the owner's default model, not yours."}`
+	modelField  = `{"type":"string","description":"The model's id: opus, or for a model of another agent the agent's name first, as agy/gemini-4-neon or codex/gpt-6-luna. Give ? to start nothing and get an error that lists every id. Default: the owner's default model, not yours."}`
 	effortField = `{"type":"string","description":"The model's level of effort, as low or high. Each model has its own levels, and a wrong one gives an error that lists them. Default: the owner's setting, else the model's own."}`
 	noExtra     = `"additionalProperties":false`
 )
