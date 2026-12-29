@@ -43,7 +43,7 @@ func TestNewThreadStartsWithoutWaitingForTheNetwork(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
 	origin := repoFixture(t, h)
-	slowOrigin(t, h, origin, 3*time.Second)
+	release := heldOrigin(t, h, origin)
 	old := gitIn(t, h.Dir, "rev-parse", "origin/main")
 	// Another clone pushes a newer commit, which only a fetch brings in.
 	clone := filepath.Join(t.TempDir(), "clone")
@@ -69,13 +69,10 @@ func TestNewThreadStartsWithoutWaitingForTheNetwork(t *testing.T) {
 	if !listedStarting(h, s.ID) {
 		t.Errorf("the threads event does not list %s as starting: %+v", s.ID, h.Rec.LastThreads())
 	}
-	eventually(t, "the thread to start", func() bool {
+	eventually(t, "the thread to start while origin does not answer", func() bool {
 		row, _ := h.Thread(s.ID)
 		return row.Start == ""
 	})
-	if took := time.Since(began); took > 2500*time.Millisecond {
-		t.Errorf("the thread took %v to start, which the 3 s fetch holds up", took)
-	}
 	row, _ := h.Thread(s.ID)
 	if row.Worktree == "" || !exists(row.Worktree) || row.FirstMessage != "" || row.State == "waiting" || row.Branch != tempBranchOf(s.ID) {
 		t.Errorf("the started row = %+v", row)
@@ -88,6 +85,7 @@ func TestNewThreadStartsWithoutWaitingForTheNetwork(t *testing.T) {
 	if n := mentions(userLines(t, h, s.ID), "make it faster"); n != 1 {
 		t.Errorf("the first message reached the agent %d times, want once", n)
 	}
+	release()
 	eventually(t, "the fetch after the start", func() bool { return gitIn(t, h.Dir, "rev-parse", "origin/main") != old })
 }
 
