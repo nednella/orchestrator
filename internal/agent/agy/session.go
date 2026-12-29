@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/mcp"
@@ -103,12 +102,10 @@ type systemPrompt struct {
 
 // initialize begins the handshake: agy's version, then its session, then the session's options.
 func (c *connection) initialize() {
-	time.AfterFunc(c.limits.handshake, func() {
-		c.work.push(func() {
-			if !c.ready {
-				c.fail(errors.New("Antigravity did not start its session in time"))
-			}
-		})
+	c.rpc.After(c.limits.handshake, func() {
+		if !c.ready {
+			c.fail(errors.New("Antigravity did not start its session in time"))
+		}
 	})
 	c.call("initialize", map[string]any{
 		"protocolVersion": 1,

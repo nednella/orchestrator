@@ -47,12 +47,12 @@ func (c *connection) permission(id, params json.RawMessage) {
 	}
 	if err := json.Unmarshal(params, &p); err != nil {
 		c.logf("agy sent an approval that cannot be read: %v", err)
-		c.reply(id, cancelledOutcome)
+		c.rpc.Reply(id, cancelledOutcome)
 		return
 	}
 	call := c.seen(p.Call)
 	if c.interrupted || call == nil {
-		c.reply(id, cancelledOutcome)
+		c.rpc.Reply(id, cancelledOutcome)
 		return
 	}
 	c.worked = true
@@ -138,8 +138,8 @@ func (c *connection) refuse(a *ask, reason string) {
 func (c *connection) choose(a *ask, option string) {
 	if option == "" {
 		c.logf("agy does not offer that answer to %s, so the call is cancelled", a.call.name)
-		c.reply(a.request, cancelledOutcome)
+		c.rpc.Reply(a.request, cancelledOutcome)
 		return
 	}
-	c.reply(a.request, map[string]any{"outcome": map[string]string{"outcome": "selected", "optionId": option}})
+	c.rpc.Reply(a.request, map[string]any{"outcome": map[string]string{"outcome": "selected", "optionId": option}})
 }

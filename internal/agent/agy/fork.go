@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/rpc"
 )
 
 // jetBrainsMeta names the message a fork ends at. It is a key agy has for JetBrains's editors, which the protocol does
@@ -59,9 +60,9 @@ func (c *connection) fork(from, at string, done func(session, error)) {
 	params.Meta.JetBrains = &jetBrainsMeta{}
 	params.Meta.JetBrains.Air.Fork.Message = step
 	c.open("session/fork", params, func(copied session, err error) {
-		var refused *rpcError
+		var refused *rpc.Error
 		switch {
-		case errors.As(err, &refused) && refused.Code == codeNoMethod, err == nil && copied.id == from:
+		case errors.As(err, &refused) && refused.Code == rpc.NoMethod, err == nil && copied.id == from:
 			err = errNoFork
 		case errors.As(err, &refused) && refused.Code == codeBadParams:
 			c.logf("agy did not fork at %s: %v", step, err)
@@ -151,7 +152,7 @@ func (c *connection) rewind(r agent.Rewind, done func(conversation string, err e
 // moveTo leaves the session for s. What the old one runs in the background ends, since agy would
 // tell only the old one of it.
 func (c *connection) moveTo(s session) {
-	c.notify("session/cancel", map[string]any{"sessionId": c.session.id})
+	c.rpc.Notify("session/cancel", map[string]any{"sessionId": c.session.id})
 	c.stopTasks()
 	c.calls, c.wrote, c.split, c.session = nil, "", "", s
 }

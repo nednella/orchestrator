@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/rpc"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/mcp"
 	"github.com/nednella/orchestrator/internal/thread"
@@ -123,15 +124,13 @@ func (p Provider) Connect(ctx context.Context, s agent.Start, h agent.Host) (age
 	p.busyRetry = cmp.Or(p.busyRetry, 100*time.Millisecond)
 	c := &connection{
 		ctx: ctx, start: s, host: h, process: process, stop: stop, limits: p,
-		work: newQueue[func()](), out: newQueue[[]byte](), answered: new(atomic.Bool),
-		replies: map[int64]func(result, error){}, servers: servers, server: own, home: homeOf(s.Env), access: thread.StoredAccess(string(s.Launch.Access)),
+		answered: new(atomic.Bool), servers: servers, server: own, home: homeOf(s.Env), access: thread.StoredAccess(string(s.Launch.Access)),
 		finished: map[string]bool{}, children: map[string]string{},
 	}
 	if s.PlanOnly {
 		c.access = thread.Read
 	}
-	c.work.push(c.initialize)
-	go c.write(process.Stdin)
+	c.rpc = rpc.New(name, process.Stdin, c.receive, c.logf)
 	return c, nil
 }
 
