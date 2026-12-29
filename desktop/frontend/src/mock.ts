@@ -3,7 +3,7 @@ import { clickAt, newPage, normalizeUrl, pageRects, pageTitle, renderPage, typeT
 import type { PageModel } from './mockBrowser'
 import { mockChat } from './mockChat'
 import { branchFromTitle, freeBranch } from './branch'
-import { MOCK_AGENTS, RESTARTS_FOR_FULL } from './mockAgents'
+import { MOCK_AGENTS, NEW_AGENT, RESTARTS_FOR_FULL, UNPRICED } from './mockAgents'
 import { agentNamed, agentOf, effortsOf, optionsAfterModel, supportsFast } from './model'
 import { folderName } from './projectPath'
 import { PROJECT_COLORS, tileHue } from './projectTile'
@@ -132,6 +132,8 @@ export function createMock(params: URLSearchParams) {
     noModel: params.has('nomodel'),
     // agy=none is a Mac without Antigravity, agy=fails one whose Antigravity does not give its models.
     agy: params.get('agy'),
+    // newagent adds an agent the front end has no mark for.
+    newAgent: params.has('newagent'),
     // nogithub is a gh that is not signed in.
     noGithub: params.has('nogithub'),
     // notoken is an app with no GitHub token: 1Password's prompt was refused at the start, and the second Retry gets one.
@@ -151,6 +153,7 @@ export function createMock(params: URLSearchParams) {
     // setup=ok or setup=fail gives a new worktree a set-up command that runs for 3 seconds and ends with 0 or with 3.
     setup: params.get('setup'),
   }
+  const agents = flags.newAgent ? [...MOCK_AGENTS, NEW_AGENT] : MOCK_AGENTS
   const handlers = new Map<string, Set<Handler>>()
   // The reader of each open terminal's output, as GET /term/<id> has one.
   const termReaders = new Map<string, { onData: (bytes: Uint8Array) => void; onEnd: () => void }>()
@@ -350,14 +353,14 @@ export function createMock(params: URLSearchParams) {
 
   // runs is the agent of a thread that starts with the model.
   function runs(model: string): ThreadAgent {
-    const { provider, providerLabel, capabilities } = agentOf(MOCK_AGENTS, model) ?? MOCK_AGENTS[0]
+    const { provider, providerLabel, capabilities } = agentOf(agents, model) ?? agents[0]
     return { provider, providerLabel, capabilities }
   }
 
-  // forked is what a fork's row takes from its thread, the agent included; agy's tokens have no price.
+  // forked is what a fork's row takes from its thread, the agent included.
   function forked(from: Thread, at: string, tokens: number) {
     const { model, effort, provider, providerLabel, capabilities } = from
-    return { model, effort, provider, providerLabel, capabilities, action: '', forkOf: from.id, forkAt: at, worktree: '', ...(provider === 'agy' ? { cost: 0, unpriced: tokens } : {}) }
+    return { model, effort, provider, providerLabel, capabilities, action: '', forkOf: from.id, forkAt: at, worktree: '', ...(UNPRICED.includes(provider) ? { cost: 0, unpriced: tokens } : {}) }
   }
 
   function usageFor(createdAt: number) {
@@ -684,10 +687,10 @@ export function createMock(params: URLSearchParams) {
     const s = create(title, issue, 'idle', 0, Date.now(), current, access)
     if (where) Object.assign(s, where)
     s.action = action
-    // As for the real threads, a model of agy's with no level picked gets the one agy starts it at.
-    if (model) Object.assign(s, { model, ...runs(model), ...(runs(model).provider === 'agy' ? { cost: 0, unpriced: s.tokens } : {}), effort: agentOf(MOCK_AGENTS, model) === MOCK_AGENTS[0] ? s.effort : (effortsOf(agentOf(MOCK_AGENTS, model), model).at(-1)?.id ?? '') })
+    // As for the real threads, a model of another agent's with no level picked gets the one that agent starts it at.
+    if (model) Object.assign(s, { model, ...runs(model), ...(UNPRICED.includes(runs(model).provider) ? { cost: 0, unpriced: s.tokens } : {}), effort: agentOf(agents, model) === agents[0] ? s.effort : (effortsOf(agentOf(agents, model), model).at(-1)?.id ?? '') })
     if (effort) s.effort = effort
-    s.fast = fast && supportsFast(agentNamed(MOCK_AGENTS, s.provider), s.model)
+    s.fast = fast && supportsFast(agentNamed(agents, s.provider), s.model)
     // As the Go side does, the thread is listed at once, starting, and its agent and first message come after.
     s.start = 'starting'
     s.state = 'working'
@@ -1282,6 +1285,7 @@ export function createMock(params: URLSearchParams) {
       unsupported: { windows: [weekly], unsupported: true },
     }
     const all = [of('claude', 'Claude', claude[flags.limits ?? ''] ?? { windows: [session, weekly, fable] })]
+    if (flags.newAgent) all.push(of(NEW_AGENT.provider, NEW_AGENT.providerLabel, { windows: [session, weekly] }))
     if (flags.agy === 'none') return all
     const gemini = { group: 'Gemini models' }
     const others = { group: 'Other models' }
@@ -1527,7 +1531,7 @@ export function createMock(params: URLSearchParams) {
     SetEffort: async (id: string, effort: string) => {
       if (!effort) throw 'Pick an effort'
       const s = find(id)
-      const efforts = effortsOf(agentNamed(MOCK_AGENTS, s.provider), s.model).map((e) => e.id)
+      const efforts = effortsOf(agentNamed(agents, s.provider), s.model).map((e) => e.id)
       if (efforts.length === 0) throw `${s.model} has no levels of effort, so it does not take "${effort}"`
       if (!efforts.includes(effort)) throw `${s.model} takes an effort of ${efforts.join(', ')}, not "${effort}"`
       s.effort = effort
@@ -1548,7 +1552,7 @@ export function createMock(params: URLSearchParams) {
       if (changes) {
         servers.delete(id)
         Object.assign(s, to, { effort: '', fast: false })
-      } else Object.assign(s, optionsAfterModel(agentNamed(MOCK_AGENTS, s.provider), model, s.fast, s.effort))
+      } else Object.assign(s, optionsAfterModel(agentNamed(agents, s.provider), model, s.fast, s.effort))
       s.model = model
       if (live || changes) {
         chats.start(id, { model, fresh: changes })
@@ -1866,12 +1870,12 @@ export function createMock(params: URLSearchParams) {
     DefaultModel: async (model: string) => {
       if (flags.noModel) return { model, effort: '' }
       const picked = model || 'opus'
-      if (agentOf(MOCK_AGENTS, picked) !== MOCK_AGENTS[0]) return { model: picked, effort: '' }
+      if (agentOf(agents, picked) !== agents[0]) return { model: picked, effort: '' }
       return { model: picked, effort: picked === 'haiku' ? 'low' : 'high' }
     },
-    Agents: async () => (flags.agy === 'none' ? MOCK_AGENTS.slice(0, 1) : MOCK_AGENTS),
+    Agents: async () => agents.filter((a) => a.provider !== 'agy' || flags.agy !== 'none'),
     Models: async (provider: string) => {
-      const agent = agentNamed(MOCK_AGENTS, provider)
+      const agent = agentNamed(agents, provider)
       if (!agent) throw `no agent "${provider}"`
       if (provider === 'agy' && flags.agy === 'fails') throw `${agent.providerLabel} did not give its models`
       return agent.models

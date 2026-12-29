@@ -16,6 +16,9 @@ const agy = (id: string, name: string, levels: string[]) => ({ id: `agy/${id}`, 
 // The agents that start again for a change to or from Full access. The Go side keeps this capability to itself.
 export const RESTARTS_FOR_FULL = ['claude']
 
+// The agents whose tokens have no price.
+export const UNPRICED = ['agy']
+
 // The agents as the Go side gives them, for the mock and the tests.
 export const MOCK_AGENTS: Agent[] = [
   {
@@ -43,3 +46,14 @@ export const MOCK_AGENTS: Agent[] = [
     ],
   },
 ]
+
+// An agent the front end has no mark and no colour for, as each new one is at first.
+export const NEW_AGENT: Agent = {
+  provider: 'new',
+  providerLabel: 'New Agent',
+  capabilities: { rewindFiles: false, rewindConversation: true, fork: true, fastMode: true, signIn: false, readsUnasked: true },
+  models: [
+    { id: 'new/large', name: 'New Large', short: 'New Large', full: 'new/large', efforts: efforts.slice(0, 4), fast: true },
+    { id: 'new/small', name: 'New Small', short: 'New Small', full: 'new/small', efforts: efforts.slice(0, 3), fast: false },
+  ],
+}
