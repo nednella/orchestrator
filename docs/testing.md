@@ -55,7 +55,7 @@ sleep 2; K=$(sed -n 's/.*[?]k=\([0-9a-f]*\).*/\1/p' $S/app.log | head -1)
 curl -s -XPOST -H 'X-Orchestrator: 1' -H "X-Orchestrator-Token: $K" 127.0.0.1:18772/__call/projects.Service/Snapshot -d '[]'
 ```
 
-A thread's tools reach the same app as `orchestrate` requests on its control socket, each with the thread's token (see [The agent tools](#the-agent-tools)). A shell (`ShellNew`) runs `$SHELL -l`; set `SHELL=/bin/sh` and a throwaway `HOME` in tests so no profile of the owner runs. Stop it with `kill $APP` (SIGTERM) so it stops its browsers, and never by name. Use a port of your own, from 18000 to 18999.
+A thread's tools reach the same app as `orchestrate` requests on its control socket, each with the thread's token (see [The agent tools](#the-agent-tools)). A shell (`ShellNew`) runs `$SHELL -l`; set `SHELL=/bin/sh` and a throwaway `HOME` in tests so no profile of the owner runs. Set them also to run the app without an agent or with a stand-in: when a command is missing on its PATH, the app adds the login shell's folders, `/opt/homebrew/bin` and `~/.local/bin`, and finds the real one there. Stop it with `kill $APP` (SIGTERM) so it stops its browsers, and never by name. Use a port of your own, from 18000 to 18999.
 
 ## The agent tools
 
