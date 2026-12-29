@@ -21,7 +21,7 @@ export function ThreadCardLine({ icon, provider, iconColor, children }: ThreadCa
     <div className="flex min-w-0 items-start gap-2">
       <span className="flex h-5 flex-none items-center" style={{ color: iconColor ?? 'var(--text-dim)' }}>
         {Icon && <Icon size={14} aria-hidden="true" />}
-        {provider && <ProviderMark provider={provider} size={14} outline />}
+        {provider && <ProviderMark provider={provider} size={14} />}
       </span>
       <span className="min-w-0 break-words">{children}</span>
     </div>
