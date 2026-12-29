@@ -13,11 +13,17 @@ import (
 // call is the chat log's line of a model call.
 func call(t *testing.T, at time.Time, model string, input int64) string {
 	t.Helper()
+	return callOf(t, at, "", model, input)
+}
+
+// callOf is one of the subagent with the Agent call.
+func callOf(t *testing.T, at time.Time, agent, model string, input int64) string {
+	t.Helper()
 	tokens, err := json.Marshal(Tokens{Input: input, Unpriced: input})
 	if err != nil {
 		t.Fatal(err)
 	}
-	line, err := json.Marshal(chat.Event{Seq: 1, At: at.UnixMilli(), Kind: chat.KindUsage, Model: model, Input: tokens})
+	line, err := json.Marshal(chat.Event{Seq: 1, At: at.UnixMilli(), Kind: chat.KindUsage, Agent: agent, Model: model, Input: tokens})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +59,16 @@ func TestALogIsCountedOnce(t *testing.T) {
 	appendTo(t, log, call(t, t0.Add(4*time.Second), "agy/a", 5))
 	for _, c := range append(later, c) {
 		read(c, used("agy/a", 5))
+	}
+}
+
+func TestTheSubagentsOfALogCountApart(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "chat.jsonl")
+	appendTo(t, log, call(t, t0, "codex/a", 1), callOf(t, t0, "call-1", "codex/a", 10), callOf(t, t0, "call-2", "codex/a", 20), call(t, t0, "codex/a", 2))
+	parts, _, err := NewLogCursor(Mark{}).Read(log, "")
+	want := []Part{{Model: "codex/a", Tokens: Tokens{Input: 3, Unpriced: 3}}, {Model: "codex/a", Subagent: true, Tokens: Tokens{Input: 30, Unpriced: 30}}}
+	if err != nil || !reflect.DeepEqual(parts, want) {
+		t.Errorf("read %+v, %v; want %+v", parts, err, want)
 	}
 }
 
