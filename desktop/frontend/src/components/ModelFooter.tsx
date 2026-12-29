@@ -1,11 +1,11 @@
 import { Workflow, Zap } from 'lucide-react'
 import { effortPick, ultracodeEffort } from '../modelMenu'
-import type { Access } from '../types'
+import type { Access, ThreadAgent } from '../types'
 import { PermissionsMenu } from './PermissionsMenu'
 import { SegmentedControl } from './SegmentedControl'
 
 type ModelFooterProps = {
-  agentLabel: string
+  agent: ThreadAgent | undefined
   effort: string
   fast: boolean
   defaultEffort: string
@@ -24,7 +24,7 @@ const SPEEDS = [
   { value: 'fast', label: 'Fast', icon: <Zap size={12} aria-hidden="true" className="flex-none" /> },
 ]
 
-export function ModelFooter({ agentLabel, effort, fast, defaultEffort, access, accessOff, grants, hasFast, hasUltracode, onEffort, onFast, onAccess }: ModelFooterProps) {
+export function ModelFooter({ agent, effort, fast, defaultEffort, access, accessOff, grants, hasFast, hasUltracode, onEffort, onFast, onAccess }: ModelFooterProps) {
   const ultracode = effort === 'ultracode'
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-line bg-[var(--bg-segment)] px-3 py-2">
@@ -44,7 +44,7 @@ export function ModelFooter({ agentLabel, effort, fast, defaultEffort, access, a
           </button>
         </div>
       )}
-      <PermissionsMenu agentLabel={agentLabel} access={access} accessOff={accessOff} grants={grants} onAccess={onAccess} />
+      <PermissionsMenu agent={agent} access={access} accessOff={accessOff} grants={grants} onAccess={onAccess} />
     </div>
   )
 }

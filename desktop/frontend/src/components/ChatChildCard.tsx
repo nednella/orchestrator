@@ -70,7 +70,7 @@ export const ChatChildCard = memo(function ChatChildCard({ id, title, result, si
         {child && (
           <div className="flex min-w-0 items-center gap-x-3 pl-4 text-small text-dim">
             {facts.project !== parentProject && <span className="flex-none">{projectName}</span>}
-            {facts.access && <span title={accessHint(facts.access, child.providerLabel)}>{ACCESS_LABEL[facts.access]}</span>}
+            {facts.access && <span title={accessHint(facts.access, child)}>{ACCESS_LABEL[facts.access]}</span>}
             <span className="flex min-w-0 items-center gap-1">
               {child.worktree ? <GitBranch size={12} className="flex-none" aria-hidden /> : <Folder size={12} className="flex-none" aria-hidden />}
               <span className="mono min-w-0 truncate">{facts.where}</span>

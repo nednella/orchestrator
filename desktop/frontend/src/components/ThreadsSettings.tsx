@@ -18,10 +18,10 @@ const PLACES: SelectOption<Place>[] = [
 
 export function ThreadsSettings() {
   const { settings, setProjectsDir, setThreadPlace, setThreadAccess, report } = useOrchestrator('settings', 'setProjectsDir', 'setThreadPlace', 'setThreadAccess', 'report')
-  const agentLabel = useOrchestratorSelector((a) => a.agents[0]?.providerLabel ?? '')
+  const agent = useOrchestratorSelector((a) => a.agents[0])
   const place = placeFor(settings.threadPlace, false)
   const access = newThreadAccess(settings.threadAccess)
-  const accessOptions: SelectOption<Access>[] = ACCESSES.map((value) => ({ value, label: ACCESS_NAME[value], icon: <AccessIcon access={value} />, description: `${accessHint(value, agentLabel)}.` }))
+  const accessOptions: SelectOption<Access>[] = ACCESSES.map((value) => ({ value, label: ACCESS_NAME[value], icon: <AccessIcon access={value} />, description: `${accessHint(value, agent)}.` }))
   return (
     <SettingsPage>
       <SettingsSection title="New projects">

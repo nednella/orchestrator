@@ -5,7 +5,7 @@ import type { PR, Thread } from './types.ts'
 
 const thread = (over: Partial<Thread> = {}): Thread => ({
   id: 'shop/abcd2345', project: 'shop', n: 7, title: 'Flaky test', state: 'working', detail: '', lastEventAt: 0, workingSince: 0, createdAt: 0,
-  issue: 0, model: '', effort: '', fast: false, provider: 'claude', providerLabel: 'Claude', capabilities: { rewindFiles: true, rewindConversation: true, fork: true, fastMode: true, signIn: true }, branch: '', worktree: '', pr: null, git: null, prAttention: '', cleanup: '', cleanupReason: '',
+  issue: 0, model: '', effort: '', fast: false, provider: 'claude', providerLabel: 'Claude', capabilities: { rewindFiles: true, rewindConversation: true, fork: true, fastMode: true, signIn: true, readsUnasked: false }, branch: '', worktree: '', pr: null, git: null, prAttention: '', cleanup: '', cleanupReason: '',
   browser: false, evidence: 0, access: 'supervised', action: '', forkOf: '', forkAt: '', pin: '', parent: '', side: false, grant: '', tokens: 0, cost: 0, unpriced: 0, memory: 0, subagents: 0, start: '', startError: '', firstMessage: '', firstFiles: [], startQueue: [], setup: '', setupExit: 0, setupShell: '', setupProblem: '', ...over,
 })
 

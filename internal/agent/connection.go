@@ -33,6 +33,7 @@ type Capabilities struct {
 	Fork               bool `json:"fork"`               // Launch.ForkAt, which side chats need too
 	FastMode           bool `json:"fastMode"`           // Launch.Fast and Provider.FastSettings
 	SignIn             bool `json:"signIn"`             // the app signs the owner in and out of it, since a headless run cannot
+	ReadsUnasked       bool `json:"readsUnasked"`       // a supervised thread runs commands that only read without asking the owner
 	// WholeTurns says that a fork also keeps what the agent did after the message it forks at, up to the end of its turn
 	// or the next message of the user's.
 	WholeTurns bool `json:"-"`
