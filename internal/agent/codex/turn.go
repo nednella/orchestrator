@@ -366,6 +366,51 @@ func (c *connection) interrupt(t *turn) {
 
 // stopCommands ends the commands of the turn that is over, which codex leaves running, and then calls done.
 func (c *connection) stopCommands(done func()) {
+	c.rpc.After(c.limits.stopLimit, done)
+	if len(c.unnamed()) == 0 {
+		c.terminate(done)
+		return
+	}
+	c.call("thread/backgroundTerminals/list", map[string]string{"threadId": c.thread}, func(r json.RawMessage, err error) {
+		if c.rpc.Ended() {
+			return
+		}
+		var reply struct {
+			Running []struct {
+				Item    string `json:"itemId"`
+				Process string `json:"processId"`
+			} `json:"data"`
+		}
+		if err == nil {
+			err = json.Unmarshal(r, &reply)
+		}
+		if err != nil {
+			c.logf("codex did not tell which commands run: %v", err)
+			c.terminate(done)
+			return
+		}
+		for _, running := range reply.Running {
+			for _, call := range c.callsOf(running.Item) {
+				call.process = running.Process
+			}
+		}
+		for _, call := range c.unnamed() {
+			c.finish(call, whyStopped, true)
+		}
+		c.terminate(done)
+	})
+}
+
+// unnamed are the commands of the turn whose process codex has not named: it names none of a command that needed an
+// approval until that ends.
+func (c *connection) unnamed() []*call {
+	return slices.DeleteFunc(slices.Clone(c.calls), func(call *call) bool {
+		return call.command == "" || call.process != "" || call.background
+	})
+}
+
+// terminate ends the commands of the turn whose process it knows, and then calls done.
+func (c *connection) terminate(done func()) {
 	left := 1
 	stopped := func() {
 		if left--; left == 0 {
@@ -395,7 +440,6 @@ func (c *connection) stopCommands(done func()) {
 			stopped()
 		})
 	}
-	c.rpc.After(c.limits.stopLimit, done)
 	stopped()
 }
 

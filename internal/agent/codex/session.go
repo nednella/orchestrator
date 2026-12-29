@@ -43,7 +43,7 @@ func (c *connection) initialize() {
 	})
 	c.call("initialize", map[string]any{
 		"clientInfo": clientInfo,
-		// Only thread/backgroundTerminals/terminate needs it.
+		// Only thread/backgroundTerminals/list and /terminate need it.
 		"capabilities": map[string]bool{"experimentalApi": true},
 	}, func(r json.RawMessage, err error) {
 		if err != nil {

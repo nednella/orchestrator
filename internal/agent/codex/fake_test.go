@@ -124,6 +124,9 @@ func terminates(id int, process string) string {
 	return asks(id, "thread/backgroundTerminals/terminate", fmt.Sprintf(`{"processId":%q}`, process))
 }
 
+// lists is the client asking which commands run.
+func lists(id int) string { return asks(id, "thread/backgroundTerminals/list", `{}`) }
+
 // replied is a whole turn that the message u-<n> opens and codex answers with text.
 func replied(n int, text string) []string {
 	return script(begins(n), says(n, text), ends(n, "completed"))
