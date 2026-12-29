@@ -55,11 +55,12 @@ func TestAnAgentFindsTheModelsByAWrongOne(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
 	parent := newThread(t, h, "Plan the release").ID
-	const all = "Claude has fable, opus, claude-opus-5-5, sonnet, claude-sonnet-5-5, haiku; Antigravity has agy/gemini-4-neon, agy/claude-opus-5-5"
+	const all = "Claude has fable, opus, claude-opus-5-5, sonnet, claude-sonnet-5-5, haiku; Antigravity has agy/gemini-4-neon, agy/claude-opus-5-5; Codex has codex/gpt-6-luna, codex/gpt-5.6-luna"
 	for pick, want := range map[string]string{
 		`"model":"?"`:                           `model "?" is not a model name. ` + all,
 		`"model":"gemini-4-neon"`:               `claude has no model "gemini-4-neon". ` + all,
 		`"model":"agy/gemini-9"`:                `Antigravity has no model "agy/gemini-9". ` + all,
+		`"model":"codex/gpt-9"`:                 `Codex has no model "codex/gpt-9". ` + all,
 		`"model":"other/x"`:                     `model "other/x" is for the agent "other", which orchestrator does not run. ` + all,
 		`"model":"` + neon + `","effort":"max"`: neon + ` takes an effort of low, high, not "max"`,
 	} {

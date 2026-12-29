@@ -61,7 +61,7 @@ func TestTheDefaultAgent(t *testing.T) {
 }
 
 func TestConnector(t *testing.T) {
-	for name, want := range map[string]string{"": "claude", "claude": "claude", "agy": "agy"} {
+	for name, want := range map[string]string{"": "claude", "claude": "claude", "agy": "agy", "codex": "codex"} {
 		if c, err := Connector(name); err != nil || c.Name() != want {
 			t.Errorf("Connector(%q) = %v, %v, want %s", name, c, err, want)
 		}
@@ -71,13 +71,15 @@ func TestConnector(t *testing.T) {
 	}
 }
 
-func TestTheAppOffersAgy(t *testing.T) {
+func TestTheAppOffersEachAgentsModels(t *testing.T) {
 	r := New(nil, nil)
-	if p, err := r.Of("agy/gemini-4-neon"); err != nil || p.Name() != "agy" {
-		t.Errorf("Of(agy/gemini-4-neon) = %v, %v", p, err)
-	}
-	if err := ValidModel("agy/gemini-4-neon", "high"); err != nil {
-		t.Errorf("ValidModel = %v, want any model while agy has not listed its own", err)
+	for model, want := range map[string]string{"agy/gemini-4-neon": "agy", "codex/gpt-6-luna": "codex"} {
+		if p, err := r.Of(model); err != nil || p.Name() != want {
+			t.Errorf("Of(%s) = %v, %v, want %s", model, p, err, want)
+		}
+		if err := ValidModel(model, "high"); err != nil {
+			t.Errorf("ValidModel(%s) = %v, want any model while %s has not listed its own", model, err, want)
+		}
 	}
 }
 

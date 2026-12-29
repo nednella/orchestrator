@@ -510,21 +510,26 @@ func TestTheStartFilesGoWithAnAgentThatEndsByItself(t *testing.T) {
 	startFilesGone(t, second, closed.ID)
 }
 
-func TestAMissingAntigravityIsNamed(t *testing.T) {
+func TestAMissingAgentIsNamed(t *testing.T) {
 	t.Parallel()
-	h := apptest.NewWith(t, apptest.Options{PathWithout: []string{"agy"}})
-	if err := os.Remove(filepath.Join(h.ClaudeDir(), "agy")); err != nil {
-		t.Fatal(err)
-	}
-	if list := h.Agents(); len(list) != 1 || list[0].Provider != "claude" {
-		t.Errorf("agents = %+v, want Claude alone", list)
-	}
-	const want = "agy is not installed: install it or put it on PATH"
-	if _, err := h.NewThread("work", "hello", neon, "", "supervised"); err == nil || err.Error() != want {
-		t.Errorf("the start = %v, want %q", err, want)
-	}
-	if _, err := h.StartThread("work", ""); err != nil {
-		t.Errorf("a thread on Claude: %v", err)
+	for command, model := range map[string]string{"agy": neon, "codex": "codex/gpt-6-luna"} {
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+			h := apptest.NewWith(t, apptest.Options{PathWithout: []string{command}})
+			if err := os.Remove(filepath.Join(h.ClaudeDir(), command)); err != nil {
+				t.Fatal(err)
+			}
+			if list := h.Agents(); len(list) != 2 || slices.ContainsFunc(list, func(a threads.Agent) bool { return a.Provider == command }) {
+				t.Errorf("agents = %+v, want the two others", list)
+			}
+			want := command + " is not installed: install it or put it on PATH"
+			if _, err := h.NewThread("work", "hello", model, "", "supervised"); err == nil || err.Error() != want {
+				t.Errorf("the start = %v, want %q", err, want)
+			}
+			if _, err := h.StartThread("work", ""); err != nil {
+				t.Errorf("a thread on Claude: %v", err)
+			}
+		})
 	}
 }
 

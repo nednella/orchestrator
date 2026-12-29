@@ -97,8 +97,10 @@ func TestRefreshWithNoThreadProbes(t *testing.T) {
 		t.Errorf("limits = %+v, want the stand-in's windows", got)
 	}
 	antigravity := []agent.Window{{Group: "Gemini models", Name: "five_hour", Label: "Session", Left: 50}}
-	if others := h.OtherLimits(); len(others) != 1 || others[0].ProviderLabel != "Antigravity" || !reflect.DeepEqual(others[0].Windows, antigravity) {
-		t.Errorf("the other agents' limits = %+v, want Antigravity's", others)
+	codex := []agent.Window{{Name: "minutes:43200", Label: "30 days", Left: 75, ResetsAt: 4102444800000}}
+	if others := h.OtherLimits(); len(others) != 2 || others[0].ProviderLabel != "Antigravity" || !reflect.DeepEqual(others[0].Windows, antigravity) ||
+		others[1].ProviderLabel != "Codex" || !reflect.DeepEqual(others[1].Windows, codex) {
+		t.Errorf("the other agents' limits = %+v, want Antigravity's and Codex's", others)
 	}
 	// The probe's claude runs with no thread, so its files have no thread id in their names.
 	want := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--tools", "", "--setting-sources", "project,local"}
@@ -113,5 +115,25 @@ func TestRefreshWithNoThreadProbes(t *testing.T) {
 	}
 	if asks, _ := usageRequests(h.Stdin(t, "")); asks != 1 {
 		t.Errorf("%d probes, want the fresh values kept", asks)
+	}
+}
+
+func TestACodexThreadTellsTheLimitsOfItsPlan(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	h.CodexAs(t, map[string]string{"FAKE_CODEX_LIMITS": `{"rateLimits":{"primary":{"usedPercent":10,"windowDurationMins":300},"secondary":{"usedPercent":20,"windowDurationMins":10080}}}`})
+	s, err := h.NewThread("work", "hello", "codex/gpt-6-luna", "low", "supervised")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.RefreshLimits(); err != nil {
+		t.Fatal(err)
+	}
+	want := []agent.Window{{Name: "five_hour", Label: "Session", Left: 90}, {Name: "seven_day", Label: "Weekly", Left: 80}}
+	if got := h.OtherLimits()[1]; !reflect.DeepEqual(got.Windows, want) || got.Error != "" || got.Unsupported {
+		t.Errorf("limits = %+v, want the windows %+v", got, want)
+	}
+	if asked := h.AgentRequests(t, s.ID, "account/rateLimits/read"); len(asked) == 0 {
+		t.Error("the thread's codex was not asked")
 	}
 }

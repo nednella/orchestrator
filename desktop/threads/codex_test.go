@@ -1,0 +1,355 @@
+package threads_test
+
+import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/nednella/orchestrator/desktop/chat"
+	"github.com/nednella/orchestrator/desktop/internal/apptest"
+	"github.com/nednella/orchestrator/desktop/threads"
+	"github.com/nednella/orchestrator/internal/bus"
+	chatlog "github.com/nednella/orchestrator/internal/chat"
+	"github.com/nednella/orchestrator/internal/prompts"
+)
+
+const luna = "codex/gpt-6-luna"
+
+func startCodex(t *testing.T, h *apptest.Harness, prompt, effort, access string) threads.Thread {
+	t.Helper()
+	s, err := h.NewThread("work", prompt, luna, effort, access)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// tellAndHear sends the text to a codex thread, whose stand-in answers with it.
+func tellAndHear(t *testing.T, h *apptest.Harness, id, text string) {
+	t.Helper()
+	if _, err := h.ChatSend(id, text); err != nil {
+		t.Fatal(err)
+	}
+	said(t, h, id, "You said: "+text)
+}
+
+func TestACodexThreadKeepsItsConversationOverASleep(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startCodex(t, h, "hello", "low", "supervised")
+	said(t, h, s.ID, "You said: hello")
+	wantProvider(t, h, s.ID, "codex", 1)
+	if row, _ := h.Thread(s.ID); row.Model != luna || row.Effort != "low" {
+		t.Errorf("the row = %+v", row)
+	}
+	var opened struct {
+		Model  string
+		Prompt string `json:"developerInstructions"`
+		Config struct {
+			Servers map[string]struct{ Env map[string]string } `json:"mcp_servers"`
+		}
+	}
+	if err := json.Unmarshal([]byte(params(t, h, s.ID, "thread/start")), &opened); err != nil {
+		t.Fatal(err)
+	}
+	if opened.Model != "gpt-6-luna" || !strings.HasPrefix(opened.Prompt, prompts.Base("request_user_input")) || strings.Contains(opened.Prompt, "AskUserQuestion") {
+		t.Errorf("codex opened %s with the prompt %q", opened.Model, opened.Prompt)
+	}
+	if len(opened.Config.Servers) != 1 {
+		t.Fatalf("codex got the servers %v, want orchestrator's", opened.Config.Servers)
+	}
+	token := ""
+	for _, server := range opened.Config.Servers {
+		if token = server.Env["ORCHESTRATOR_MCP_TOKEN"]; token == "" || server.Env["ORCHESTRATOR_TOOL_LIMIT"] != "" {
+			t.Errorf("the tools' server has the environment %v, want a token and no limit", server.Env)
+		}
+	}
+	launch, tools := startFiles(h, s.ID)
+	for _, path := range []string{launch, tools} {
+		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v, %v, want a private file", path, info, err)
+		}
+	}
+	ps, err := exec.Command("ps", "-axwwE", "-o", "command=").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{token, "You run in an orchestrator thread"} {
+		for line := range strings.Lines(string(ps)) {
+			if strings.Contains(line, s.ID) && !strings.Contains(line, "orchestrator mcp") && strings.Contains(line, secret) {
+				t.Errorf("a command line or an environment holds %q", secret)
+			}
+		}
+	}
+
+	sleep(t, h, s.ID)
+	startFilesGone(t, h, s.ID)
+	if err := h.SetEffort(s.ID, "high"); err != nil {
+		t.Fatal(err)
+	}
+	wake(t, h, s.ID)
+	tellAndHear(t, h, s.ID, "again")
+	rec, _ := bus.ReadState(h.State, s.ID)
+	if _, err := os.Stat(filepath.Join(h.State, "codex", "sessions", rec.Conversation+".jsonl")); err != nil {
+		t.Errorf("the conversation is not in the test's own CODEX_HOME: %v", err)
+	}
+	if resumed := params(t, h, s.ID, "thread/resume"); rec.Conversation == "" || !strings.Contains(resumed, `"threadId":"`+rec.Conversation+`"`) {
+		t.Errorf("thread/resume = %s, want the conversation %q", resumed, rec.Conversation)
+	}
+	if turn := params(t, h, s.ID, "turn/start"); !strings.Contains(turn, `"effort":"high"`) {
+		t.Errorf("the turn = %s, want the effort high", turn)
+	}
+	if err := h.SetEffort(s.ID, "low"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.ChatSend(s.ID, "what was said"); err != nil {
+		t.Fatal(err)
+	}
+	said(t, h, s.ID, "hello, again")
+	if turn := params(t, h, s.ID, "turn/start"); !strings.Contains(turn, `"effort":"low"`) {
+		t.Errorf("the turn = %s, want the effort low", turn)
+	}
+}
+
+func TestACodexThreadRunsAtTheLevelOfItsModel(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	for name, list := range map[string]bool{"before the models are listed": false, "after": true} {
+		if list {
+			if _, err := h.Models("codex"); err != nil {
+				t.Fatal(err)
+			}
+			if got := h.DefaultModel("codex/gpt-5.6-luna"); got.Effort != "low" {
+				t.Errorf("the menu's level = %q, want low", got.Effort)
+			}
+		}
+		s, err := h.NewThread("work", "hello", "codex/gpt-5.6-luna", "", "supervised")
+		if err != nil {
+			t.Fatal(err)
+		}
+		said(t, h, s.ID, "You said: hello")
+		if row, _ := h.Thread(s.ID); row.Effort != "low" {
+			t.Errorf("%s: the row's level = %q, want low", name, row.Effort)
+		}
+	}
+}
+
+func TestTheOwnerAnswersForACodexThread(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startCodex(t, h, "approvals", "low", "supervised")
+	answer := func(tool string, allow bool, why string) {
+		t.Helper()
+		var waits chat.Pending
+		eventually(t, "the approval of "+tool, func() bool {
+			pending := h.ChatPending()
+			i := slices.IndexFunc(pending, func(p chat.Pending) bool { return p.ID == s.ID })
+			if i < 0 {
+				return false
+			}
+			waits = pending[i]
+			return strings.Contains(string(waits.Input), tool) && stateOf(h, s.ID) == "waiting"
+		})
+		if err := h.ChatAnswer(s.ID, waits.Request, allow, why); err != nil {
+			t.Fatal(err)
+		}
+	}
+	answer("a.txt", true, "")
+	answer("touch b.txt", false, "use the file name c.txt")
+	answer("touch c.txt", true, "")
+	eventually(t, "the turn's end", func() bool { return turnEnds(h, s.ID) == 1 && stateOf(h, s.ID) == "idle" })
+	if reason := params(t, h, s.ID, "turn/steer"); !strings.Contains(reason, "use the file name c.txt") {
+		t.Errorf("codex got %s, want the reason", reason)
+	}
+}
+
+func TestACodexThreadCallsAnOrchestratorToolUnasked(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startCodex(t, h, "server", "low", "read")
+	said(t, h, s.ID, "pear")
+	calls := logged(t, h, s.ID, chatlog.KindToolUse)
+	if len(calls) != 1 || calls[0].Tool != "mcp__orchestrator__threads" || len(logged(t, h, s.ID, chatlog.KindApproval)) > 0 {
+		t.Errorf("the calls = %+v, want one that nobody was asked for", calls)
+	}
+}
+
+// What codex runs with no sandbox ends with the run that had Full access, so only a change to or from Full is a restart.
+func TestACodexThreadChangesItsAccess(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startCodex(t, h, "hello", "low", "read")
+	said(t, h, s.ID, "You said: hello")
+	for _, tt := range []struct {
+		access, sandbox, note string
+		runs                  int
+	}{
+		{"full", "dangerFullAccess", prompts.Write(), 2},
+		{"supervised", "readOnly", "", 3},
+		{"read", "readOnly", prompts.Read(), 3},
+	} {
+		if err := h.SetAccess(s.ID, tt.access); err != nil {
+			t.Fatalf("SetAccess %s: %v", tt.access, err)
+		}
+		text := "now " + tt.access
+		heard := "You said: " + text
+		if tt.note != "" {
+			heard = "You said: " + prompts.AccessChange(tt.note, text)
+		}
+		if _, err := h.ChatSend(s.ID, text); err != nil {
+			t.Fatal(err)
+		}
+		said(t, h, s.ID, heard)
+		if turn := params(t, h, s.ID, "turn/start"); !strings.Contains(turn, `"type":"`+tt.sandbox+`"`) {
+			t.Errorf("%s: the turn = %s, want the sandbox %s", tt.access, turn, tt.sandbox)
+		}
+		wantProvider(t, h, s.ID, "codex", tt.runs)
+	}
+	resumed := h.AgentRequests(t, s.ID, "thread/resume")
+	if began := h.AgentRequests(t, s.ID, "thread/start"); len(began) != 1 || len(resumed) != 2 {
+		t.Errorf("codex began %d conversations and resumed one %d times, want 1 and 2", len(began), len(resumed))
+	}
+}
+
+func TestACodexThatCannotRunFailsTheStartWithItsReason(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct{ variable, value, want string }{
+		"too old":    {"FAKE_CODEX_VERSION", "0.179.2", "Codex 0.179.2 is too old for orchestrator: run `codex update` in a terminal"},
+		"signed out": {"FAKE_CODEX_ACCOUNT", `{"account":null,"requiresOpenaiAuth":true}`, "Codex is not signed in: run `codex login` in a terminal"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := apptest.New(t)
+			repoFixture(t, h)
+			h.CodexAs(t, map[string]string{tt.variable: tt.value})
+			if models, err := h.Models("codex"); models != nil || err == nil || err.Error() != tt.want {
+				t.Errorf("the menu shows %v, %v, want %q", models, err, tt.want)
+			}
+			s, err := h.NewThread("work", "hello", luna, "", "supervised")
+			if err == nil || err.Error() != tt.want || s.Start != threads.StartFailed {
+				t.Fatalf("the start = %+v, %v, want it failed with %q", s, err, tt.want)
+			}
+			h.CodexAs(t, nil)
+			if models, err := h.Models("codex"); err != nil || len(models) != 2 {
+				t.Errorf("the menu shows %v, %v once codex can run", models, err)
+			}
+			if err := h.RetryThreadStart(s.ID); err != nil {
+				t.Fatal(err)
+			}
+			said(t, h, s.ID, "You said: hello")
+			if got := len(h.AgentRequests(t, s.ID, "turn/start")); got != 1 {
+				t.Errorf("codex got the first message %d times", got)
+			}
+		})
+	}
+}
+
+func TestACodexThreadIsNotForkedYet(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startCodex(t, h, "hello", "low", "supervised")
+	said(t, h, s.ID, "You said: hello")
+	reply, first := logged(t, h, s.ID, chatlog.KindMessage)[0], logged(t, h, s.ID, chatlog.KindUser)[0]
+	if _, err := h.ForkThread(s.ID, reply.UUID); err == nil || !strings.HasPrefix(err.Error(), "Codex cannot ") {
+		t.Errorf("a fork: %v", err)
+	}
+	if _, err := h.SideChatStart(s.ID, "why?"); err == nil || !strings.HasPrefix(err.Error(), "Codex cannot ") {
+		t.Errorf("a side chat: %v", err)
+	}
+	if _, err := h.RewindTo(s.ID, first.ID, false); err == nil || !strings.HasPrefix(err.Error(), "Codex cannot ") {
+		t.Errorf("an edit: %v", err)
+	}
+}
+
+func TestACodexThreadCountsItsTokensOnce(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startCodex(t, h, "hello", "low", "supervised")
+	countedAs(t, h, s.ID, luna, 110)
+	// The recorded turn makes two model calls.
+	if _, err := h.ChatSend(s.ID, "server"); err != nil {
+		t.Fatal(err)
+	}
+	countedAs(t, h, s.ID, luna, 110+23_306)
+	if _, err := h.ChatSend(s.ID, "keep working"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the turn that goes on", func() bool { return stateOf(h, s.ID) == "working" && len(h.AgentRequests(t, s.ID, "turn/start")) == 3 })
+	if err := h.ChatInterrupt(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the turn's end", func() bool { return turnEnds(h, s.ID) == 3 })
+	sleep(t, h, s.ID)
+	wake(t, h, s.ID)
+	tellAndHear(t, h, s.ID, "again")
+	total := int64(110 + 23_306 + 110 + 110)
+	countedAs(t, h, s.ID, luna, total)
+	h.App.Stop()
+	countedAs(t, h.Restart(t), s.ID, luna, total)
+}
+
+func TestAThreadGoesThroughAllItsAgents(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startClaude(t, h, "the word is plum", "supervised")
+
+	change(t, h, s.ID, luna)
+	wantAgent(t, h, s.ID, "codex", luna)
+	if start := logged(t, h, s.ID, chatlog.KindStart)[1]; start.Model != luna || start.ProviderLabel != "Codex" {
+		t.Errorf("the start = %+v, want it to name the agent and the model", start)
+	}
+	tell(t, h, s.ID, "second")
+	wantHistory(t, params(t, h, s.ID, "turn/start"), "the word is plum", "second")
+	tell(t, h, s.ID, "third")
+	noHistory(t, params(t, h, s.ID, "turn/start"))
+
+	change(t, h, s.ID, neon)
+	tell(t, h, s.ID, "fourth")
+	wantHistory(t, lastPrompt(t, h, s.ID), "the word is plum", "You said: third", "fourth")
+
+	change(t, h, s.ID, luna)
+	tell(t, h, s.ID, "fifth")
+	wantHistory(t, params(t, h, s.ID, "turn/start"), "the word is plum", `[user]\nfourth`, "fifth")
+	if got := len(h.AgentRequests(t, s.ID, "thread/start")); got != 2 {
+		t.Errorf("codex began %d conversations, want one after each change", got)
+	}
+
+	change(t, h, s.ID, "haiku")
+	converse(t, h, s.ID, "claude-2", "sixth")
+	wantHistory(t, lastLine(t, h, s.ID), "the word is plum", `[user]\nfifth`, "sixth")
+	if got, want := runsOf(t, h, s.ID), []string{"claude", "codex*", "agy*", "codex*", "claude*"}; !slices.Equal(got, want) {
+		t.Errorf("the runs = %q, want %q", got, want)
+	}
+}
+
+func TestACodexThatDoesNotStartLeavesTheThreadAsItWas(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startClaude(t, h, "one", "supervised")
+	h.CodexAs(t, map[string]string{"FAKE_CODEX_ACCOUNT": `{"account":null,"requiresOpenaiAuth":true}`})
+	if err := h.SetModel(s.ID, luna); err == nil || err.Error() != "Codex did not start, so this thread stays on Claude: Codex is not signed in: run `codex login` in a terminal" {
+		t.Errorf("SetModel = %v", err)
+	}
+	wantAgent(t, h, s.ID, "claude", "haiku")
+	eventually(t, "claude resuming its conversation", resumes(t, h, s.ID, "claude-1"))
+	tell(t, h, s.ID, "two")
+	noHistory(t, lastLine(t, h, s.ID))
+
+	// The other way round, codex goes on with its own conversation.
+	h.CodexAs(t, nil)
+	on := startCodex(t, h, "hello", "low", "supervised")
+	said(t, h, on.ID, "You said: hello")
+	h.AgyAs(t, map[string]string{"FAKE_AGY_VERSION": "1.0.0"})
+	if err := h.SetModel(on.ID, neon); err == nil || !strings.HasPrefix(err.Error(), "Antigravity did not start, so this thread stays on Codex: ") {
+		t.Errorf("SetModel = %v", err)
+	}
+	wantAgent(t, h, on.ID, "codex", luna)
+	if _, err := h.ChatSend(on.ID, "what was said"); err != nil {
+		t.Fatal(err)
+	}
+	said(t, h, on.ID, "hello")
+}

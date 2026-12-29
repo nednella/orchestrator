@@ -14,9 +14,15 @@ import (
 	"github.com/nednella/orchestrator/internal/thread"
 )
 
-// counted waits until the thread's row and the ledger have tokens, all of them with no price, and checks that the ledger
-// has them as neon's.
+// counted is countedAs for an Antigravity thread.
 func counted(t *testing.T, h *apptest.Harness, id string, tokens int64) {
+	t.Helper()
+	countedAs(t, h, id, neon, tokens)
+}
+
+// countedAs waits until the thread's row and the ledger have tokens, all of them with no price, and checks that the ledger
+// has them as the model's.
+func countedAs(t *testing.T, h *apptest.Harness, id, model string, tokens int64) {
 	t.Helper()
 	eventually(t, fmt.Sprintf("%d tokens on the row and in the ledger", tokens), func() bool {
 		row, _ := h.Thread(id)
@@ -28,8 +34,8 @@ func counted(t *testing.T, h *apptest.Harness, id string, tokens int64) {
 	if row.Cost != 0 || row.Unpriced != tokens || led.Totals.Cost != 0 || led.Totals.Unpriced != tokens {
 		t.Errorf("row = %+v, totals = %+v: want no token with a price", row, led.Totals)
 	}
-	if models := led.Usage.ByModel; len(models) != 1 || models[0].Model != neon || models[0].Effort != "low" || models[0].Tokens != tokens {
-		t.Errorf("by model = %+v, want all of it as %s", models, neon)
+	if models := led.Usage.ByModel; len(models) != 1 || models[0].Model != model || models[0].Effort != "low" || models[0].Tokens != tokens {
+		t.Errorf("by model = %+v, want all of it as %s", models, model)
 	}
 }
 
