@@ -155,9 +155,10 @@ func signedIn(answer json.RawMessage) error {
 	return nil
 }
 
-// threadParams are what thread/start and thread/resume take.
+// threadParams are what thread/start, thread/resume and thread/fork take.
 type threadParams struct {
 	Thread       string `json:"threadId,omitempty"`
+	LastTurn     string `json:"lastTurnId,omitempty"`
 	ExcludeTurns bool   `json:"excludeTurns,omitempty"`
 	Dir          string `json:"cwd"`
 	Model        string `json:"model,omitempty"`
@@ -178,15 +179,28 @@ func (c *connection) openThread(done func(error)) {
 		Config: c.config(),
 		Prompt: launch.Prompt,
 	}
+	var sandbox []string
+	if c.access != thread.Full {
+		sandbox = []string{prompts.CodexSandbox()}
+	}
 	method := "thread/start"
-	switch {
-	case launch.Resume != "":
-		// The conversation keeps the prompt it began with, which may be one of a Full thread.
+	if launch.Resume == "" {
+		params.Prompt = strings.TrimPrefix(strings.Join(append([]string{params.Prompt}, sandbox...), "\n\n"), "\n\n")
+	} else {
+		// The conversation keeps the prompt it began with, which may be one of a Full thread or of the thread it forks.
 		method = "thread/resume"
 		params.Thread, params.ExcludeTurns = launch.Resume, true
-	case c.access != thread.Full:
-		params.Prompt = strings.TrimPrefix(params.Prompt+"\n\n"+prompts.CodexSandbox(), "\n\n")
-		c.knowsSandbox = true
+		c.untold = sandbox
+		if launch.ForkNote != "" {
+			c.untold = append(c.untold, launch.ForkNote)
+		}
+	}
+	if launch.ForkAt != "" {
+		method = "thread/fork"
+		if params.LastTurn = turnOf(launch.ForkAt); params.LastTurn == "" {
+			done(errNotHeld)
+			return
+		}
 	}
 	c.call(method, params, func(r json.RawMessage, err error) {
 		if err != nil {
@@ -214,6 +228,7 @@ func (c *connection) begin() {
 		return
 	}
 	c.ready, c.saved = true, c.start.Launch.Resume != ""
+	c.counted = c.counted || !c.saved
 	c.answered.Store(true)
 	c.tellSession()
 	c.host.Event(chat.Event{Kind: chat.KindMode, Text: chat.ModeOf(c.access)})

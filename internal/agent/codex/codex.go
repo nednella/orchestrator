@@ -51,7 +51,10 @@ func (p Provider) Label() string { return label }
 
 // Capabilities: codex tells of the end of a background command or a subagent in no turn of its own.
 func (p Provider) Capabilities() agent.Capabilities {
-	return agent.Capabilities{LaunchFile: true, SessionFirst: true, KeepsPrompt: true, ReadsUnasked: true, FullNeedsRestart: true}
+	return agent.Capabilities{
+		Fork: true, WholeTurns: true, TurnsHoldJoined: true,
+		LaunchFile: true, SessionFirst: true, KeepsPrompt: true, ReadsUnasked: true, FullNeedsRestart: true,
+	}
 }
 
 // OrchestratorTool trusts the prefix: the connection gives it to the tools of its own server alone.

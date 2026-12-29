@@ -38,8 +38,8 @@ type connection struct {
 	ready   bool
 	onReady []func()
 	access  thread.Access
-	// knowsSandbox is set once this run told the model which commands fail in the sandbox.
-	knowsSandbox bool
+	// untold are the texts that go before the next message, since the prompt of the conversation may lack them.
+	untold []string
 	// thread is codex's id of the conversation, and model the one it runs on. effort goes with each turn, "" until the
 	// handshake has picked one.
 	thread, model, effort string
@@ -64,8 +64,12 @@ type connection struct {
 	// plans counts the plans the chat has shown.
 	plans int
 
-	// spent is what codex has counted for the conversation so far.
-	spent breakdown
+	// spent is what codex has counted for the conversation so far, which is not known until counted is set. held is the
+	// first count while it was not known: it may be all of a fork's source, so it waits for the next count or the end of the
+	// turn.
+	spent   breakdown
+	counted bool
+	held    *chat.Event
 }
 
 func (c *connection) logf(format string, args ...any) {
@@ -101,6 +105,9 @@ func (c *connection) Wait() error {
 // in.
 func (c *connection) leave(byItself bool) {
 	c.closeTexts()
+	if c.turn != nil {
+		c.endCount(c.turn.failure)
+	}
 	if c.turn != nil && c.ctx.Err() == nil {
 		for _, call := range slices.Clone(c.calls) {
 			if !call.background {

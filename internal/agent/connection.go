@@ -37,6 +37,8 @@ type Capabilities struct {
 	// WholeTurns says that a fork also keeps what the agent did after the message it forks at, up to the end of its turn
 	// or the next message of the user's.
 	WholeTurns bool `json:"-"`
+	// TurnsHoldJoined says that a message which joins a turn is part of it, so a fork ends only where the turn does.
+	TurnsHoldJoined bool `json:"-"`
 	// FullNeedsRestart says that a running agent cannot change to or from Full access, so the thread starts again for it.
 	FullNeedsRestart bool `json:"-"`
 	// LaunchFile says that the agent's command line cannot carry the Launch, so its host gets it in a file.

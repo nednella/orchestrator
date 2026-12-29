@@ -248,20 +248,83 @@ func TestACodexThatCannotRunFailsTheStartWithItsReason(t *testing.T) {
 	}
 }
 
-func TestACodexThreadIsNotForkedYet(t *testing.T) {
+// showsReply waits until the thread's log holds a reply with the text, in a turn that may go on.
+func showsReply(t *testing.T, h *apptest.Harness, id, text string) {
+	t.Helper()
+	eventually(t, "the reply "+text, func() bool {
+		return slices.ContainsFunc(logged(t, h, id, chatlog.KindMessage), func(e chatlog.Event) bool { return e.Text == text })
+	})
+}
+
+func TestACodexForkGoesOnFromTheReply(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
-	s := startCodex(t, h, "hello", "low", "supervised")
-	said(t, h, s.ID, "You said: hello")
-	reply, first := logged(t, h, s.ID, chatlog.KindMessage)[0], logged(t, h, s.ID, chatlog.KindUser)[0]
-	if _, err := h.ForkThread(s.ID, reply.UUID); err == nil || !strings.HasPrefix(err.Error(), "Codex cannot ") {
-		t.Errorf("a fork: %v", err)
+	s := startCodex(t, h, "one", "low", "supervised")
+	said(t, h, s.ID, "You said: one")
+	one := logged(t, h, s.ID, chatlog.KindMessage)[0]
+	two := tell(t, h, s.ID, "two")
+	if _, err := h.ChatSend(s.ID, "keep working"); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := h.SideChatStart(s.ID, "why?"); err == nil || !strings.HasPrefix(err.Error(), "Codex cannot ") {
-		t.Errorf("a side chat: %v", err)
+	showsReply(t, h, s.ID, "Working")
+	working := logged(t, h, s.ID, chatlog.KindMessage)[2]
+
+	fork := forkAt(t, h, s.ID, one.UUID)
+	eventually(t, "the fork's conversation in its state file", func() bool { rec, _ := bus.ReadState(h.State, fork.ID); return rec.Conversation != "" })
+	sleep(t, h, fork.ID)
+	wake(t, h, fork.ID)
+	holds(t, h, fork.ID, "one")
+	if turn := params(t, h, fork.ID, "turn/start"); !strings.Contains(turn, "This thread is a fork of the thread") {
+		t.Errorf("the first turn = %s, want the text that the thread is a fork", turn)
 	}
-	if _, err := h.RewindTo(s.ID, first.ID, false); err == nil || !strings.HasPrefix(err.Error(), "Codex cannot ") {
-		t.Errorf("an edit: %v", err)
+	token := func(id string) string {
+		_, tools := startFiles(h, id)
+		data, err := os.ReadFile(tools)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	if token(s.ID) == token(fork.ID) {
+		t.Error("the fork has the token of the thread")
+	}
+	holds(t, h, forkAt(t, h, s.ID, two.UUID).ID, "one, two")
+	again := forkAt(t, h, fork.ID, tell(t, h, fork.ID, "three").UUID)
+	holds(t, h, again.ID, "one, what was said, three")
+
+	rows := len(h.Threads().List())
+	if _, err := h.ForkThread(s.ID, working.UUID); err == nil || err.Error() != "Fork when the turn ends" {
+		t.Errorf("a fork at the turn that runs = %v", err)
+	}
+	if state := stateOf(h, s.ID); state != "working" || len(h.Threads().List()) != rows {
+		t.Errorf("the thread is %s with %d rows, want it working with %d", state, len(h.Threads().List()), rows)
+	}
+	if err := h.ChatInterrupt(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the turn's end", func() bool { return turnEnds(h, s.ID) == 3 })
+	sleep(t, h, s.ID)
+	holds(t, h, forkAt(t, h, s.ID, working.UUID).ID, "one, two, keep working")
+	wake(t, h, s.ID)
+	holds(t, h, s.ID, "one, two, keep working")
+}
+
+func TestACodexSideChatStartsWhileTheThreadWorks(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startCodex(t, h, "one", "low", "supervised")
+	said(t, h, s.ID, "You said: one")
+	if _, err := h.ChatSend(s.ID, "keep working"); err != nil {
+		t.Fatal(err)
+	}
+	showsReply(t, h, s.ID, "Working")
+	side, err := h.SideChatStart(s.ID, "what was said")
+	if err != nil {
+		t.Fatal(err)
+	}
+	said(t, h, side.ID, "one")
+	if state := stateOf(h, s.ID); state != "working" {
+		t.Errorf("the thread is %s after its side chat's start, want working", state)
 	}
 }
 

@@ -115,9 +115,8 @@ func (c *connection) startTurn(m *message) {
 	}
 	c.turn, c.sending = t, true
 	var input []userInput
-	tells := c.access != thread.Full && !c.knowsSandbox
-	if tells {
-		input = append(input, userInput{Type: "text", Text: prompts.CodexSandbox()})
+	for _, note := range c.untold {
+		input = append(input, userInput{Type: "text", Text: note})
 	}
 	c.waiting = slices.DeleteFunc(c.waiting, func(w *message) bool {
 		if w != m && !w.reason {
@@ -144,8 +143,7 @@ func (c *connection) startTurn(m *message) {
 			Turn ending `json:"turn"`
 		}
 		_ = json.Unmarshal(r, &reply)
-		t.accepted = true
-		c.knowsSandbox = c.knowsSandbox || tells
+		t.accepted, c.untold = true, nil
 		c.name(t, reply.Turn.ID)
 		if t.early != nil && t.early.ID == t.id {
 			c.completed(t, *t.early)
@@ -247,6 +245,7 @@ func (c *connection) turnCompleted(params json.RawMessage) {
 // completed handles codex's end of t. The commands that t ran go on in codex, so a stop ends each of them first.
 func (c *connection) completed(t *turn, e ending) {
 	t.over = true
+	c.endCount(cmp.Or(e.Error, t.failure))
 	c.withdraw(every)
 	for _, m := range c.waiting {
 		m.steered = false
@@ -476,6 +475,10 @@ func (c *connection) reason(err error) error {
 		return errGone
 	case strings.Contains(err.Error(), "already has an active writer"):
 		return errInUse
+	case strings.HasPrefix(err.Error(), "turn not found"):
+		return errNotHeld
+	case strings.Contains(err.Error(), "identifies an in-progress turn"):
+		return errUnfinished
 	}
 	return errors.New("Codex refused: " + err.Error())
 }
