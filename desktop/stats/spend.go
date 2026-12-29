@@ -119,7 +119,7 @@ func (s *spending) merge(o spending) {
 
 // UsageRow is the tokens a model used at one effort, or all of them in the totals.
 type UsageRow struct {
-	Model      string  `json:"model"`  // "" in the totals
+	Model      string  `json:"model"`  // "" in the totals and for tokens whose model the agent did not name
 	Effort     string  `json:"effort"` // "" when the thread was started without one
 	Threads    int     `json:"threads"`
 	Tokens     int64   `json:"tokens"` // input, output and cache reads and writes together
