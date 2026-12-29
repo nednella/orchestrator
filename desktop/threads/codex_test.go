@@ -309,6 +309,36 @@ func TestACodexForkGoesOnFromTheReply(t *testing.T) {
 	holds(t, h, s.ID, "one, two, keep working")
 }
 
+func TestAMessageThatJoinedACodexTurnGoesWithIt(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startCodex(t, h, "one", "low", "supervised")
+	said(t, h, s.ID, "You said: one")
+	if _, err := h.ChatSend(s.ID, "wait for more"); err != nil {
+		t.Fatal(err)
+	}
+	showsReply(t, h, s.ID, "Waiting")
+	tell(t, h, s.ID, "second")
+	replies, messages := logged(t, h, s.ID, chatlog.KindMessage), logged(t, h, s.ID, chatlog.KindUser)
+	if len(replies) != 3 || len(messages) != 3 {
+		t.Fatalf("replies = %+v, messages = %+v, want three of each", replies, messages)
+	}
+
+	fork := forkAt(t, h, s.ID, replies[1].UUID)
+	if got := logged(t, h, fork.ID, chatlog.KindMessage); len(got) != 3 || fork.ForkAt != replies[2].UUID {
+		t.Errorf("the fork at %s shows the replies %+v, want all of the turn", fork.ForkAt, got)
+	}
+	holds(t, h, fork.ID, "one, wait for more, second")
+
+	if _, err := h.RewindTo(s.ID, messages[2].ID, false); err == nil || !strings.HasPrefix(err.Error(), "This message joined a turn that already ran") {
+		t.Errorf("an edit of the message that joined = %v", err)
+	}
+	if text, err := h.RewindTo(s.ID, messages[1].ID, false); err != nil || text != "wait for more" {
+		t.Fatalf("RewindTo = %q, %v", text, err)
+	}
+	holds(t, h, s.ID, "one")
+}
+
 func TestACodexSideChatStartsWhileTheThreadWorks(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t)
@@ -326,6 +356,100 @@ func TestACodexSideChatStartsWhileTheThreadWorks(t *testing.T) {
 	if state := stateOf(h, s.ID); state != "working" {
 		t.Errorf("the thread is %s after its side chat's start, want working", state)
 	}
+}
+
+func TestACodexThreadGoesBackToBeforeAMessage(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startCodex(t, h, "one", "low", "supervised")
+	said(t, h, s.ID, "You said: one")
+	gone := tell(t, h, s.ID, "two")
+	tell(t, h, s.ID, "three")
+	messages := logged(t, h, s.ID, chatlog.KindUser)
+	conversation := func() string {
+		rec, _ := bus.ReadState(h.State, s.ID)
+		return rec.Conversation
+	}
+	was := conversation()
+	if off := h.RewindOff(s.ID); off != "" {
+		t.Errorf("Edit from here is off: %s", off)
+	}
+
+	if text, err := h.RewindTo(s.ID, messages[1].ID, false); err != nil || text != "two" {
+		t.Fatalf("RewindTo = %q, %v", text, err)
+	}
+	if _, err := h.ForkThread(s.ID, gone.UUID); err == nil || err.Error() != "That message is not in the thread's chat" {
+		t.Errorf("a fork at a reply the edit took back = %v", err)
+	}
+	holds(t, h, s.ID, "one")
+	wantProvider(t, h, s.ID, "codex", 1)
+
+	// The thread is asleep, and wakes for the edit.
+	sleep(t, h, s.ID)
+	if text, err := h.RewindTo(s.ID, messages[0].ID, false); err != nil || text != "one" {
+		t.Fatalf("RewindTo the first message = %q, %v", text, err)
+	}
+	h.App.Stop()
+	second := h.Restart(t)
+	sleep(t, second, s.ID)
+	wake(t, second, s.ID)
+	holds(t, second, s.ID, "nothing")
+	if now := conversation(); was == "" || now != was {
+		t.Errorf("the conversation is %q after the edits, want %q still", now, was)
+	}
+}
+
+func TestAChangeToCodexIsAsFarBackAsItGoes(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startAgy(t, h, "one", "supervised")
+	said(t, h, s.ID, "You said: one")
+	before := logged(t, h, s.ID, chatlog.KindMessage)[0]
+	change(t, h, s.ID, luna)
+	after := tell(t, h, s.ID, "two")
+	tell(t, h, s.ID, "three")
+	messages := logged(t, h, s.ID, chatlog.KindUser)
+
+	if _, err := h.ForkThread(s.ID, before.UUID); err == nil || err.Error() != "This reply is from before the thread changed to Codex, so a fork cannot start there" {
+		t.Errorf("a fork before the change = %v", err)
+	}
+	if _, err := h.RewindTo(s.ID, messages[0].ID, false); err == nil || !strings.HasSuffix(err.Error(), "This message is from before the thread changed to Codex, so the chat cannot go back to it") {
+		t.Errorf("an edit before the change = %v", err)
+	}
+	fork := forkAt(t, h, s.ID, after.UUID)
+	if got := tell(t, h, fork.ID, "what was said"); !strings.HasSuffix(got.Text, "two") {
+		t.Errorf("the fork holds %q, want it to end with two", got.Text)
+	}
+	if _, err := h.RewindTo(s.ID, messages[1].ID, false); err != nil {
+		t.Fatal(err)
+	}
+	tell(t, h, s.ID, "two again")
+	wantHistory(t, params(t, h, s.ID, "turn/start"), "one", "two again")
+}
+
+func TestACodexForkAndAnEditCountWhatTheyUseThemselves(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startCodex(t, h, "one", "low", "supervised")
+	said(t, h, s.ID, "You said: one")
+	reply := tell(t, h, s.ID, "two")
+	countedAs(t, h, s.ID, luna, 220)
+
+	fork := forkAt(t, h, s.ID, reply.UUID)
+	tell(t, h, fork.ID, "three")
+	eventually(t, "the fork's own tokens on its row", func() bool {
+		row, _ := h.Thread(fork.ID)
+		return row.Tokens == 110
+	})
+
+	if _, err := h.RewindTo(s.ID, logged(t, h, s.ID, chatlog.KindUser)[1].ID, false); err != nil {
+		t.Fatal(err)
+	}
+	tell(t, h, s.ID, "two")
+	eventually(t, "the tokens of the thread's three turns", func() bool {
+		row, _ := h.Thread(s.ID)
+		return row.Tokens == 330
+	})
 }
 
 func TestACodexThreadCountsItsTokensOnce(t *testing.T) {

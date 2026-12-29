@@ -1118,10 +1118,15 @@ func (h *host) rewind(id, within string) (string, error) {
 	h.mu.Lock()
 	err := h.rewindableLocked(id)
 	var to, latest chat.Prompt
+	var later []string
 	if err == nil {
 		h.rewinding = true
 		prompts := h.conversation.Prompts
-		to, latest = prompts[slices.IndexFunc(prompts, func(p chat.Prompt) bool { return p.ID == id })], prompts[len(prompts)-1]
+		at := slices.IndexFunc(prompts, func(p chat.Prompt) bool { return p.ID == id })
+		to, latest = prompts[at], prompts[len(prompts)-1]
+		for _, p := range prompts[at+1:] {
+			later = append(later, p.ID)
+		}
 	}
 	h.mu.Unlock()
 	h.inputMu.Unlock()
@@ -1134,26 +1139,21 @@ func (h *host) rewind(id, within string) (string, error) {
 			return "", err
 		}
 	}
-	type answer struct {
-		conversation string
-		err          error
-	}
-	got := make(chan answer, 1)
-	var a answer
-	err = h.conn.RewindConversation(agent.Rewind{Message: id, Latest: latest.ID, Reply: to.Reply, Unanswered: to.Unanswered}, func(conversation string, err error) {
-		got <- answer{conversation, err}
+	got := make(chan error, 1)
+	var logged error
+	err = h.conn.RewindConversation(agent.Rewind{Message: id, Latest: latest.ID, Reply: to.Reply, Unanswered: to.Unanswered, Later: later}, func(conversation string, err error) {
+		if err == nil {
+			logged = h.logRewind(id, conversation)
+		}
+		h.rewound()
+		got <- err
 	})
-	if err == nil {
+	if err != nil {
+		h.rewound()
+	} else {
 		select {
-		case a = <-got:
-			err = a.err
+		case err = <-got:
 		case <-time.After(h.requestTimeout):
-			go func() {
-				defer h.rewound()
-				if a := <-got; a.err == nil {
-					h.logRewind(id, a.conversation)
-				}
-			}()
 			err := fmt.Errorf("%s has not answered yet; the chat updates when it does", h.agent.Label())
 			if within != "" {
 				err = fmt.Errorf("The files were put back. %w", err)
@@ -1161,15 +1161,13 @@ func (h *host) rewind(id, within string) (string, error) {
 			return "", err
 		}
 	}
-	defer h.rewound()
 	switch {
 	case err != nil && within != "":
 		return "", fmt.Errorf("The files were put back, but the conversation was not: %w", err)
 	case err != nil:
 		return "", err
-	}
-	if err := h.logRewind(id, a.conversation); err != nil {
-		return "", err
+	case logged != nil:
+		return "", logged
 	}
 	return to.Text, nil
 }

@@ -43,11 +43,24 @@ func (p Provider) ask(ctx context.Context, limit time.Duration, do func(call cal
 	if err != nil {
 		return errNotInstalled
 	}
-	ctx, stop := context.WithTimeout(ctx, limit)
-	defer stop()
 	argv := p.Command(agent.Launch{})
 	argv[0] = path
-	process, err := agent.StartProcess(ctx, agent.Start{Argv: argv, Env: p.environ, Echo: io.Discard, StopGrace: time.Second})
+	return askAlone(ctx, limit, argv, p.environ, func(call caller, done func(error)) {
+		askAccount(call, func(err error) {
+			if err != nil {
+				done(err)
+				return
+			}
+			do(call, done)
+		})
+	})
+}
+
+// askAlone has the codex that argv starts in env, which opens no thread, do what do asks of it until that calls done.
+func askAlone(ctx context.Context, limit time.Duration, argv, env []string, do func(call caller, done func(error))) error {
+	ctx, stop := context.WithTimeout(ctx, limit)
+	defer stop()
+	process, err := agent.StartProcess(ctx, agent.Start{Argv: argv, Env: env, Echo: io.Discard, StopGrace: time.Second})
 	if err != nil {
 		return err
 	}
@@ -65,13 +78,7 @@ func (p Provider) ask(ctx context.Context, limit time.Duration, do func(call cal
 			done(err)
 			return
 		}
-		askAccount(codex.Call, func(err error) {
-			if err != nil {
-				done(err)
-				return
-			}
-			do(codex.Call, done)
-		})
+		do(codex.Call, done)
 	})
 	codex.Run(process.Stdout)
 	late := ctx.Err()

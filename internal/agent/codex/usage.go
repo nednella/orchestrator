@@ -37,7 +37,7 @@ func (c *connection) used(params json.RawMessage) {
 	if !first && p.Usage.Total == c.spent {
 		return
 	}
-	c.counted, c.spent = true, p.Usage.Total
+	c.counted, c.spent, c.totals[p.Turn] = true, p.Usage.Total, p.Usage.Total
 	last := p.Usage.Last
 	tokens := usage.Tokens{
 		Input: max(0, last.Input-last.CacheRead-last.CacheWrite), Output: last.Output,
