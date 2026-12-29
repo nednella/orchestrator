@@ -139,10 +139,21 @@ func (c *connection) prompt(p *prompt) {
 	c.prompts = append(c.prompts, p)
 	if len(c.prompts) == 1 {
 		c.worked, c.own, c.spent = false, false, usage.Tokens{}
-		c.taken(p)
+		c.opened(p)
 	}
 	c.call("session/prompt", map[string]any{"sessionId": c.session.id, "prompt": p.blocks}, func(r result, err error) { c.responded(p, r, err) })
 	c.rest(false)
+}
+
+// opened tells the host that p, now the oldest open prompt, has the turn. When the owner stopped the turn before that, of
+// which Interrupt tells only later, the turn ends here, and p has the next one.
+func (c *connection) opened(p *prompt) {
+	if p.id != "" && !p.taken && !c.host.Joins(p.id) {
+		c.overtaken = p
+		c.cancel()
+		c.endTurn("", true)
+	}
+	c.taken(p)
 }
 
 // taken tells the host that agy has p.
@@ -192,7 +203,7 @@ func (c *connection) responded(p *prompt, r result, err error) {
 		if c.prompts[0] == c.overtaken {
 			c.endTurn("", true)
 		}
-		c.taken(c.prompts[0])
+		c.opened(c.prompts[0])
 		c.rest(false)
 		c.flush()
 		return
@@ -305,7 +316,9 @@ func (c *connection) Interrupt(queued []string) error {
 			}
 			return
 		}
-		if !c.turnOpen() {
+		// A message that was queued at the stop and has a turn by now came after the turn that the stop was for.
+		has := func(p *prompt) bool { return p.taken && slices.Contains(queued, p.id) }
+		if !c.turnOpen() || slices.ContainsFunc(c.prompts, has) || slices.ContainsFunc(c.held, has) {
 			return
 		}
 		c.overtaken = nil

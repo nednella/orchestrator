@@ -130,6 +130,8 @@ type host struct {
 	// turnOpen is set from writing a user line, from the agent taking in a queued one, or from the agent starting a turn of
 	// its own, until the turn ends.
 	turnOpen bool
+	// stopped is set from an interrupt of the open turn until the turn ends.
+	stopped bool
 	// tasks are what the agent runs in the background, beside its turns and after them.
 	tasks chat.Tasks
 	// queued holds the messages written during a turn that the agent has not taken in yet. The agent runs one written during
@@ -441,7 +443,9 @@ func (h *host) logLocked(e chat.Event) (chat.Event, error) {
 	case chat.KindToolResult:
 		delete(h.subagentCalls, e.Parent)
 	case chat.KindTurnEnd:
-		h.turnOpen = false
+		h.turnOpen, h.stopped = false, false
+	case chat.KindInterrupt:
+		h.stopped = h.turnOpen
 	case chat.KindExit:
 		h.exited = true
 		clear(h.subagentCalls)
@@ -717,12 +721,17 @@ func (h *host) sendLocked(id string, m message, images []agent.Image) (writes []
 
 // Taken handles the agent taking in the user message id. A queued one is logged as the user's now, and its turn is open:
 // the agent may run it as a turn of its own after the turn it was written during.
-func (h *host) Taken(id string) {
+func (h *host) Taken(id string) { h.take(id, false) }
+
+func (h *host) Joins(id string) bool { return h.take(id, true) }
+
+// take reports false for a queued message that joins a turn which was stopped, and leaves it queued.
+func (h *host) take(id string, joins bool) bool {
 	h.mu.Lock()
 	m, ok := h.queued[id]
-	if !ok {
+	if !ok || joins && h.stopped {
 		h.mu.Unlock()
-		return
+		return !ok
 	}
 	delete(h.queued, id)
 	h.turnOpen = true
@@ -730,9 +739,10 @@ func (h *host) Taken(id string) {
 	h.mu.Unlock()
 	if err != nil {
 		fmt.Fprintf(h.echo, "host: %v\n", err)
-		return
+		return true
 	}
 	h.echoEvent(e)
+	return true
 }
 
 // interrupt logs an interrupt and writes it; from is the thread that asked for it, "" for the owner. With queued set,

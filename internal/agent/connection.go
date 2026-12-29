@@ -115,6 +115,9 @@ type Host interface {
 	Event(e chat.Event)
 	// Taken says that the agent took the message id in.
 	Taken(id string)
+	// Joins is Taken for a message that joins the open turn, unless the owner stopped that turn since: it then does nothing
+	// and reports false. The Interrupt of that stop may still be on its way, with the message among the queued ones.
+	Joins(id string) bool
 	// Dropped names queued messages that the agent no longer holds after an interrupt.
 	Dropped(ids []string)
 	// Ended says that an agent that had answered writes no more: only its exit follows.
