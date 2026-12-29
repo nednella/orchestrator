@@ -3,8 +3,8 @@ package agy
 import (
 	"encoding/json"
 	"slices"
-	"strings"
 
+	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/prompts"
 	"github.com/nednella/orchestrator/internal/thread"
@@ -12,17 +12,13 @@ import (
 
 // ask is a request of agy's that waits on the owner: to run a tool, or with form to answer questions.
 type ask struct {
-	// id is the approval's. agy counts its requests from 1 in every process, so the id holds the call's too.
-	id      string
 	request json.RawMessage
 	call    *call
 	options options
 	form    *form
 }
 
-func newAsk(request json.RawMessage, call *call) *ask {
-	return &ask{id: strings.Trim(string(request), `"`) + "-" + call.id, request: request, call: call}
-}
+func (a *ask) ApprovalID() string { return agent.ApprovalID(a.request, a.call.id) }
 
 // options are the ids of the answers to an approval, "" for one agy does not offer. An answer that would also allow or
 // refuse later calls is none of them.
@@ -56,7 +52,7 @@ func (c *connection) permission(id, params json.RawMessage) {
 	}
 	c.worked = true
 	c.show(call)
-	a := newAsk(id, call)
+	a := &ask{request: id, call: call}
 	for _, o := range p.Options {
 		switch o.Kind {
 		case "allow_once":
@@ -79,7 +75,7 @@ func (c *connection) permission(id, params json.RawMessage) {
 	default:
 		c.asks = append(c.asks, a)
 		c.stopTimer()
-		c.host.Event(chat.Event{Kind: chat.KindApproval, ID: a.id, Parent: call.id, Tool: call.tool, Input: call.input, Agent: call.agent})
+		c.host.Event(chat.Event{Kind: chat.KindApproval, ID: a.ApprovalID(), Parent: call.id, Tool: call.tool, Input: call.input, Agent: call.agent})
 	}
 }
 
