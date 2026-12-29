@@ -369,7 +369,7 @@ func TestTheConversationIsNamedOnceCodexKeepsIt(t *testing.T) {
 func TestATurnAlwaysNamesItsEffort(t *testing.T) {
 	t.Parallel()
 	r := start(t, agent.Launch{}, script(replied(1, "OK"), replied(2, "OK")))
-	if _, init := r.untilKind(chat.KindInit); init.Effort != defaultEffort {
+	if _, init := r.untilKind(chat.KindInit); init.Effort != "medium" {
 		t.Errorf("init = %+v", init)
 	}
 	r.send("hi")
@@ -379,7 +379,7 @@ func TestATurnAlwaysNamesItsEffort(t *testing.T) {
 	}
 	r.send("again")
 	r.untilKind(chat.KindTurnEnd)
-	for i, want := range []string{defaultEffort, "high"} {
+	for i, want := range []string{"medium", "high"} {
 		if got := paramsOf(t, r.wrote("turn/start")[i])["effort"]; got != want {
 			t.Errorf("turn %d runs at %v, want %s", i+1, got, want)
 		}

@@ -29,10 +29,20 @@ const effortSetting = "effort"
 
 // Provider runs Codex. The durations are for tests to shorten: zero is the default of each.
 type Provider struct {
+	// environ is the environment codex is found and run in to list its models, which catalog keeps.
+	environ []string
+	catalog *agent.Catalog
 	// handshake is how long codex may take until its thread is open.
 	handshake time.Duration
 	// stopLimit is how long codex has to end a turn after an interrupt, and then to end the turn's commands.
 	stopLimit time.Duration
+}
+
+// New is the agent whose command is found in env.
+func New(env []string) Provider {
+	p := Provider{environ: env}
+	p.catalog = agent.NewCatalog(p.listModels)
+	return p
 }
 
 func (p Provider) Name() string { return name }
@@ -60,21 +70,18 @@ func (p Provider) Env(agent.Launch) []string { return nil }
 
 func (p Provider) AskTool() string { return "request_user_input" }
 
-func (p Provider) Fill(_ string, l agent.Launch) agent.Launch { return l }
+// Fill picks the level that the model runs at by itself. Codex's config has no say, as in a turn.
+func (p Provider) Fill(_ string, l agent.Launch) agent.Launch {
+	l.Effort = cmp.Or(l.Effort, defaultEffort(p.catalog.Known(), l.Model))
+	return l
+}
 
 var (
-	errNoModels     = &agent.Unsupported{Reason: "Codex's models are not listed yet"}
 	errNoLimits     = &agent.Unsupported{Reason: "Codex's plan limits are not read yet"}
 	errNoFileRewind = &agent.Unsupported{Reason: "Codex cannot rewind files"}
 	errNoRewind     = &agent.Unsupported{Reason: "Codex cannot go back to an earlier message yet"}
 	errNoUsage      = &agent.Unsupported{Reason: "Codex does not report plan usage in a thread"}
 )
-
-func (p Provider) Models(context.Context) ([]agent.Model, error) { return nil, errNoModels }
-
-func (p Provider) ValidModel(model, effort string) error {
-	return agent.CheckModel(label, nil, model, effort)
-}
 
 func (p Provider) FastSettings(bool) map[string]any { return nil }
 
@@ -119,7 +126,7 @@ func (p Provider) Connect(ctx context.Context, s agent.Start, h agent.Host) (age
 	c := &connection{
 		ctx: ctx, start: s, host: h, process: process, stop: stop, limits: p, server: server,
 		answered: new(atomic.Bool), access: thread.StoredAccess(string(s.Launch.Access)),
-		effort: cmp.Or(s.Launch.Effort, defaultEffort),
+		effort: s.Launch.Effort,
 	}
 	if s.PlanOnly {
 		c.access = thread.Read

@@ -94,13 +94,14 @@ type Provider interface {
 
 // Model is a model an agent takes. Name is what the model menu calls it, and Short what a label beside the agent's mark
 // does. Full is the id the agent's settings and transcripts name it by, which is ID unless ID is an alias. Efforts are
-// the ones it takes, weakest first.
+// the ones it takes, weakest first, and Default the one it runs at when nothing picks one, "" when the agent does not say.
 type Model struct {
 	ID      string   `json:"id"`
 	Name    string   `json:"name"`
 	Short   string   `json:"short"`
 	Full    string   `json:"full"`
 	Efforts []Effort `json:"efforts"`
+	Default string   `json:"-"`
 	Fast    bool     `json:"fast"` // whether it has the agent's faster mode
 }
 

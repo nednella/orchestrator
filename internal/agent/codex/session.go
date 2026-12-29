@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/nednella/orchestrator/internal/agent"
+	"github.com/nednella/orchestrator/internal/agent/rpc"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/prompts"
 	"github.com/nednella/orchestrator/internal/thread"
@@ -16,9 +17,8 @@ import (
 // oldest is the first codex whose protocol this package was written for.
 var oldest = [3]int{0, 180, 0}
 
-// defaultEffort is the level of a thread for which nothing picks one. Codex's own config may name one that the model
-// refuses, so each turn names its level.
-const defaultEffort = "medium"
+// anyEffort is a level that every model takes, for one whose own is not known.
+const anyEffort = "medium"
 
 const (
 	approvalPolicy = "on-request"
@@ -27,10 +27,10 @@ const (
 )
 
 var (
-	errSignedOut = errors.New("Codex is not signed in: run `codex login` in a terminal")
-	errAPIKey    = errors.New("Codex is signed in with an API key, which pays for each message: run `codex login` in a terminal to sign in with ChatGPT")
-	errGone      = errors.New("Codex no longer has this thread's conversation: start a new thread")
-	errInUse     = errors.New("Another codex has this thread's conversation open: close it there, then send your message again")
+	errSignedOut error = &agent.NotReady{Reason: "Codex is not signed in: run `codex login` in a terminal"}
+	errAPIKey    error = &agent.NotReady{Reason: "Codex is signed in with an API key, which pays for each message: run `codex login` in a terminal to sign in with ChatGPT"}
+	errGone            = errors.New("Codex no longer has this thread's conversation: start a new thread")
+	errInUse           = errors.New("Another codex has this thread's conversation open: close it there, then send your message again")
 )
 
 // clientInfo names orchestrator to OpenAI. It is the same for every version and every thread.
@@ -43,21 +43,32 @@ func (c *connection) initialize() {
 			c.fail(errors.New("Codex did not start its session in time"))
 		}
 	})
-	c.call("initialize", map[string]any{
-		"clientInfo": clientInfo,
-		// Only thread/backgroundTerminals/list and /terminate need it.
-		"capabilities": map[string]bool{"experimentalApi": true},
-	}, func(r json.RawMessage, err error) {
+	greet(c.rpc, c.call, func(err error) {
 		if err != nil {
 			c.fail(err)
 			return
 		}
-		if v := versionOf(r); agent.Older(v, oldest) {
-			c.fail(fmt.Errorf("Codex %s is too old for orchestrator: run `codex update` in a terminal", v))
-			return
-		}
-		c.rpc.Notify("initialized", nil)
 		c.open()
+	})
+}
+
+// caller sends codex a request: rpc.Conn's Call, or connection.call, which hides the thread's token in the answer.
+type caller func(method string, params any, done func(json.RawMessage, error))
+
+// greet begins a run of codex, and fails when its version is too old.
+func greet(codex *rpc.Conn, call caller, done func(error)) {
+	call("initialize", map[string]any{
+		"clientInfo": clientInfo,
+		// Only thread/backgroundTerminals/list and /terminate need it.
+		"capabilities": map[string]bool{"experimentalApi": true},
+	}, func(r json.RawMessage, err error) {
+		if v := versionOf(r); err == nil && agent.Older(v, oldest) {
+			err = &agent.NotReady{Reason: fmt.Sprintf("Codex %s is too old for orchestrator: run `codex update` in a terminal", v)}
+		}
+		if err == nil {
+			codex.Notify("initialized", nil)
+		}
+		done(err)
 	})
 }
 
@@ -87,17 +98,42 @@ func (c *connection) open() {
 		}
 		c.begin()
 	}
-	c.call("account/read", map[string]bool{"refreshToken": false}, func(r json.RawMessage, err error) {
-		if err != nil {
-			c.logf("codex did not tell its account: %v", err)
-		} else {
-			signIn = signedIn(r)
-		}
+	askAccount(c.call, func(err error) {
+		signIn = err
 		done()
 	})
-	c.openThread(func(err error) {
-		opened = err
+	c.pickEffort(func() {
+		c.openThread(func(err error) {
+			opened = err
+			done()
+		})
+	})
+}
+
+// pickEffort finds the level of a thread for which nothing picks one: the model's own. Codex's config may name one that
+// the model refuses, so each turn names its level.
+func (c *connection) pickEffort(done func()) {
+	if c.effort != "" {
 		done()
+		return
+	}
+	listModels(c.call, func(models []agent.Model, err error) {
+		if err != nil {
+			c.logf("codex did not list its models: %v", err)
+		}
+		c.effort = cmp.Or(defaultEffort(models, c.start.Launch.Model), anyEffort)
+		done()
+	})
+}
+
+// askAccount gives why codex cannot run with its account, nil when it can or does not say.
+func askAccount(call caller, done func(error)) {
+	call("account/read", map[string]bool{"refreshToken": false}, func(r json.RawMessage, err error) {
+		if err != nil {
+			done(nil)
+			return
+		}
+		done(signedIn(r))
 	})
 }
 
