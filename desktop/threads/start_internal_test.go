@@ -317,6 +317,76 @@ func TestStopBeforeGitAnswersNeverRunsTheStartInTheProjectFolder(t *testing.T) {
 	}
 }
 
+// stopDuring stops the start while git answers the first question that asked picks, and gives the start's context.
+func stopDuring(t *testing.T, l *Lifecycle, asked func(args []string) bool) context.Context {
+	t.Helper()
+	ctx, stop := context.WithCancel(t.Context())
+	t.Cleanup(stop)
+	real := l.run
+	l.run = func(ctx context.Context, dir, name string, args ...string) ([]byte, error) {
+		if name == "git" && asked(args) {
+			stop()
+		}
+		return real(ctx, dir, name, args...)
+	}
+	return ctx
+}
+
+func TestStopWhileGitLooksForABranchNeverMakesALocalOneThatShadowsOrigins(t *testing.T) {
+	t.Parallel()
+	const copied = "refs/remotes/origin/issue-7"
+	for _, tt := range []struct {
+		name  string
+		known bool // this clone has a copy of origin's branch, and the start does not ask origin
+		asked func() func(args []string) bool
+	}{
+		{"whether there is an origin", false, func() func([]string) bool {
+			return func(args []string) bool { return slices.Contains(args, "get-url") }
+		}},
+		{"for the copy it fetched", false, func() func([]string) bool {
+			fetched := false
+			return func(args []string) bool {
+				fetched = fetched || slices.Contains(args, "fetch")
+				return fetched && slices.Contains(args, copied)
+			}
+		}},
+		{"for the copy it has", true, func() func([]string) bool {
+			return func(args []string) bool { return slices.Contains(args, copied) }
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			l, dir, _ := madeRepo(t)
+			origin := filepath.Join(t.TempDir(), "origin")
+			gitT(t, dir, "clone", "--bare", dir, origin)
+			gitT(t, origin, "branch", "issue-7")
+			gitT(t, dir, "remote", "add", "origin", origin)
+			if tt.known {
+				gitT(t, dir, "fetch", "origin")
+			}
+			ctx := stopDuring(t, l, tt.asked())
+			got, err := l.makeWorktree(ctx, project.Project{Name: "p", Dir: dir}, thread.Name{Project: "p", Token: "aaaaaaaa"}, "issue-7", "", tt.known, worktreeTry{})
+			if !errors.Is(err, context.Canceled) || got.dir != "" {
+				t.Errorf("makeWorktree = %+v, %v; want the stop as the error and no folder", got, err)
+			}
+			if branch := gitT(t, dir, "branch", "--list", "issue-7"); strings.TrimSpace(branch) != "" {
+				t.Errorf("the stop left the local branch %q: it would shadow origin's", branch)
+			}
+		})
+	}
+}
+
+func TestStopWhileGitReadsTheThreadsOwnWorktreeNeverTakesItForAnothers(t *testing.T) {
+	t.Parallel()
+	l, dir, _ := madeRepo(t)
+	wt := madeTree(t, l, folder.Canonical(dir), "feature", "p/aaaaaaaa")
+	ctx := stopDuring(t, l, func(args []string) bool { return slices.Contains(args, "--git-dir") })
+	got, err := l.makeWorktree(ctx, project.Project{Name: "p", Dir: dir}, thread.Name{Project: "p", Token: "aaaaaaaa"}, "feature", "", true, worktreeTry{})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("makeWorktree = %+v, %v; want the stop as the error, not %s as a worktree orchestrator did not make", got, err, wt)
+	}
+}
+
 func TestOnlyAFolderThatIsNoRepositoryRunsTheStartInItself(t *testing.T) {
 	t.Parallel()
 	l, _, _ := madeRepo(t)
