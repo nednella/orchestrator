@@ -118,7 +118,7 @@ func TestForgetKeepsAChildInAnotherProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := addProject(t, h)
-	child, err := h.Threads().CreateChild(context.Background(), threads.ChildOptions{Parent: parent.ID, Task: "read the docs", Access: thread.Read, Project: other, Where: threads.WhereFolder})
+	child, err := h.Threads().CreateChild(context.Background(), threads.ChildOptions{Parent: parent.ID, Task: "keep working", Access: thread.Read, Project: other, Where: threads.WhereFolder})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -464,7 +464,7 @@ func newTree(t *testing.T, h *apptest.Harness) tree {
 	t.Helper()
 	var tr tree
 	tr.top = threadWith(t, h, "Plan the release", thread.Read).ID
-	tr.child = mustDelegate(t, h, tr.top, `{"task":"check the docs"}`).ID
+	tr.child = mustDelegate(t, h, tr.top, `{"task":"check the docs, slow"}`).ID
 	// The child delegates before anything else is made: it goes to sleep once its result went to its parent, and its
 	// token is then no one's.
 	tr.grandchild = mustDelegate(t, h, tr.child, `{"task":"check the links"}`).ID
