@@ -2,6 +2,7 @@ package threads_test
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -164,6 +165,29 @@ func TestTheOwnerAnswersForACodexThread(t *testing.T) {
 	eventually(t, "the turn's end", func() bool { return turnEnds(h, s.ID) == 1 && stateOf(h, s.ID) == "idle" })
 	if reason := params(t, h, s.ID, "turn/steer"); !strings.Contains(reason, "use the file name c.txt") {
 		t.Errorf("codex got %s, want the reason", reason)
+	}
+}
+
+func TestTheOwnerAnswersForASubagentOfACodexThread(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startCodex(t, h, "told", "low", "supervised")
+	eventually(t, "the subagent's approval", func() bool { return len(h.ChatPending()) == 1 })
+	if waits := h.ChatPending()[0]; waits.Tool != "Bash" || waits.Summary != "touch reason.txt" {
+		t.Errorf("the approval = %+v", waits)
+	}
+	if _, err := h.ChatSend(s.ID, "Reply with the one word ORANGE."); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the end of all", func() bool { return turnEnds(h, s.ID) == 1 && stateOf(h, s.ID) == "idle" })
+	var its []string
+	for _, e := range logged(t, h, s.ID, chatlog.KindMessage) {
+		if e.Agent != "" {
+			its = append(its, e.Text)
+		}
+	}
+	if !slices.Contains(its, "ORANGE") {
+		t.Errorf("the subagent said %q, want what the owner told it", its)
 	}
 }
 
@@ -449,6 +473,67 @@ func TestACodexForkAndAnEditCountWhatTheyUseThemselves(t *testing.T) {
 	eventually(t, "the tokens of the thread's three turns", func() bool {
 		row, _ := h.Thread(s.ID)
 		return row.Tokens == 330
+	})
+}
+
+func TestTheTokensOfCodexsSubagentsCountOnce(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startCodex(t, h, "subagents", "low", "full")
+	const all = 34_664 + 2*22_296
+	countedAs(t, h, s.ID, luna, all)
+	sleep(t, h, s.ID)
+	wake(t, h, s.ID)
+	tellAndHear(t, h, s.ID, "again")
+	countedAs(t, h, s.ID, luna, all+110)
+
+	fork := forkAt(t, h, s.ID, logged(t, h, s.ID, chatlog.KindMessage)[0].UUID)
+	tellAndHear(t, h, fork.ID, "on")
+	eventually(t, "the fork's own tokens on its row", func() bool {
+		row, _ := h.Thread(fork.ID)
+		return row.Tokens == 110
+	})
+	h.App.Stop()
+	eventually(t, "the same tokens after a restart", func() bool {
+		led, err := h.Restart(t).Ledger(1, "")
+		return err == nil && led.Totals.Tokens == all+220
+	})
+}
+
+// Codex does not say which model a subagent of an earlier run has.
+func TestTheTokensOfAWokenSubagentCountUnderNoModel(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t)
+	s := startCodex(t, h, "woken", "low", "supervised")
+	answered := ""
+	for _, allow := range []bool{true, true, false} {
+		eventually(t, "the subagent's next approval", func() bool {
+			waits := h.ChatPending()
+			if len(waits) == 0 || waits[0].Request == answered {
+				return false
+			}
+			answered = waits[0].Request
+			return true
+		})
+		if err := h.ChatAnswer(s.ID, answered, allow, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const own, its = 12_978 + 13_013 + 13_118, 12_283 + 12_355 + 12_464 + 12_560 + 12_630
+	eventually(t, "all the tokens on the row", func() bool {
+		row, _ := h.Thread(s.ID)
+		return row.Tokens == own+its
+	})
+	if row, _ := h.Thread(s.ID); row.Model != luna || row.Unpriced != own+its {
+		t.Errorf("the row = %+v, want its own model and no token with a price", row)
+	}
+	eventually(t, "the tokens of each in the ledger", func() bool {
+		led, err := h.Ledger(1, "")
+		got := map[string]int64{}
+		for _, m := range led.Usage.ByModel {
+			got[m.Model] = m.Tokens
+		}
+		return err == nil && maps.Equal(got, map[string]int64{luna: own, "": its})
 	})
 }
 
