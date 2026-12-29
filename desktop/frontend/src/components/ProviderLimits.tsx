@@ -32,7 +32,7 @@ export function ProviderLimits({ limits, now }: ProviderLimitsProps) {
           Could not read plan limits.
         </p>
       )}
-      {rows.length === 0 && !limits.error && <p className="text-small text-dim">No plan limits yet. Refresh to read them.</p>}
+      {rows.length === 0 && !limits.error && <p className="text-small text-dim">{limits.at > 0 ? `${limits.providerLabel} gave no plan limits.` : 'No plan limits yet. Refresh to read them.'}</p>}
     </section>
   )
 }

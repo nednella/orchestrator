@@ -367,6 +367,10 @@ func TestANullAnswerKeepsTheStreamsWindows(t *testing.T) {
 	if tr.within(&tr.fetched) {
 		t.Error("an answer with no window counts as fresh")
 	}
+	bare, _, _ := tracker(t, &plan{}, oneLive, a.ask)
+	if got, err := bare.Refresh(context.Background()); err != nil || got.At == 0 || len(got.Windows) != 0 || got.Error != "" {
+		t.Errorf("limits = %+v, %v, want an answer that names none", got, err)
+	}
 }
 
 func TestAnOlderHostIsPassedOver(t *testing.T) {

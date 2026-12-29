@@ -28,7 +28,8 @@ const (
 )
 
 // Limits are one provider's plan limits as last read: Provider is its id and ProviderLabel its name for the owner. At is
-// when a value last came, in unix milliseconds, 0 before any. Unsupported says that this version of the agent does not tell its limits, so the windows are only what turns told of;
+// when the values came, or with no windows when the agent answered with none, in unix milliseconds, 0 before
+// either. Unsupported says that this version of the agent does not tell its limits, so the windows are only what turns told of;
 // Error is why the latest read failed, "" when it did not.
 type Limits struct {
 	Provider      string         `json:"provider"`
@@ -179,12 +180,16 @@ func (t *Tracker) take(windows []agent.Window, err error) {
 			t.limits.Error = err.Error()
 		default:
 			t.limits.Unsupported, t.limits.Error = false, ""
+			if len(windows) == 0 && len(t.windows) > 0 {
+				break
+			}
+			t.limits.At = now.UnixMilli()
 			if len(windows) == 0 {
 				break
 			}
 			clear(t.windows)
 			t.hold(windows)
-			t.limits.At, t.fetched = now.UnixMilli(), now
+			t.fetched = now
 		}
 		return true
 	})
