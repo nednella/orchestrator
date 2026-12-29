@@ -27,8 +27,8 @@ type ask struct {
 	about string
 	tool  string
 	input json.RawMessage
-	// edits is set when it is for a change of files.
-	edits bool
+	// edits is set when it is for a change of files, and unasked for a command that every thread may run without asking.
+	edits, unasked bool
 	// notes are what the owner must know beside the call to answer, and reason is why codex says it asks.
 	notes  []string
 	reason string
@@ -86,7 +86,7 @@ func (c *connection) asked(r rpc.Request) {
 	}
 	a.about = cmp.Or(a.about, of.Turn)
 	switch {
-	case c.access == thread.Full:
+	case c.access == thread.Full || a.unasked:
 		c.rpc.Reply(r.ID, a.yes)
 	case a.edits && c.access != thread.Supervised:
 		c.deny(a, prompts.ReadRefused())
@@ -122,6 +122,8 @@ func (c *connection) readCommand(a *ask, params json.RawMessage) error {
 		a.notes = append(a.notes, "Runs with more rights than the sandbox gives: "+quotedAll(p.Permissions))
 	default:
 		a.notes = append(a.notes, "Runs outside the sandbox")
+		command, ok := inShell(p.Command)
+		a.unasked = ok && c.start.Launch.RunsUnasked(command)
 	}
 	if p.Dir != c.start.Dir {
 		a.notes = append(a.notes, "Runs in "+quoted(p.Dir))
