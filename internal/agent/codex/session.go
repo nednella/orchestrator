@@ -183,7 +183,7 @@ func (c *connection) openThread(done func(error)) {
 	if c.access != thread.Full {
 		sandbox = []string{prompts.CodexSandbox()}
 	}
-	params.Prompt = strings.TrimPrefix(strings.Join(append([]string{params.Prompt}, sandbox...), "\n\n"), "\n\n")
+	params.Prompt = strings.TrimPrefix(strings.Join(append([]string{params.Prompt, prompts.CodexQuestions()}, sandbox...), "\n\n"), "\n\n")
 	method := "thread/start"
 	if launch.Resume != "" {
 		// The conversation keeps the prompt it began with, which may be one of a Full thread or of the thread it forks. Only

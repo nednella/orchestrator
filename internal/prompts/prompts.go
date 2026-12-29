@@ -58,6 +58,8 @@ var (
 	stoppedOver string
 	//go:embed read-refused.md
 	readRefused string
+	//go:embed codex-questions.md
+	codexQuestions string
 	//go:embed codex-sandbox.md
 	codexSandbox string
 	//go:embed delegated.md
@@ -201,6 +203,10 @@ func PlanOnly(askTool string) string { return strings.ReplaceAll(body(planOnly),
 
 // ReadRefused is why a Read thread's edit is refused, for an agent whose own plan mode does not refuse it.
 func ReadRefused() string { return body(readRefused) }
+
+// CodexQuestions is the tool a thread of Codex asks its questions with. Codex's own prompt names another one, which
+// waits for no answer.
+func CodexQuestions() string { return body(codexQuestions) }
 
 // CodexSandbox is what a thread of Codex must know of the sandbox its commands run in: which of them fail there, and
 // how to run those. Without it Codex reports the failure and does not ask to leave the sandbox.

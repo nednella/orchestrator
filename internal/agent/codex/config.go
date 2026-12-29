@@ -37,6 +37,8 @@ func (c *connection) config() map[string]any {
 		"features.wake_on_agent_messages": false,
 		// Without it codex asks its questions only in its plan mode.
 		"features.default_mode_request_user_input": true,
+		// Codex hides that tool inside its script tool, where a model finds only request_user_input_async, which asks nobody.
+		"features.code_mode.direct_only_tool_namespaces": []string{"message_user"},
 		// Input for a command that runs outside the sandbox does what a command of its own would.
 		"features.write_stdin_approval": true,
 		"shell_environment_policy":      map[string]any{"set": appVariables(c.start.Env), "include_only": []string{}},
