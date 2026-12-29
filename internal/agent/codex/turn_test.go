@@ -15,6 +15,7 @@ import (
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/host"
 	"github.com/nednella/orchestrator/internal/prompts"
+	"github.com/nednella/orchestrator/internal/thread"
 )
 
 func TestMessagesDuringATurnJoinItOnceAndInOrder(t *testing.T) {
@@ -149,21 +150,35 @@ func TestACommandCodexDoesNotStopIsNamed(t *testing.T) {
 // Codex tells no end of a process that it does not know, so the command must not stay open as a shell.
 func TestACommandWithNoProcessIsNoShell(t *testing.T) {
 	t.Parallel()
+	const sentence = "Codex did not stop this command, which may still run"
 	unnamed := itemStarts(1, `{"type":"commandExecution","id":"c","command":"/bin/zsh -c 'sleep 9'","processId":null}`)
-	for name, steps := range map[string][]string{
-		"codex does not know it": script(runs(1, "c", "sleep 9"), interrupted(2, 1), terminates(3, "p-c"), answers(3, `{"terminated":false}`)),
-		"codex never named it":   script(unnamed, interrupted(2, 1)),
+	for name, tt := range map[string]struct {
+		steps  []string
+		result string
+		note   string
+	}{
+		"codex does not know it": {script(runs(1, "c", "sleep 9"), interrupted(2, 1), terminates(3, "p-c"), answers(3, `{"terminated":false}`)), sentence, sentence + ": `sleep 9`"},
+		"codex never named it":   {script(unnamed, interrupted(2, 1), lists(3), answers(3, `{"data":[],"nextCursor":null}`)), "Stopped", ""},
+		"codex names none":       {script(unnamed, interrupted(2, 1), lists(3), refuses(3, "no")), sentence, sentence + ": `sleep 9`"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			r := start(t, agent.Launch{}, script(begins(1), steps))
+			r := start(t, agent.Launch{}, script(begins(1), tt.steps, gate, ran(1, "c", "sleep 9", 0), replied(4, "Four")))
 			r.send("one")
 			r.untilKind(chat.KindToolUse)
 			r.interrupt()
-			lines, _ := r.untilKind(chat.KindNote)
-			sentence := "Codex did not stop this command, which may still run"
-			same(t, "the stop", lines, []string{"interrupt", "tool_result " + sentence + " failed", "turn_end failed", "note " + sentence + ": `sleep 9`"})
+			want := []string{"interrupt", "tool_result " + tt.result + " failed", "turn_end failed"}
+			last := chat.KindTurnEnd
+			if tt.note != "" {
+				want, last = append(want, "note "+tt.note), chat.KindNote
+			}
+			lines, _ := r.untilKind(last)
+			same(t, "the stop", lines, want)
 			r.endsIdle()
+			r.open()
+			r.send("four")
+			lines, _ = r.untilKind(chat.KindTurnEnd)
+			same(t, "the next turn", lines, []string{"user four", "message Four", "turn_end"})
 		})
 	}
 }
@@ -211,6 +226,62 @@ func TestAStopOfATurnThatJustCompletedIsAStop(t *testing.T) {
 	same(t, "the stop", lines, []string{"user one", "interrupt", "turn_end failed"})
 	r.send("three")
 	r.untilLine("message Three")
+}
+
+// Codex names no process for a command that needed an approval, until the command ends.
+func TestAStopEndsACommandTheOwnerAllowed(t *testing.T) {
+	t.Parallel()
+	const (
+		stopped = "tool_result Stopped failed"
+		running = "tool_result Codex did not stop this command, which may still run failed"
+	)
+	listed := answers(4, `{"data":[{"itemId":"old","processId":"p-old"},{"itemId":"c","processId":"p-c"}],"nextCursor":null}`)
+	for name, tt := range map[string]struct {
+		steps []string
+		p     Provider
+		want  string
+	}{
+		"it runs":       {script(listed, terminates(5, "p-c"), answers(5, `{"terminated":true}`)), Provider{}, stopped},
+		"it runs still": {script(listed, terminates(5, "p-c"), refuses(5, "no")), Provider{}, running},
+		"it has ended":  {script(answers(4, `{"data":[{"itemId":"old","processId":"p-old"}],"nextCursor":null}`)), Provider{}, stopped},
+		"a refusal":     {script(refuses(4, "thread/backgroundTerminals/list requires experimentalApi capability")), Provider{}, running},
+		"no answer":     {nil, Provider{stopLimit: 500 * time.Millisecond}, running},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := start(t, agent.Launch{Access: thread.Supervised}, script(begins(1), waitsToRun(0, "c", "sleep 9"), gets(0, yes), says(1, "Runs"), interrupted(3, 1), lists(4), tt.steps), with(tt.p))
+			r.send("one")
+			_, asked := r.untilKind(chat.KindApproval)
+			r.answer(asked.ID, true, "")
+			r.untilLine("message Runs")
+			r.interrupt()
+			lines, _ := r.untilKind(chat.KindTurnEnd)
+			if !slices.Contains(lines, tt.want) {
+				t.Errorf("the stop = %q, want %q", lines, tt.want)
+			}
+			if tt.want == running {
+				lines, _ = r.untilKind(chat.KindNote)
+				same(t, "the note", lines, []string{"note Codex did not stop this command, which may still run: `sleep 9`"})
+			}
+			r.endsIdle()
+		})
+	}
+}
+
+func TestAStopLeavesAnAllowedCommandOfAnEarlierTurn(t *testing.T) {
+	t.Parallel()
+	r := start(t, agent.Launch{Access: thread.Supervised}, script(
+		begins(1), waitsToRun(0, "c", "serve"), gets(0, yes), ends(1, "completed"), begins(2), says(2, "Two"), interrupted(3, 2)))
+	r.send("one")
+	_, asked := r.untilKind(chat.KindApproval)
+	r.answer(asked.ID, true, "")
+	r.untilKind(chat.KindTurnEnd)
+	r.send("two")
+	r.untilLine("message Two")
+	r.interrupt()
+	lines, _ := r.untilKind(chat.KindTurnEnd)
+	same(t, "the stop", lines, []string{"interrupt", "turn_end failed"})
+	r.endsIdle()
 }
 
 func TestACommandThatOutlivesItsTurnGoesOn(t *testing.T) {

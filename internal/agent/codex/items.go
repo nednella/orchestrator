@@ -54,7 +54,7 @@ type call struct {
 	// item is the id of the codex item it is of, and changes are all that item's.
 	item    string
 	changes []change
-	// command and process are set for a command: what it runs, and codex's id of the process once it has one.
+	// command and process are set for a command: what it runs, and codex's id of the process once codex tells it.
 	command, process string
 	// background is set once the turn that made the call is over, with the call's result told.
 	background bool
