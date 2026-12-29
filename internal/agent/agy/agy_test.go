@@ -635,6 +635,7 @@ func TestAStopThatOvertakesAMessageRunsItNext(t *testing.T) {
 		"cancelled":                {script(said(1, " "), answered(4, "cancelled"), answered(5, "cancelled"), prompted(6), next(6)), asked},
 		"cancelled once it joined": {script(answered(4, "end_turn"), answered(5, "cancelled"), prompted(6), next(6)), asked},
 		"cancelled first":          {script(answered(5, "cancelled"), answered(4, "cancelled"), prompted(6), next(6)), asked},
+		"cancelled after more of the stopped reply": {script(answered(4, "end_turn"), said(1, " on"), said(1, " it"), answered(5, "cancelled"), prompted(6), next(6)), asked},
 		"cancelled after the end of a stopped call": {script(answered(4, "end_turn"), ended("call_1", "failed"), answered(5, "cancelled"), prompted(6), next(6)), asked},
 		"refused":                {script(stopping(5), answered(4, "cancelled"), prompted(6), next(6)), again},
 		"refused after the turn": {script(answered(4, "cancelled"), stopping(5), prompted(6), next(6)), again},
@@ -655,13 +656,38 @@ func TestAStopThatOvertakesAMessageRunsItNext(t *testing.T) {
 			lines, _ := r.untilKind(chat.KindTurnEnd)
 			same(t, "the stopped turn", lines, []string{"queued three", "turn_end failed"})
 			lines, _ = r.untilKind(chat.KindTurnEnd)
-			lines = slices.DeleteFunc(lines, func(l string) bool { return strings.HasPrefix(l, "tool_result") })
+			lines = slices.DeleteFunc(lines, func(l string) bool { return strings.HasPrefix(l, "tool_result") || l == "message  on it" })
 			same(t, "the next turn", lines, []string{"user two", "message Two", "user three", "message Three", "turn_end"})
 			same(t, "prompts", r.prompts(), tt.prompts)
 			if !r.idle() {
 				t.Error("the host is busy after the turn")
 			}
 		})
+	}
+}
+
+func TestAMessageCancelledAfterMoreOfTheStoppedReplyIsAnswered(t *testing.T) {
+	t.Parallel()
+	r := start(t, agent.Launch{Access: thread.Supervised}, script(prompted(4), said(1, "Working"), prompted(5), cancelled(),
+		answered(4, "end_turn"), said(1, " on"), said(1, " it"), answered(5, "cancelled"), replied(6, 3, "Two")))
+	r.send("go")
+	r.untilKind(chat.KindDelta)
+	r.send("two")
+	r.untilWrote("session/prompt", 2)
+	r.interrupt()
+	r.untilKind(chat.KindTurnEnd)
+	var uuids []string
+	lines, _ := r.until(func(e chat.Event) bool {
+		if e.Kind == chat.KindMessage {
+			uuids = append(uuids, stepOf(e.UUID))
+		}
+		return e.Kind == chat.KindTurnEnd
+	})
+	same(t, "the next turn", lines, []string{"user two", "message  on it", "message Two", "turn_end"})
+	same(t, "the steps to fork at", uuids, []string{"", "step-3"})
+	same(t, "prompts", r.prompts(), []string{"go", "two", prompts.StoppedOver()})
+	if !r.idle() {
+		t.Error("the host is busy after the turn")
 	}
 }
 

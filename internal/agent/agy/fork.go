@@ -153,5 +153,5 @@ func (c *connection) rewind(r agent.Rewind, done func(conversation string, err e
 func (c *connection) moveTo(s session) {
 	c.notify("session/cancel", map[string]any{"sessionId": c.session.id})
 	c.stopTasks()
-	c.calls, c.split, c.session = nil, "", s
+	c.calls, c.wrote, c.split, c.session = nil, "", "", s
 }
