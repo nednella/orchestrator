@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { answeredLate, approvalLine, firstOpenStep, isAnswered, keepPicks, keptPicks, pickedAnswer, questionAnswer, questionKey, questionsOf, toggledOther, withLabel, withOther } from './chatQuestions.ts'
 
-const colour = { question: 'Which colour do you like?', header: 'Colour', options: [{ label: 'Red', description: 'Warm', preview: '' }, { label: 'Blue', description: 'Cool', preview: '' }], multiSelect: false }
-const sizes = { question: 'Which sizes do you stock?', header: 'Sizes', options: [{ label: 'Small', description: '', preview: '' }, { label: 'Medium', description: '', preview: '' }, { label: 'Large', description: '', preview: '' }], multiSelect: true }
+const colour = { question: 'Which colour do you like?', header: 'Colour', options: [{ label: 'Red', description: 'Warm', preview: '' }, { label: 'Blue', description: 'Cool', preview: '' }], multiSelect: false, isSecret: false }
+const sizes = { question: 'Which sizes do you stock?', header: 'Sizes', options: [{ label: 'Small', description: '', preview: '' }, { label: 'Medium', description: '', preview: '' }, { label: 'Large', description: '', preview: '' }], multiSelect: true, isSecret: false }
 
 test('single pick answer shape', () => {
   const input = { questions: [colour] }
@@ -28,7 +28,7 @@ test('missing pick throws', () => {
 })
 
 test('questions read from the tool input', () => {
-  assert.deepEqual(questionsOf({ questions: [colour, { question: 'Why?' }, 'junk'] }), [colour, { question: 'Why?', header: '', options: [], multiSelect: false }])
+  assert.deepEqual(questionsOf({ questions: [colour, { question: 'Why?', isSecret: true }, 'junk'] }), [colour, { question: 'Why?', header: '', options: [], multiSelect: false, isSecret: true }])
   assert.deepEqual(questionsOf(null), [])
 })
 
@@ -59,7 +59,7 @@ test('picks are kept per question, for at most 20 questions', () => {
 })
 
 test('an option keeps its preview, and the answer keeps it in the questions it sends back', () => {
-  const layout = { question: 'Which layout?', header: 'Layout', options: [{ label: 'Stepper', description: 'Three routes', preview: '/a\n/b' }, { label: 'Single', description: '' }], multiSelect: false }
+  const layout = { question: 'Which layout?', header: 'Layout', options: [{ label: 'Stepper', description: 'Three routes', preview: '/a\n/b' }, { label: 'Single', description: '' }], multiSelect: false, isSecret: false }
   assert.deepEqual(questionsOf({ questions: [layout] })[0].options.map((o) => o.preview), ['/a\n/b', ''])
   const sent = JSON.parse(questionAnswer({ questions: [layout] }, { [layout.question]: 'Stepper' }))
   assert.deepEqual(sent, { questions: [layout], answers: { 'Which layout?': 'Stepper' } })

@@ -96,7 +96,7 @@ export function OpenQuestions({ thread, agentLabel, id, request, input, question
             {question.options.map((o, i) => (
               <QuestionTile key={o.label} thread={thread} number={i + 1} option={o} multi={question.multiSelect} on={pick.labels.includes(o.label)} onPick={() => setPick(withLabel(question, pick, o.label))} />
             ))}
-            <QuestionOtherTile number={question.options.length + 1} multi={question.multiSelect} text={pick.other} inputRef={otherInput} onToggle={openOther} onText={(text) => setPick(withOther(question, pick, text))} />
+            <QuestionOtherTile number={question.options.length + 1} multi={question.multiSelect} secret={question.isSecret} text={pick.other} inputRef={otherInput} onToggle={openOther} onText={(text) => setPick(withOther(question, pick, text))} />
           </div>
         </div>
         <div className="q-foot">

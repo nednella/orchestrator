@@ -2,7 +2,7 @@ import type { Pending } from './types'
 
 // preview is the markdown Claude may give an option to show it by: an ASCII mockup, code, an image or an html page.
 export type QuestionOption = { label: string; description: string; preview: string }
-export type Question = { question: string; header: string; options: QuestionOption[]; multiSelect: boolean }
+export type Question = { question: string; header: string; options: QuestionOption[]; multiSelect: boolean; isSecret: boolean }
 // A pick is the labels picked for one question, and the text typed for Other, null while Other is not picked.
 export type Pick = { labels: string[]; other: string | null }
 
@@ -20,7 +20,7 @@ export function questionsOf(input: unknown): Question[] {
     .map((q) => {
       const i = asInput(q)
       const options = Array.isArray(i.options) ? i.options.map((o) => ({ label: str(asInput(o).label), description: str(asInput(o).description), preview: str(asInput(o).preview) })).filter((o) => o.label !== '') : []
-      return { question: str(i.question), header: str(i.header), options, multiSelect: i.multiSelect === true }
+      return { question: str(i.question), header: str(i.header), options, multiSelect: i.multiSelect === true, isSecret: i.isSecret === true }
     })
 }
 
