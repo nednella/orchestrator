@@ -53,8 +53,15 @@ func mkdirOf(t *testing.T, h *apptest.Harness, e chat.Event) string {
 
 func change(t *testing.T, h *apptest.Harness, id, model string) {
 	t.Helper()
-	if err := h.SetModel(id, model); err != nil {
-		t.Fatalf("SetModel(%s) = %v", model, err)
+	done := make(chan error, 1)
+	go func() { done <- h.SetModel(id, model) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("SetModel(%s) = %v", model, err)
+		}
+	case <-time.After(time.Minute):
+		t.Fatalf("SetModel(%s) did not end", model)
 	}
 }
 
@@ -666,6 +673,40 @@ func TestAnotherModelOfTheSameAgentKeepsTheConversation(t *testing.T) {
 	}
 	wake(t, h, s.ID)
 	eventually(t, "claude awake with sonnet", func() bool { return slices.Contains(h.Args(t, s.ID), "sonnet") })
+}
+
+func TestFastModeStaysOnlyWithAModelThatHasIt(t *testing.T) {
+	t.Parallel()
+	for _, asleep := range []bool{false, true} {
+		for model, fast := range map[string]bool{"claude-opus-5-5": true, "sonnet": false} {
+			t.Run(fmt.Sprintf("%s, asleep %t", model, asleep), func(t *testing.T) {
+				t.Parallel()
+				h := apptest.New(t)
+				s, err := h.NewThreadFast("fast", "fable", "medium", true)
+				if err != nil {
+					t.Fatal(err)
+				}
+				converse(t, h, s.ID, "claude-1", "one")
+				if asleep {
+					sleep(t, h, s.ID)
+				}
+				change(t, h, s.ID, model)
+				wantAgent(t, h, s.ID, "claude", model)
+				eventually(t, "the thread with its effort and the fast mode of the model", flagsAre(h, s.ID, "medium", fast))
+				if asleep {
+					if got := stateOf(h, s.ID); got != "settled" {
+						t.Errorf("the thread is %s, want it still asleep", got)
+					}
+					wake(t, h, s.ID)
+				}
+				eventually(t, "claude resuming with the model and its fast mode", func() bool {
+					args := h.Args(t, s.ID)
+					return resumes(t, h, s.ID, "claude-1")() && slices.Contains(args, model) && strings.Contains(startSettings(args), `"fastMode":true`) == fast
+				})
+				tell(t, h, s.ID, "two")
+			})
+		}
+	}
 }
 
 func TestAChangeOfAgentStopsTheServers(t *testing.T) {
