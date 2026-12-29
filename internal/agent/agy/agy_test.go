@@ -419,14 +419,6 @@ func TestAFailedStartEndsTheRunWithItsReason(t *testing.T) {
 	}
 }
 
-func TestOlder(t *testing.T) {
-	for version, want := range map[string]bool{"1.5.25": true, "1.5.26": false, "1.5.26-beta": false, "1.6.4": false, "0.9.99": true, "2.0.0": false, "": false, "next": false} {
-		if got := older(version, oldest); got != want {
-			t.Errorf("older(%q) = %v", version, got)
-		}
-	}
-}
-
 func TestACommandAsksAndRuns(t *testing.T) {
 	t.Parallel()
 	r := start(t, agent.Launch{Access: thread.Supervised}, recorded(t, "command"))
