@@ -12,6 +12,7 @@ import (
 	"github.com/nednella/orchestrator/internal/agent"
 	"github.com/nednella/orchestrator/internal/chat"
 	"github.com/nednella/orchestrator/internal/prompts"
+	"github.com/nednella/orchestrator/internal/thread"
 )
 
 // message is one of the host's that codex has not taken in.
@@ -103,7 +104,7 @@ func (c *connection) startTurn(m *message) {
 	c.rpc.Call("turn/start", map[string]any{
 		"threadId": c.thread, "clientUserMessageId": m.id, "input": m.input, "effort": c.effort, "summary": "auto",
 		"approvalPolicy": approvalPolicy, "approvalsReviewer": approvalsReviewer,
-		"sandboxPolicy": map[string]any{"type": "readOnly", "networkAccess": false},
+		"sandboxPolicy": c.sandbox(),
 	}, func(r json.RawMessage, err error) {
 		if c.rpc.Ended() {
 			return
@@ -128,6 +129,15 @@ func (c *connection) startTurn(m *message) {
 		}
 		c.flush()
 	})
+}
+
+// sandbox is the one of a turn. Read and Supervised have the same, in which a change of a file always asks: one that may
+// write in the folder would let a Supervised thread edit without asking.
+func (c *connection) sandbox() map[string]any {
+	if c.access == thread.Full {
+		return map[string]any{"type": "dangerFullAccess"}
+	}
+	return map[string]any{"type": "readOnly", "networkAccess": false}
 }
 
 // steer gives codex m for the open turn. A refusal says that the turn ends or takes no messages, and m waits for the

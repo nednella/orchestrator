@@ -186,7 +186,18 @@ func (c *connection) Allow(string, json.RawMessage) error { return nil }
 
 func (c *connection) Deny(string, string) error { return nil }
 
-func (c *connection) SetAccess(thread.Access, func(error)) error { return errNoAccessChange }
+// SetAccess needs no answer of codex's, whose sandbox is the same for Read and Supervised. A change to or from Full is a
+// restart: what codex started with no sandbox, a turn of its own or a command, would go on with none.
+func (c *connection) SetAccess(access thread.Access, done func(error)) error {
+	return c.rpc.Do(func() {
+		if access != c.access && (access == thread.Full || c.access == thread.Full) {
+			done(errors.New("Codex changes to or from Full access only when it starts"))
+			return
+		}
+		c.access = access
+		done(nil)
+	})
+}
 
 // SetOptions needs no answer of codex's: the next turn starts with the settings.
 func (c *connection) SetOptions(_ context.Context, settings map[string]any) error {
