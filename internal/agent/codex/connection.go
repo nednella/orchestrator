@@ -34,9 +34,10 @@ type connection struct {
 
 	// failure is why orchestrator ended codex: its thread did not open, or a turn did not stop.
 	failure error
-	// ready is set once the thread is open.
-	ready  bool
-	access thread.Access
+	// ready is set once the thread is open, which onReady waits for.
+	ready   bool
+	onReady []func()
+	access  thread.Access
 	// knowsSandbox is set once this run told the model which commands fail in the sandbox.
 	knowsSandbox bool
 	// thread is codex's id of the conversation, and model the one it runs on. effort goes with each turn, "" until the
@@ -186,6 +187,8 @@ func (c *connection) receive(r rpc.Request) {
 		c.resolved(r.Params)
 	case "thread/tokenUsage/updated":
 		c.used(r.Params)
+	case "account/rateLimits/updated":
+		c.limited(r.Params)
 	case "error":
 		c.failed(r.Params)
 	}
@@ -225,8 +228,6 @@ func (c *connection) RewindFiles(context.Context, string, bool) (agent.FileChang
 }
 
 func (c *connection) RewindConversation(agent.Rewind, func(string, error)) error { return errNoRewind }
-
-func (c *connection) Usage(context.Context) (json.RawMessage, error) { return nil, errNoUsage }
 
 // waits reports whether codex has not taken in the message id.
 func (c *connection) waits(id string) bool {

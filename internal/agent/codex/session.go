@@ -217,6 +217,9 @@ func (c *connection) begin() {
 	c.answered.Store(true)
 	c.tellSession()
 	c.host.Event(chat.Event{Kind: chat.KindMode, Text: chat.ModeOf(c.access)})
+	for _, f := range c.onReady {
+		f()
+	}
 	c.flush()
 }
 

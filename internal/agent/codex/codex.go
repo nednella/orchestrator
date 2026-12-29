@@ -77,10 +77,8 @@ func (p Provider) Fill(_ string, l agent.Launch) agent.Launch {
 }
 
 var (
-	errNoLimits     = &agent.Unsupported{Reason: "Codex's plan limits are not read yet"}
 	errNoFileRewind = &agent.Unsupported{Reason: "Codex cannot rewind files"}
 	errNoRewind     = &agent.Unsupported{Reason: "Codex cannot go back to an earlier message yet"}
-	errNoUsage      = &agent.Unsupported{Reason: "Codex does not report plan usage in a thread"}
 )
 
 func (p Provider) FastSettings(bool) map[string]any { return nil }
@@ -95,8 +93,6 @@ func (p Provider) Prepare(agent.Launch) error { return nil }
 func (p Provider) Transcript(string, string) string { return "" }
 
 func (p Provider) TranscriptEffort(effort string) string { return effort }
-
-func (p Provider) Limits(context.Context, string) ([]agent.Window, error) { return nil, errNoLimits }
 
 func (p Provider) Usage(usage.Mark) usage.Reader { return nil }
 
@@ -136,6 +132,7 @@ func (p Provider) Connect(ctx context.Context, s agent.Start, h agent.Host) (age
 }
 
 var (
-	_ agent.Provider   = Provider{}
-	_ agent.Connection = (*connection)(nil)
+	_ agent.Provider     = Provider{}
+	_ agent.LimitsTeller = Provider{}
+	_ agent.Connection   = (*connection)(nil)
 )
