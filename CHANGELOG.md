@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.25.0](https://github.com/nednella/orchestrator/compare/v0.24.0...v0.25.0) (2026-12-29)
+
+
+### Features
+
+* **ui:** update the provider logos and colours ([90fcf7b](https://github.com/nednella/orchestrator/commit/90fcf7b7d30cee65234866e6398078a5a21b5ec0))
+* **usage:** leave out antigravity's limits for claude and gpt models ([7946b8a](https://github.com/nednella/orchestrator/commit/7946b8a0628a53dbe976e96938b14314d59d33e7))
+* **usage:** show the plan limits in T3 Code's current design ([079d398](https://github.com/nednella/orchestrator/commit/079d39890c67bf08811e9fa9f9e47e2a52da6792))
+
+
+### Bug Fixes
+
+* **agents:** say why a codex ended at its start ([19047aa](https://github.com/nednella/orchestrator/commit/19047aa9ba44ed5ddb72d43f2f27351a5e647a90))
+* **agents:** show only the changed lines of a codex edit ([eec546f](https://github.com/nednella/orchestrator/commit/eec546f8df7faeda74ccb9a4359d0d272e24c3e6))
+* **agents:** show the question of a codex thread as a card ([3483623](https://github.com/nednella/orchestrator/commit/34836233e2f18cabb5e79a0ffc4ebf3cb90ed15c))
+* **threads:** show a thread as waiting while its subagent asks ([6381df6](https://github.com/nednella/orchestrator/commit/6381df6ddc91abafa4ebcd10e622434d7024e912))
+* **threads:** stop a start without making a wrong branch ([bc24c5f](https://github.com/nednella/orchestrator/commit/bc24c5f72e703cd36db282db2d2b70d67b7a027b))
+* **ui:** count no line after the last line break of an edit ([74348ba](https://github.com/nednella/orchestrator/commit/74348bac87cc31c8164fcd02000b398ac0ee6673))
+* **usage:** count only a fork's own tokens ([2d47d0c](https://github.com/nednella/orchestrator/commit/2d47d0c78a99299bc33ba56f026a272b8884bb20))
+
 ## [0.24.0](https://github.com/nednella/orchestrator/compare/v0.23.1...v0.24.0) (2026-12-29)
 
 
