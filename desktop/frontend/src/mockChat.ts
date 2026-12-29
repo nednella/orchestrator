@@ -1,4 +1,5 @@
 import { began } from './chatTimeline.ts'
+import { REPORTS_TASKS } from './mockAgents.ts'
 import { ownStart } from './sideChat.ts'
 import type { Access, ChatEvent, ChatImage, EventMap, FileChip, FileContent, FileEntry, FileListing, FilesRewind, Pending, State } from './types'
 
@@ -447,16 +448,21 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
 
   // subagents runs a turn that starts two subagents in the background, as Claude does by default: the turn ends once
   // both are launched, each then works and ends on its own, and Claude reports both in a turn of its own, with no
-  // message of the owner's. The row works until that turn ends, as the threads service shows it. With ask, the subagents' Bash
+  // message of the owner's. An agent that starts no such turn lists no tasks either, and its host logs a quiet end;
+  // Codex keeps the prompt to itself. The row works until that turn ends, as the threads service shows it. With ask, the subagents' Bash
   // call waits on the owner's approval.
   function subagents(id: string, ask: boolean) {
     const t = thread(id)
     const runs = backgroundAgents.map((a) => ({ ...a, call: `toolu_${Math.random().toString(36).slice(2, 10)}`, done: 0 }))
+    const reports = REPORTS_TASKS.includes(t.provider)
+    const list = (calls: string[]) => {
+      if (reports) append(id, { kind: 'tasks', input: calls.map((call) => ({ id: `task-${call}`, kind: 'local_agent' })) })
+    }
     t.setState('working')
     for (const r of runs) {
-      append(id, { kind: 'tool_use', id: r.call, tool: 'Agent', input: { description: r.description, subagent_type: r.type, prompt: r.prompt, ...(r.model ? { model: r.model } : {}) } })
+      append(id, { kind: 'tool_use', id: r.call, tool: 'Agent', input: t.provider === 'codex' ? { description: r.description, model: 'codex/gpt-6-luna' } : { description: r.description, subagent_type: r.type, prompt: r.prompt, ...(r.model ? { model: r.model } : {}) } })
       // Claude lists its tasks again just before each start, and after each end.
-      append(id, { kind: 'tasks', input: runs.slice(0, runs.indexOf(r) + 1).map((x) => ({ id: `task-${x.call}`, kind: 'local_agent' })) })
+      list(runs.slice(0, runs.indexOf(r) + 1).map((x) => x.call))
       append(id, { kind: 'task_start', id: `task-${r.call}`, parent: r.call, tool: 'local_agent', text: r.description })
     }
     for (const r of runs) append(id, { kind: 'tool_result', parent: r.call, text: 'Async agent launched successfully.' })
@@ -471,8 +477,10 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
       if (!r) {
         clearInterval(timer)
         background.delete(id)
-        append(id, { kind: 'message', id: `msg_${Math.random().toString(36).slice(2, 10)}`, uuid: crypto.randomUUID(), text: runs.map((r) => r.report).join(' ') })
-        append(id, { kind: 'turn_end', cost: 0.01 })
+        if (reports) {
+          append(id, { kind: 'message', id: `msg_${Math.random().toString(36).slice(2, 10)}`, uuid: crypto.randomUUID(), text: runs.map((r) => r.report).join(' ') })
+          append(id, { kind: 'turn_end', cost: 0.01 })
+        } else append(id, { kind: 'turn_end', quiet: true })
         t.setState('idle')
         return
       }
@@ -494,9 +502,9 @@ export function mockChat(emit: Emit, thread: (id: string) => MockThread, isProje
         append(id, { kind: 'tool_result', parent: tool, text: step.result, agent: r.call })
       } else {
         append(id, { kind: 'message', id: `msg_${Math.random().toString(36).slice(2, 10)}`, text: r.report, agent: r.call })
-        append(id, { kind: 'task_end', parent: r.call, text: r.report })
+        append(id, { kind: 'task_end', parent: r.call, text: r.report, ...(reports ? {} : { quiet: true }) })
         open.splice(open.indexOf(r.call), 1)
-        append(id, { kind: 'tasks', input: open.map((call) => ({ id: `task-${call}`, kind: 'local_agent' })) })
+        list(open)
         t.setSubagents(open.length)
       }
       r.done++
