@@ -107,6 +107,36 @@ func TestReadSkipsWhatCameBefore(t *testing.T) {
 	}
 }
 
+func TestReadSkipsWhatAForkCopiesAfterTheFirstRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fork.jsonl")
+	copied := func(id string, before time.Duration) string {
+		return assistant(id, "claude-opus-5-5", t0.Add(-before), 500, 500, 0, 0)
+	}
+	c := NewCursor(Mark{After: t0})
+	for _, written := range []string{copied("msg_1", 2*time.Minute), copied("msg_2", time.Minute), copied("msg_3", 0)} {
+		appendTo(t, path, written)
+		if parts, cur, err := c.Read(path, ""); err != nil || len(parts) != 0 || cur != (Current{}) {
+			t.Fatalf("Read = %+v, %+v, %v; want nothing of the fork's source", parts, cur, err)
+		}
+	}
+	appendTo(t, path, assistant("msg_4", "claude-opus-5-5", t0.Add(time.Second), 1, 2, 0, 0))
+	parts, _, err := c.Read(path, "")
+	if err != nil || len(parts) != 1 || parts[0].Input != 1 || parts[0].Output != 2 {
+		t.Errorf("Read = %+v, %v; want only the fork's own message", parts, err)
+	}
+}
+
+func TestReadCountsAMessageOlderThanTheLatestInAFileReadBefore(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "conv.jsonl")
+	c := NewCursor(Mark{After: t0})
+	appendTo(t, path, assistant("msg_1", "claude-opus-5-5", t0.Add(2*time.Second), 1, 1, 0, 0))
+	c.Read(path, "")
+	appendTo(t, path, assistant("msg_2", "claude-opus-5-5", t0.Add(time.Second), 3, 3, 0, 0))
+	if parts, _, _ := c.Read(path, ""); len(parts) != 1 || parts[0].Input != 3 {
+		t.Errorf("parts = %+v, want the message written late", parts)
+	}
+}
+
 func TestReadLeavesAPartLine(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "conv.jsonl")
 	full := assistant("msg_1", "claude-opus-5-5", t0.Add(time.Second), 1, 2, 0, 0)
